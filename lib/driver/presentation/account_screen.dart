@@ -50,6 +50,19 @@ class AccountScreen extends ConsumerWidget {
     switcher.visitMarketplace();
   }
 
+  Future<void> _signOut(BuildContext context, WidgetRef ref, {required bool online}) async {
+    if (online &&
+        !await confirm(
+          context,
+          title: 'Sign out?',
+          message: 'You stay online until you go offline. Go offline first if you are done for the day.',
+          confirmLabel: 'Sign out',
+        )) {
+      return;
+    }
+    await ref.read(driverSessionProvider.notifier).logout();
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
@@ -67,7 +80,17 @@ class AccountScreen extends ConsumerWidget {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text('Account', style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.8)),
+            child: Row(children: [
+              Expanded(
+                child: Text('Account', style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.8)),
+              ),
+              // Also at the bottom of the page; here so it is found without scrolling.
+              TextButton.icon(
+                onPressed: () => _signOut(context, ref, online: driver.isOnline),
+                icon: const Icon(Icons.logout_rounded, size: 20),
+                label: const Text('Sign out'),
+              ),
+            ]),
           ),
           const SizedBox(height: 14),
           AppCard(
@@ -187,18 +210,7 @@ class AccountScreen extends ConsumerWidget {
               icon: Icons.logout_rounded,
               title: 'Sign out',
               destructive: true,
-              onTap: () async {
-                if (driver.isOnline &&
-                    !await confirm(
-                      context,
-                      title: 'Sign out?',
-                      message: 'You stay online until you go offline. Go offline first if you are done for the day.',
-                      confirmLabel: 'Sign out',
-                    )) {
-                  return;
-                }
-                await ref.read(driverSessionProvider.notifier).logout();
-              },
+              onTap: () => _signOut(context, ref, online: driver.isOnline),
             ),
             _Row(
               icon: Icons.devices_rounded,

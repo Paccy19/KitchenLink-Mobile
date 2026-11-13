@@ -15,6 +15,11 @@ import '../support/application/support_providers.dart';
 class MoreScreen extends ConsumerWidget {
   const MoreScreen({super.key});
 
+  static Future<void> _signOut(BuildContext context, WidgetRef ref) async {
+    final yes = await confirm(context, title: 'Sign out?', message: 'You will need a new SMS code to sign in again.', confirmLabel: 'Sign out');
+    if (yes) await ref.read(sessionProvider.notifier).logout();
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
@@ -35,7 +40,19 @@ class MoreScreen extends ConsumerWidget {
         );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('More')),
+      appBar: AppBar(
+        title: const Text('More'),
+        // Also at the bottom of the page; here so it is found without scrolling.
+        actions: [
+          if (!preview)
+            TextButton.icon(
+              onPressed: () => _signOut(context, ref),
+              icon: const Icon(Icons.logout_rounded, size: 20),
+              label: const Text('Sign out'),
+            ),
+          const SizedBox(width: 8),
+        ],
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
@@ -120,10 +137,7 @@ class MoreScreen extends ConsumerWidget {
               )
             else ...[
             OutlinedButton.icon(
-              onPressed: () async {
-                final yes = await confirm(context, title: 'Sign out?', message: 'You will need a new SMS code to sign in again.', confirmLabel: 'Sign out');
-                if (yes) await ref.read(sessionProvider.notifier).logout();
-              },
+              onPressed: () => _signOut(context, ref),
               icon: const Icon(Icons.logout_rounded),
               label: const Text('Sign out'),
             ),

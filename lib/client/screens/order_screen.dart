@@ -166,6 +166,8 @@ class _OrderScreenState extends State<OrderScreen> {
                 if (order.vendorPhone.isNotEmpty)
                   OutlineAction(label: 'Call kitchen', icon: Icons.phone_outlined, dense: true, color: K.brown700, onTap: () => showCallSheet(context, phone: order.vendorPhone, who: order.vendorName)),
               ]),
+              if (!cancelled && order.paymentStatus == 'pending' && const ['processing', 'failed'].contains(order.paymentAttempt))
+                ...[const SizedBox(height: 14), _MobileMoneyPending(order: order, onChanged: () => _refresh(order.id))],
               if (deposit != null && !cancelled) ...[const SizedBox(height: 14), _EventBalance(order: order, deposit: deposit, onPaid: () => _refresh(order.id))],
               const SizedBox(height: 16),
               if (cancelled) ...[
@@ -366,6 +368,86 @@ class _CodeCard extends StatelessWidget {
 }
 
 /// Big events: the deposit is paid, the balance is due a day before.
+/// Mobile money: the order waits until the customer approves the prompt on
+/// their phone. While it is out the payment is checked every 5 seconds; a
+/// declined prompt can be sent again.
+class _MobileMoneyPending extends StatefulWidget {
+  const _MobileMoneyPending({required this.order, required this.onChanged});
+
+  final CustomerOrder order;
+  final Future<void> Function() onChanged;
+
+  @override
+  State<_MobileMoneyPending> createState() => _MobileMoneyPendingState();
+}
+
+class _MobileMoneyPendingState extends State<_MobileMoneyPending> {
+  Timer? _timer;
+  bool _busy = false;
+  String? _error;
+
+  bool get _waiting => widget.order.paymentAttempt == 'processing';
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) async {
+      if (!_waiting) return;
+      try {
+        await context.read<CustomerApi>().checkPayment(widget.order.id);
+        await widget.onChanged();
+      } catch (_) {
+        // The next tick tries again.
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _retry() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await context.read<CustomerApi>().pay(widget.order.id);
+      await widget.onChanged();
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = '${widget.order.paymentDetails['phone'] ?? ''}';
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: K.brown50, borderRadius: BorderRadius.circular(16), border: Border.all(color: K.brown200)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(_waiting ? 'Approve the payment on your phone${phone.isEmpty ? '' : ' ($phone)'}' : 'The payment was not approved', style: kText(14, weight: w900)),
+        const SizedBox(height: 4),
+        Text(
+          _waiting
+              ? 'Enter your mobile money PIN when the prompt appears. The kitchen gets your order as soon as it is paid.'
+              : 'Your order waits until it is paid.',
+          style: kText(12, color: K.stone600, height: 1.5),
+        ),
+        if (!_waiting) ...[
+          const SizedBox(height: 10),
+          GradientButton(label: _busy ? 'Sending…' : 'Send the prompt again', onTap: _busy ? null : _retry),
+        ],
+        if (_error != null) ...[const SizedBox(height: 8), Notice(_error!)],
+      ]),
+    );
+  }
+}
+
 class _EventBalance extends StatefulWidget {
   const _EventBalance({required this.order, required this.deposit, required this.onPaid});
 

@@ -244,8 +244,11 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       backgroundColor: K.surface,
       showDragHandle: true,
+      // Sized to its content (up to full height) and scrollable, so "Sign out"
+      // at the bottom is never cut off on a short phone.
+      isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,

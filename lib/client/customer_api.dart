@@ -152,6 +152,10 @@ class CustomerApi {
   Future<CustomerOrder> cancelOrder(String id, String reason) async =>
       CustomerOrder(await _json('/orders/${_id(id)}/cancel', method: 'POST', body: {'reason': reason}));
   Future<Json> live(String id) => _json('/orders/${_id(id)}/live');
+  /// Sends the mobile money prompt again for an unpaid order.
+  Future<Json> pay(String id) => _json('/orders/${_id(id)}/pay', method: 'POST', body: <String, dynamic>{});
+  /// How the mobile money prompt is going (asks Paypack when its webhook is late).
+  Future<Json> checkPayment(String id) => _json('/orders/${_id(id)}/payment/check', method: 'POST', body: <String, dynamic>{});
   Future<Json> payBalance(String id) => _json('/orders/${_id(id)}/pay-balance', method: 'POST', body: <String, dynamic>{});
   Future<Json> quoteSwitchToDelivery(String id, Json location) =>
       _json('/orders/${_id(id)}/switch-to-delivery/quote', method: 'POST', body: {'delivery_location': location});

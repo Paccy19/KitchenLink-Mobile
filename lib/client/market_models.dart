@@ -859,6 +859,10 @@ class CustomerOrder {
   );
   String get paymentStatus =>
       _str(raw['payment_status'], _str(_payment['status'], 'pending'));
+
+  /// The latest payment attempt: `processing` while a mobile money prompt is
+  /// out on the customer's phone, `failed` when it was declined.
+  String get paymentAttempt => _str(_payment['status']);
   Json get paymentDetails =>
       _map(raw['payment_details'] ?? _payment['details']);
   Json? get refund => raw['refund'] is Map ? _map(raw['refund']) : null;

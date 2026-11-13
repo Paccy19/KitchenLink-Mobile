@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -202,9 +201,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             validator: Validators.otp,
             onSubmitted: (_) => _verify(),
           ),
-          // The server only returns `dev_otp` on a development server, and
-          // this convenience is never shown in a release build.
-          if (kDebugMode && _devCode != null) ...[
+          // Only a development server (no SMS) returns `dev_otp`; a live
+          // server never does, so the server decides, not the build mode.
+          if (_devCode != null) ...[
             const SizedBox(height: 10),
             ActionChip(
               avatar: const Icon(Icons.bug_report_rounded, size: 18),

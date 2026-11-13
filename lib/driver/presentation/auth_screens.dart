@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -329,8 +328,9 @@ class _DriverLoginScreenState extends ConsumerState<DriverLoginScreen> {
             },
             onSubmitted: (_) => _verify(),
           ),
-          // `dev_otp` only comes from a development server; never shown in release.
-          if (kDebugMode && _devCode != null) ...[
+          // Only a development server (no SMS) returns `dev_otp`; a live
+          // server never does, so the server decides, not the build mode.
+          if (_devCode != null) ...[
             const SizedBox(height: 10),
             ActionChip(
               avatar: const Icon(Icons.bug_report_rounded, size: 18),
