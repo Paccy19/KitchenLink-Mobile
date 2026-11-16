@@ -603,15 +603,14 @@ class PaymentMethod {
   final String hint;
 }
 
+/// Only MTN MoMo and Airtel Money (through Paypack) for now; the backend
+/// refuses card, eKash and wallet too. They come back once they have a provider.
 const paymentMethods = [
   PaymentMethod(
     'mobile_money',
     'Mobile Money',
     'MTN or Airtel — +25078, +25079 or +25073',
   ),
-  PaymentMethod('card', 'Cards', 'Visa or Mastercard via secure checkout'),
-  PaymentMethod('ekash', 'eKash', 'Pay instantly from your eKash wallet'),
-  PaymentMethod('wallet', 'Wallet', 'Pay from the wallet linked to your phone'),
 ];
 
 /// "+250 788 123 456" → "0788123456".

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
@@ -191,7 +192,7 @@ class AccountScreen extends ConsumerWidget {
           _Group(children: [
             _Row(icon: Icons.history_rounded, title: 'Delivery history', onTap: () => context.push('/history')),
             _Row(icon: Icons.support_agent_rounded, title: 'Help & support', subtitle: 'Ask the KitchenLink team', onTap: () => context.push('/support')),
-            const _Row(icon: Icons.dns_rounded, title: 'Server address', trailing: ServerAddressButton()),
+            if (!AppConfig.isLiveBuild) const _Row(icon: Icons.dns_rounded, title: 'Server address', trailing: ServerAddressButton()),
           ]),
           if (switcher != null) ...[
             const GroupLabel('KitchenLink'),

@@ -25,7 +25,9 @@ class ServerAddressButton extends ConsumerWidget {
   final VoidCallback? onChanged;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => IconButton(
+  Widget build(BuildContext context, WidgetRef ref) => AppConfig.isLiveBuild
+      ? const SizedBox.shrink()
+      : IconButton(
         tooltip: 'Server address',
         icon: const Icon(Icons.dns_rounded),
         onPressed: () async {

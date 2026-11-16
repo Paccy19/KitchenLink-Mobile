@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
@@ -699,14 +700,15 @@ class _LoadFailure extends ConsumerWidget {
             icon: const Icon(Icons.refresh_rounded, size: 18),
             label: const Text('Try again'),
           ),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-            onPressed: () async {
-              if (await showServerAddressSheet(context)) onRetry();
-            },
-            icon: const Icon(Icons.dns_rounded, size: 18),
-            label: const Text('Server address'),
-          ),
+          if (!AppConfig.isLiveBuild)
+            FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+              onPressed: () async {
+                if (await showServerAddressSheet(context)) onRetry();
+              },
+              icon: const Icon(Icons.dns_rounded, size: 18),
+              label: const Text('Server address'),
+            ),
         ]),
       ]),
     );

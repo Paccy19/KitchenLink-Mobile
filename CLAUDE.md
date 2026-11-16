@@ -55,6 +55,8 @@ flutter build apk --dart-define=API_BASE_URL=https://api.example.rw/api/v1 --dar
 
 Build-time settings use `--dart-define`:
 - **API address.** Use `API_BASE_URL` (or `--dart-define-from-file=<file>.json`, a JSON file of defines you create; none ships in the repo). The default is `10.0.2.2:4000` (the Android emulator's address for the host computer), or `localhost:4000` on web for the admin app. A real phone needs the computer's LAN IP, which can also be typed on the sign-in screen and is saved on the device.
+- **Live builds.** An `https` `API_BASE_URL` makes a live build (`AppConfig.isLiveBuild`): it always uses that server, forgets any address saved on the phone, and hides the "Server address" option. The hosted backend is `https://igikoni.online/api/v1`:
+  `flutter build apk --release --dart-define-from-file=dart_defines.json --dart-define=API_BASE_URL=https://igikoni.online/api/v1 --dart-define=MARKETPLACE_URL=https://igikoni.online/ --dart-define=DEMO_MODE=false`
 - **Admin role only:** `DEMO_MODE` defaults to **true**. The admin screens answer every call on the device from `lib/demo/demo_server.dart` (any email and password, any code `123456`) unless it's built with `--dart-define=DEMO_MODE=false`. The other roles have no demo mode and always need a backend.
 - **Other defines:** `MARKETPLACE_URL`, `API_TIMEOUT` and `CARTO_API_KEY`.
 

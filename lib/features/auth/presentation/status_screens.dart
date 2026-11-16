@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/components.dart';
@@ -51,13 +52,14 @@ class ConnectionProblemScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              TextButton.icon(
-                onPressed: () async {
-                  if (await showServerAddressSheet(context)) await ref.read(sessionProvider.notifier).restore();
-                },
-                icon: const Icon(Icons.dns_rounded),
-                label: const Text('Server address'),
-              ),
+              if (!AppConfig.isLiveBuild)
+                TextButton.icon(
+                  onPressed: () async {
+                    if (await showServerAddressSheet(context)) await ref.read(sessionProvider.notifier).restore();
+                  },
+                  icon: const Icon(Icons.dns_rounded),
+                  label: const Text('Server address'),
+                ),
               TextButton(
                 onPressed: () => ref.read(sessionProvider.notifier).logout(),
                 child: const Text('Sign out'),

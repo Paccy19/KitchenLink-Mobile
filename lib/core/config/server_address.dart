@@ -55,6 +55,9 @@ class ServerAddressStore {
 
   /// Applies a saved address, if any. Call before the first request.
   Future<void> applySaved() async {
+    // A live build always talks to its own server: forget any address saved
+    // by an earlier test build on this phone.
+    if (AppConfig.isLiveBuild) return clear();
     final saved = await read();
     if (saved != null) AppConfig.overrideApiBaseUrl(saved);
   }

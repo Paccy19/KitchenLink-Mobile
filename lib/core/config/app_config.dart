@@ -31,6 +31,10 @@ class AppConfig {
 
   static String? _override;
 
+  /// Built for the hosted server (an https API_BASE_URL): the phone always
+  /// uses it, and the "Server address" option is hidden.
+  static bool get isLiveBuild => _fromEnvironment.startsWith('https://');
+
   /// An address typed in the app (saved on the phone). It wins over the
   /// build-time default until it is reset.
   static void overrideApiBaseUrl(String? url) => _override = url;
