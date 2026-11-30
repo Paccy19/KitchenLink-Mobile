@@ -1,3 +1,4 @@
+import '../../attendance/attendance_widgets.dart';
 import 'package:flutter/material.dart';
 
 import '../../../design/motion.dart';
@@ -51,6 +52,9 @@ class DashboardScreen extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
               children: [
                 Reveal(child: _Header(vendor: vendor)),
+                const SizedBox(height: 14),
+                // A team member clocks in and out here.
+                const ClockCard(),
                 const SizedBox(height: 14),
                 Reveal(index: 1, child: _StoreCard(vendor: vendor)),
                 const SizedBox(height: 14),

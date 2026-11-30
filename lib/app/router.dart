@@ -1,3 +1,4 @@
+import '../features/attendance/attendance_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -114,6 +115,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Big-event delivery: where the kitchen delivers, and requests outside that.
       _full('/settings/coverage', (_, _) => const DeliveryCoverageScreen()),
       _full('/special-deliveries', (_, _) => const SpecialDeliveriesScreen()),
+      _full('/attendance', (_, _) => const AttendanceScreen()),
       _full('/special-deliveries/:id', (_, state) => SpecialDeliveryDetailScreen(requestId: state.pathParameters['id']!)),
     ],
   );

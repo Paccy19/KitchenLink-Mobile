@@ -14,7 +14,7 @@ import '../application/session.dart';
 import '../../../root/role_switcher.dart';
 import 'widgets/brand_header.dart';
 
-enum _Step { phone, code }
+enum _Step { phone, code, staff }
 
 /// Phone number, then the 6-digit SMS code.
 class LoginScreen extends ConsumerStatefulWidget {
@@ -31,6 +31,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _codeForm = GlobalKey<FormState>();
   final _phone = TextEditingController();
   final _code = TextEditingController();
+  final _staffForm = GlobalKey<FormState>();
+  final _username = TextEditingController();
+  final _password = TextEditingController();
 
   _Step _step = _Step.phone;
   bool _busy = false;
@@ -48,6 +51,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     _timer?.cancel();
     _phone.dispose();
     _code.dispose();
+    _username.dispose();
+    _password.dispose();
     super.dispose();
   }
 
@@ -128,6 +133,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final theme = Theme.of(context);
     final notice = ref.watch(sessionProvider.select((state) => state.notice));
     final onCodeStep = _step == _Step.code;
+    final onStaffStep = _step == _Step.staff;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -141,14 +147,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 Row(children: [const Expanded(child: BrandHeader()), const ServerAddressButton()]),
                 const SizedBox(height: 36),
                 Text(
-                  onCodeStep ? 'Enter your code' : 'Welcome back',
+                  onCodeStep ? 'Enter your code' : onStaffStep ? 'Team member sign-in' : 'Welcome back',
                   style: theme.textTheme.headlineSmall,
                 ),
                 const SizedBox(height: 6),
                 Text(
                   onCodeStep
                       ? 'We sent a 6-digit code ${_byEmail ? 'by email' : 'by SMS'} to $_localPhone.'
-                      : 'Sign in to your kitchen with your phone number or email.',
+                      : onStaffStep
+                          ? 'Use the username and password your kitchen sent you.'
+                          : 'Sign in to your kitchen with your phone number or email.',
                   style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                 ),
                 if (notice != null && !onCodeStep) ...[
@@ -156,7 +164,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   NoteBox(message: notice, tone: Tone.warning, icon: Icons.lock_clock_rounded),
                 ],
                 const SizedBox(height: 24),
-                if (!onCodeStep) _phoneStep() else _codeStep(theme),
+                if (onStaffStep) _staffStep() else if (!onCodeStep) _phoneStep() else _codeStep(theme),
                 if (_error != null) ...[
                   const SizedBox(height: 14),
                   NoteBox(message: _error!, tone: Tone.danger, icon: Icons.error_outline_rounded),
@@ -191,6 +199,61 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
           const SizedBox(height: 18),
           AsyncButton(label: 'Send code', icon: Icons.sms_rounded, onPressed: _busy ? null : _sendCode),
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: _busy ? null : () => setState(() { _step = _Step.staff; _error = null; }),
+            icon: const Icon(Icons.badge_rounded),
+            label: const Text('Team member? Sign in with your username'),
+          ),
+        ]),
+      );
+
+  /// A team member's username and password (what their kitchen sent them).
+  Future<void> _staffSignIn() async {
+    if (!(_staffForm.currentState?.validate() ?? false)) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(sessionProvider.notifier).staffLogin(_username.text.trim(), _password.text);
+    } on ApiException catch (error) {
+      if (mounted && !error.isBlockedAccount) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _staffStep() => Form(
+        key: _staffForm,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          AppTextField(
+            label: 'Username',
+            controller: _username,
+            autofocus: true,
+            textInputAction: TextInputAction.next,
+            prefix: const Icon(Icons.person_rounded),
+            autofillHints: const [AutofillHints.username],
+            validator: (v) => (v ?? '').trim().isEmpty ? 'Enter your username' : null,
+          ),
+          const SizedBox(height: 12),
+          AppTextField(
+            label: 'Password',
+            controller: _password,
+            obscure: true,
+            textInputAction: TextInputAction.done,
+            prefix: const Icon(Icons.lock_rounded),
+            autofillHints: const [AutofillHints.password],
+            validator: (v) => (v ?? '').isEmpty ? 'Enter your password' : null,
+            onSubmitted: (_) => _staffSignIn(),
+          ),
+          const SizedBox(height: 18),
+          AsyncButton(label: 'Sign in', icon: Icons.login_rounded, onPressed: _busy ? null : _staffSignIn),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: _busy ? null : () => setState(() { _step = _Step.phone; _error = null; }),
+            child: const Text('Use a phone number or email instead'),
+          ),
         ]),
       );
 

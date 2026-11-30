@@ -45,6 +45,14 @@ class AuthRepository {
     );
   }
 
+  /// A kitchen team member's username and password (what their administrator sent them).
+  Future<AuthResult> staffLogin(String username, String password) async {
+    final json = asJson(
+      await _api.post('/vendor/auth/staff-login', data: {'username': username, 'password': password}, auth: false),
+    );
+    return AuthResult(token: str(json['token']), vendor: VendorAccount.fromJson(asJson(json['vendor'])));
+  }
+
   Future<VendorAccount> me() async =>
       VendorAccount.fromJson(asJson(asJson(await _api.get('/vendor/auth/me'))['vendor']));
 

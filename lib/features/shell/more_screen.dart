@@ -1,3 +1,4 @@
+import '../attendance/attendance_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -89,6 +90,14 @@ class MoreScreen extends ConsumerWidget {
                 tile(Icons.local_offer_outlined, 'Offer days', '/offers'),
               ]),
             ),
+            // Today's team and clocking people in or out, for whoever manages attendance.
+            if (ref.watch(kitchenMeProvider).value?.managesAttendance ?? false) ...[
+              const SectionHeader('Team'),
+              AppCard(
+                padding: EdgeInsets.zero,
+                child: tile(Icons.schedule_rounded, 'Attendance', '/attendance', subtitle: 'Who is in today, clock in and out'),
+              ),
+            ],
             const SectionHeader('Settings'),
             AppCard(
               padding: EdgeInsets.zero,

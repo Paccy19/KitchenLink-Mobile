@@ -84,9 +84,14 @@ class SessionController extends Notifier<SessionState> {
   Future<OtpChallenge> requestOtp(String phone) => _auth.sendOtp(phone);
 
   /// Checks the code; on success stores the token and opens the session.
-  Future<void> verifyOtp(String phone, String code) async {
+  Future<void> verifyOtp(String phone, String code) => _open(() => _auth.verifyOtp(phone, code));
+
+  /// A team member signs in with their username and password.
+  Future<void> staffLogin(String username, String password) => _open(() => _auth.staffLogin(username, password));
+
+  Future<void> _open(Future<AuthResult> Function() signIn) async {
     try {
-      final result = await _auth.verifyOtp(phone, code);
+      final result = await signIn();
       await ref.read(tokenStoreProvider).write(result.token);
       ref.read(apiClientProvider).setToken(result.token);
       lastVendor = result.vendor;
