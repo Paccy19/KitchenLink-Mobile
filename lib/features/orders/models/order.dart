@@ -48,6 +48,7 @@ class OrderItem {
     required this.subtotalRwf,
     this.imageUrl,
     this.options = const [],
+    this.cancelled = false,
   });
 
   factory OrderItem.fromJson(Json json) => OrderItem(
@@ -57,6 +58,7 @@ class OrderItem {
         subtotalRwf: intOf(json['subtotal_rwf'], intOf(json['price_rwf']) * intOf(json['quantity'], 1)),
         imageUrl: strOrNull(json['image_url']),
         options: [for (final option in asJsonList(json['options'])) OrderItemOption.fromJson(option)],
+        cancelled: str(json['service_status']) == 'cancelled',
       );
 
   final String name;
@@ -65,6 +67,27 @@ class OrderItem {
   final int subtotalRwf;
   final String? imageUrl;
   final List<OrderItemOption> options;
+
+  /// Taken off the order (by the customer, staff, or a dish the kitchen couldn't make).
+  final bool cancelled;
+}
+
+/// A customer asked to take a dish off (or have fewer) after its department
+/// started it. Whoever prepares it answers: stop it, or too late.
+class OrderChangeRequest {
+  const OrderChangeRequest({required this.id, required this.summary, this.departmentName = '', this.canAnswer = false});
+
+  factory OrderChangeRequest.fromJson(Json json) => OrderChangeRequest(
+        id: str(json['id']),
+        summary: str(json['summary']),
+        departmentName: str(json['department_name']),
+        canAnswer: boolOf(json['can_answer']),
+      );
+
+  final String id;
+  final String summary;
+  final String departmentName;
+  final bool canAnswer;
 }
 
 class OrderCustomer {
@@ -207,6 +230,7 @@ class VendorOrder {
     this.deliveryLocation = const DeliveryLocation(),
     this.etaMinutes,
     this.history = const [],
+    this.changeRequests = const [],
   });
 
   factory VendorOrder.fromJson(Json json) {
@@ -254,6 +278,7 @@ class VendorOrder {
       deliveryLocation: DeliveryLocation.fromJson(asJson(json['delivery_location'])),
       etaMinutes: intOrNull(json['eta_minutes']),
       history: [for (final entry in asJsonList(json['status_history'])) StatusHistoryEntry.fromJson(entry)],
+      changeRequests: [for (final entry in asJsonList(json['change_requests'])) OrderChangeRequest.fromJson(entry)],
     );
   }
 
@@ -301,6 +326,9 @@ class VendorOrder {
   final int? etaMinutes;
   final List<StatusHistoryEntry> history;
 
+  /// The customer's unanswered changes (only this person's departments).
+  final List<OrderChangeRequest> changeRequests;
+
   bool get isPickup => fulfillment == 'pickup';
 
   /// Orders the kitchen finishes itself with the customer's code. Every other
@@ -310,7 +338,7 @@ class VendorOrder {
   bool get isPaid => paymentStatus == 'paid';
   bool get isScheduled => orderType != 'immediate';
   bool get isEvent => event != null;
-  int get itemCount => items.fold(0, (sum, item) => sum + item.quantity);
+  int get itemCount => items.where((item) => !item.cancelled).fold(0, (sum, item) => sum + item.quantity);
 
   /// True while the customer still has to pay before the kitchen can act.
   bool get awaitingPayment => !status.isFinal && !isPaid;

@@ -93,6 +93,11 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
                       icon: Icons.schedule_rounded,
                     ),
                   ],
+                  // A customer's change to a dish being made: answer before marking it ready.
+                  for (final change in order.changeRequests) ...[
+                    const SizedBox(height: 12),
+                    _changeCard(theme, order, change),
+                  ],
                   const SizedBox(height: 16),
                   _customerCard(theme, order),
                   const SizedBox(height: 12),
@@ -253,6 +258,72 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
     );
   }
 
+  Future<void> _answer(VendorOrder order, OrderChangeRequest change, bool accept) async {
+    if (_busy) return;
+    String? note;
+    if (!accept) {
+      note = await _askNote();
+      if (note == null || !mounted) return;
+    }
+    setState(() => _busy = true);
+    try {
+      await runAction(
+        context,
+        () => ref.read(orderActionsProvider).answerChange(order.id, change.id, accept: accept, note: note),
+        success: accept ? 'Stopped. The customer pays less.' : 'The customer was told it stays.',
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// "Too late": an optional word for the customer. Null when cancelled.
+  Future<String?> _askNote() {
+    final controller = TextEditingController(text: 'Already being made');
+    return showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Too late to change'),
+        content: TextField(
+          controller: controller,
+          maxLength: 200,
+          decoration: const InputDecoration(labelText: 'Tell the customer why (optional)'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Back')),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Send')),
+        ],
+      ),
+    ).whenComplete(controller.dispose);
+  }
+
+  Widget _changeCard(ThemeData theme, VendorOrder order, OrderChangeRequest change) => NoteBox(
+        tone: Tone.warning,
+        icon: Icons.edit_note_rounded,
+        title: 'Customer asks: ${change.summary}',
+        message: change.canAnswer
+            ? '${change.departmentName.isEmpty ? 'It' : change.departmentName} has already started it. Stop it, or say it\'s too late.'
+            : 'Waiting for ${change.departmentName.isEmpty ? 'the kitchen' : change.departmentName} to answer.',
+      ).withActions(
+        change.canAnswer
+            ? Row(children: [
+                Expanded(
+                  child: FilledButton(
+                    onPressed: _busy ? null : () => _answer(order, change, true),
+                    child: const Text('Stop it'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _busy ? null : () => _answer(order, change, false),
+                    child: const Text('Too late'),
+                  ),
+                ),
+              ])
+            : null,
+      );
+
   Widget _itemsCard(ThemeData theme, VendorOrder order) => AppCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Items (${order.itemCount})', style: theme.textTheme.titleMedium),
@@ -260,7 +331,9 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
           for (final item in order.items)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              child: Opacity(
+                opacity: item.cancelled ? 0.5 : 1,
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Container(
                   width: 34,
                   height: 34,
@@ -271,7 +344,10 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(item.name, style: theme.textTheme.titleSmall),
+                    Text(
+                      item.cancelled ? '${item.name} (removed)' : item.name,
+                      style: theme.textTheme.titleSmall?.copyWith(decoration: item.cancelled ? TextDecoration.lineThrough : null),
+                    ),
                     for (final option in item.options)
                       Text(
                         '${option.groupName}: ${option.name}${option.additionalPriceRwf > 0 ? ' (+${formatRwf(option.additionalPriceRwf)})' : ''}',
@@ -280,8 +356,9 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
                   ]),
                 ),
                 const SizedBox(width: 8),
-                Text(formatRwf(item.subtotalRwf), style: theme.textTheme.titleSmall),
+                if (!item.cancelled && item.subtotalRwf > 0) Text(formatRwf(item.subtotalRwf), style: theme.textTheme.titleSmall),
               ]),
+              ),
             ),
         ]),
       );
@@ -389,4 +466,11 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
       ),
     );
   }
+}
+
+/// A note with buttons under it (or just the note).
+extension on NoteBox {
+  Widget withActions(Widget? actions) => actions == null
+      ? this
+      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [this, const SizedBox(height: 8), actions]);
 }

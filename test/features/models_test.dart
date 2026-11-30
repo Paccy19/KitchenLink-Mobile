@@ -52,6 +52,24 @@ void main() {
       expect(order.customer.phone, '+250788000111');
       expect(order.allowedNextStatuses, [OrderStatus.accepted, OrderStatus.cancelled]);
     });
+    test("reads a customer's pending change and the dishes taken off", () {
+      final json = orderJson(status: 'preparing', extra: {
+        'change_requests': [
+          {'id': 'c1', 'summary': 'Cake: 2 → 1', 'department_name': 'Bakery', 'can_answer': true},
+        ],
+      });
+      final order = VendorOrder.fromJson({
+        ...json,
+        'items': [
+          ...(json['items'] as List),
+          {'name': 'Tea', 'quantity': 3, 'price_rwf': 1000, 'service_status': 'cancelled'},
+        ],
+      });
+      expect(order.changeRequests.single.summary, 'Cake: 2 → 1');
+      expect(order.changeRequests.single.canAnswer, isTrue);
+      expect(order.items.last.cancelled, isTrue);
+      expect(order.itemCount, VendorOrder.fromJson(orderJson()).itemCount, reason: 'removed dishes are not counted');
+    });
     test('unpaid orders are recognised', () {
       expect(VendorOrder.fromJson(orderJson(payment: 'pending')).awaitingPayment, isTrue);
     });

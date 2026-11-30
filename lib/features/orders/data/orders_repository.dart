@@ -40,6 +40,15 @@ class OrdersRepository {
         })),
       );
 
+  /// Answers a customer's change to a dish being made: stop it ([accept]) or too late.
+  /// Same call as the website's `kitchenApi.answerOrderChange`.
+  Future<void> answerChange(String orderId, String changeId, {required bool accept, String? note}) async {
+    await _api.post('/vendor/orders/$orderId/changes/$changeId/answer', data: {
+      'accept': accept,
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+    });
+  }
+
   /// Pickup / kitchen-delivered orders: complete with the customer's code.
   Future<VendorOrder> collect(String id, String code) async => VendorOrder.fromJson(
         asJson(await _api.post('/vendor/orders/$id/collect', data: {'pickup_code': code})),

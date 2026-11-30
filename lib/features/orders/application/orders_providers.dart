@@ -157,6 +157,14 @@ class OrderActions {
     return order;
   }
 
+  /// The customer's change: stop it (the dish comes off, they pay less) or too late (it stays).
+  Future<VendorOrder> answerChange(String orderId, String changeId, {required bool accept, String? note}) async {
+    await _ref.read(ordersRepositoryProvider).answerChange(orderId, changeId, accept: accept, note: note);
+    final order = await _ref.read(ordersRepositoryProvider).detail(orderId);
+    _afterWrite(order);
+    return order;
+  }
+
   void _afterWrite(VendorOrder order) {
     if (_ref.exists(orderDetailProvider(order.id))) {
       _ref.read(orderDetailProvider(order.id).notifier).put(order);
