@@ -518,7 +518,8 @@ class CartLine {
 
   /// One line of the account basket (GET /cart).
   factory CartLine.fromApi(Json raw, String vendorName) => CartLine(
-    dishId: _str(raw['menu_item_id']),
+    // A store product has no dish id: its cart line id changes or removes it.
+    dishId: _str(raw['menu_item_id'] ?? raw['id']),
     name: _str(raw['name'], 'Dish'),
     price: _num(raw['price_rwf']),
     image: _str(raw['image_url']),
