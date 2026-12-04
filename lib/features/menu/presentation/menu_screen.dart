@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../../i18n/kl_text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -61,7 +63,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                 controller: _search,
                 onChanged: (value) => setState(() => _query = value),
                 decoration: InputDecoration(
-                  hintText: 'Search your dishes',
+                  hintText: trn('Search your dishes'),
                   prefixIcon: const Icon(Icons.search_rounded),
                   suffixIcon: _query.isEmpty
                       ? null
@@ -194,7 +196,7 @@ class _MenuItemCardState extends ConsumerState<MenuItemCard> {
           else
             Switch(value: item.isAvailable, onChanged: _toggle),
           IconButton(
-            tooltip: 'Delete',
+            tooltip: trn('Delete'),
             visualDensity: VisualDensity.compact,
             onPressed: _delete,
             icon: Icon(Icons.delete_outline_rounded, color: theme.colorScheme.error),

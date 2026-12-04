@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -317,7 +319,7 @@ class _Input extends StatelessWidget {
         isDense: true,
         filled: true,
         fillColor: Colors.white,
-        hintText: hint,
+        hintText: trn(hint),
         hintStyle: (codeStyle ?? const TextStyle(fontSize: 14)).copyWith(color: _stone400),
         contentPadding: EdgeInsets.fromLTRB(icon == null ? 12 : 0, 14, 12, 14),
         prefixIcon: icon == null ? null : Icon(icon, size: 16, color: _stone400),

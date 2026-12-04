@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+import '../i18n/language_switch.dart';
+import '../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../i18n/kl_text.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -13,6 +16,7 @@ import 'pages/analytics_page.dart';
 import 'pages/audit_page.dart';
 import 'pages/books_page.dart';
 import 'pages/categories_page.dart';
+import 'pages/modules_page.dart';
 import 'pages/chats_page.dart';
 import 'pages/complaints_page.dart';
 import 'pages/deliveries_page.dart';
@@ -168,6 +172,7 @@ class _AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
       'drivers' => DriversPage(focusId: p['driver']),
       'users' => const UsersPage(),
       'categories' => const CategoriesPage(),
+      'modules' => const ModulesPage(),
       'complaints' => ComplaintsPage(focusId: p['complaint']),
       'chats' => ChatsPage(focusId: p['chat']),
       'payments' => const PaymentsPage(),
@@ -247,7 +252,7 @@ class _BottomBar extends StatelessWidget {
         onDestinationSelected: (i) => i < items.length ? onSelect(items[i].$1) : onMore(),
         destinations: [
           for (final (_, label, icon, selected) in items) NavigationDestination(icon: Icon(icon), selectedIcon: Icon(selected), label: label),
-          const NavigationDestination(icon: Icon(Icons.menu), selectedIcon: Icon(Icons.menu_open), label: 'More', tooltip: 'Open menu'),
+           NavigationDestination(icon: Icon(Icons.menu), selectedIcon: Icon(Icons.menu_open), label: tr('More'), tooltip: trn('Open menu')),
         ],
       ),
     );
@@ -320,7 +325,7 @@ class _Header extends StatelessWidget implements PreferredSizeWidget {
               ),
               HeaderButton(
                 outlined: true,
-                tooltip: theme.isDark ? 'Switch to light mode' : 'Switch to dark mode',
+                tooltip: trn(theme.isDark ? 'Switch to light mode' : 'Switch to dark mode'),
                 onTap: theme.toggle,
                 child: Icon(theme.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined, size: 16, color: p.textSecondary),
               ),
@@ -363,7 +368,7 @@ class _AccountMenu extends StatelessWidget {
     );
 
     return PopupMenuButton<String>(
-      tooltip: 'Account menu',
+      tooltip: trn('Account menu'),
       offset: const Offset(0, 48),
       color: p.card,
       constraints: const BoxConstraints.tightFor(width: 240),
@@ -494,7 +499,7 @@ class _DrawerState extends State<_Drawer> {
                   ),
                   if (!widget.docked)
                     IconButton(
-                      tooltip: 'Close menu',
+                      tooltip: trn('Close menu'),
                       onPressed: () => Navigator.pop(context),
                       icon: const Icon(Icons.close, size: 20, color: AppColors.sidebarMuted),
                     ),
@@ -564,6 +569,7 @@ class _DrawerState extends State<_Drawer> {
                       ],
                     ),
                   ),
+                  const Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 8), child: Align(alignment: Alignment.centerLeft, child: LanguageSwitch())),
                   _NavItem(icon: Icons.open_in_new, iconSize: 16, label: 'Visit marketplace', active: false, onTap: openMarketplace),
                   const SizedBox(height: 2),
                   _NavItem(

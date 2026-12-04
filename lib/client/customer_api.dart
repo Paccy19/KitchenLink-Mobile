@@ -92,6 +92,16 @@ class CustomerApi {
 
   static String _id(String value) => ApiClient.id(value);
 
+  // Optional kitchen modules (the website's customerModulesApi).
+  Future<Json> kitchenModules(String vendorId) => _json('/vendors/${_id(vendorId)}/modules');
+  Future<Json> storeProducts(String vendorId, {String? search, String? categoryId}) =>
+      _json('/vendors/${_id(vendorId)}/store${ApiClient.qs({'search': search, 'category_id': categoryId})}');
+  Future<Json> storeProduct(String vendorId, String productId) => _json('/vendors/${_id(vendorId)}/store/products/${_id(productId)}');
+  Future<Json> programmes(String vendorId) => _json('/vendors/${_id(vendorId)}/programmes');
+  Future<Json> applyToProgramme(String vendorId, Json body) => _json('/vendors/${_id(vendorId)}/programme-applications', method: 'POST', body: body);
+  Future<Json> myApplications() => _json('/programme-applications');
+  Future<Json> withdrawApplication(String id) => _json('/programme-applications/${_id(id)}/withdraw', method: 'POST', body: <String, dynamic>{});
+
   // Kitchens.
   Future<Storefront> storefront(String vendorId, ClientLocation location) async =>
       Storefront.fromJson(await client.request('/vendors/${_id(vendorId)}${ApiClient.qs(_where(location))}'));
@@ -134,6 +144,9 @@ class CustomerApi {
   // Basket.
   Future<Json> cart() => _json('/cart');
   Future<Json> addToCart(String dishId, int quantity) => _json('/cart', method: 'POST', body: {'menu_item_id': dishId, 'quantity': quantity});
+  /// A product from a kitchen's store, into the same cart as its dishes.
+  Future<Json> addProductToCart(String productId, String? variantId, int quantity) =>
+      _json('/cart', method: 'POST', body: {'product_id': productId, 'variant_id': ?variantId, 'quantity': quantity});
   Future<Json> setCartQuantity(String dishId, int quantity) => _json('/cart/${_id(dishId)}', method: 'PATCH', body: {'quantity': quantity});
   Future<Json> removeFromCart(String dishId) => _json('/cart/${_id(dishId)}', method: 'DELETE');
   Future<Json> clearCart() => _json('/cart', method: 'DELETE');

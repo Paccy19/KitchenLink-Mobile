@@ -1,5 +1,9 @@
+import '../../i18n/language_switch.dart';
 import '../attendance/attendance_repository.dart';
-import 'package:flutter/material.dart';
+import '../modules/reports_screen.dart';
+import '../workspace/workspace.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -72,6 +76,33 @@ class MoreScreen extends ConsumerWidget {
                 const Icon(Icons.chevron_right_rounded),
               ]),
             ),
+            // Deliveries by our own couriers, and the modules this kitchen turned on.
+            Builder(builder: (context) {
+              final ws = ref.watch(workspaceProvider).value;
+              final on = ref.watch(kitchenModulesOnProvider).value ?? const <String>{};
+              if (ws == null) return const SizedBox.shrink();
+              final rows = <Widget>[
+                if (ws.seesDeliveries)
+                  tile(Icons.delivery_dining_outlined, ws.coordinatesDeliveries ? 'Deliveries' : 'My deliveries', '/deliveries',
+                      badge: ws.deliveriesBadge, subtitle: 'Your own couriers and KitchenLink workers'),
+                if (on.contains('store') && ws.seesStore)
+                  tile(Icons.shopping_bag_outlined, 'Store', '/store', badge: ws.storeBadge, subtitle: 'Products you sell next to your food'),
+                if (on.contains('programmes') && ws.seesProgrammes)
+                  tile(Icons.school_outlined, 'Programmes', '/programmes', badge: ws.programmesBadge, subtitle: 'Training, classes and applications'),
+                if (on.contains('advanced_reports') && ws.seesReports)
+                  tile(Icons.bar_chart_rounded, 'Report builder', '/reports/builder', subtitle: 'See a report, then download it'),
+              ];
+              if (rows.isEmpty) return const SizedBox.shrink();
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const SectionHeader('Work'),
+                AppCard(
+                  padding: EdgeInsets.zero,
+                  child: Column(children: [
+                    for (var i = 0; i < rows.length; i++) ...[if (i > 0) const Divider(), rows[i]],
+                  ]),
+                ),
+              ]);
+            }),
             const SectionHeader('Customers'),
             AppCard(
               padding: EdgeInsets.zero,
@@ -103,6 +134,10 @@ class MoreScreen extends ConsumerWidget {
               padding: EdgeInsets.zero,
               child: Column(children: [
                 tile(Icons.storefront_outlined, 'Account details', '/settings/account'),
+                if (ref.watch(workspaceProvider).value?.isAdmin ?? false) ...[
+                  const Divider(),
+                  tile(Icons.extension_outlined, 'Modules', '/settings/modules', subtitle: 'Store, programmes, report builder'),
+                ],
                 const Divider(),
                 tile(Icons.location_on_outlined, 'Kitchen location', '/settings/location', subtitle: vendor.location.summary),
                 const Divider(),
@@ -119,6 +154,8 @@ class MoreScreen extends ConsumerWidget {
                 tile(Icons.local_shipping_outlined, 'Special deliveries', '/special-deliveries', subtitle: 'Requests outside your coverage'),
               ]),
             ),
+            const SectionHeader('Language'),
+            const AppCard(padding: EdgeInsets.zero, child: LanguageTile()),
             const SectionHeader('Help'),
             AppCard(padding: EdgeInsets.zero, child: tile(Icons.support_agent_rounded, 'Help & support', '/support', badge: support)),
             if (switcher != null) ...[

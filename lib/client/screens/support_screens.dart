@@ -1,6 +1,8 @@
+import '../../i18n/language.dart';
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
@@ -407,12 +409,12 @@ class _TicketScreenState extends State<TicketScreen> {
                     maxLines: 4,
                     maxLength: 2000,
                     onChanged: (_) => setState(() {}),
-                    decoration: marketInput('Write a message…').copyWith(counterText: ''),
+                    decoration: marketInput('Write a message…').copyWith(counterText: trn('')),
                   ),
                 ),
                 const SizedBox(width: 8),
                 IconButton.filled(
-                  tooltip: 'Send',
+                  tooltip: trn('Send'),
                   style: IconButton.styleFrom(backgroundColor: K.fillBrown700),
                   onPressed: _busy || _reply.text.trim().isEmpty || ticket == null ? null : _send,
                   icon: const Icon(Icons.send, size: 18),

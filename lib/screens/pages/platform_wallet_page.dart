@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -323,12 +325,12 @@ class _AdjustmentSheetState extends State<_AdjustmentSheet> with BusyState {
           keyboardType: const TextInputType.numberWithOptions(signed: true),
           inputFormatters: [_signedDigits],
           onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(labelText: 'Amount (RWF)'),
+          decoration:  InputDecoration(labelText: trn('Amount (RWF)')),
         ),
         TextField(
           controller: reason,
           onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(labelText: 'Reason (at least 5 characters)', hintText: 'e.g. Delivery fee paid twice on order OFK-…668BD3'),
+          decoration:  InputDecoration(labelText: trn('Reason (at least 5 characters)'), hintText: trn('e.g. Delivery fee paid twice on order OFK-…668BD3')),
         ),
         ActionCodeField(purpose: 'adjustment', onChanged: (value) => setState(() => code = value)),
         if (actionError != null) ErrorNote(error: actionError),
@@ -671,13 +673,13 @@ class _AddDestinationSheetState extends State<_AddDestinationSheet> with BusySta
             accountNumber.clear();
           }),
         ),
-        TextField(controller: label, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Name for this account', hintText: 'e.g. Company BK account')),
+        TextField(controller: label, onChanged: (_) => setState(() {}), decoration:  InputDecoration(labelText: trn('Name for this account'), hintText: trn('e.g. Company BK account'))),
         TextField(
           controller: provider,
           onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(labelText: isBank ? 'Bank' : 'Network', hintText: isBank ? 'e.g. Bank of Kigali' : 'e.g. MTN Mobile Money'),
+          decoration: InputDecoration(labelText: trn(isBank ? 'Bank' : 'Network'), hintText: trn(isBank ? 'e.g. Bank of Kigali' : 'e.g. MTN Mobile Money')),
         ),
-        TextField(controller: accountName, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Account holder name', hintText: 'e.g. KitchenLink Ltd')),
+        TextField(controller: accountName, onChanged: (_) => setState(() {}), decoration:  InputDecoration(labelText: trn('Account holder name'), hintText: trn('e.g. KitchenLink Ltd'))),
         TextField(
           controller: accountNumber,
           keyboardType: isBank ? TextInputType.number : TextInputType.phone,
@@ -686,9 +688,9 @@ class _AddDestinationSheetState extends State<_AddDestinationSheet> with BusySta
               ? [_digits, LengthLimitingTextInputFormatter(20)]
               : [TextInputFormatter.withFunction((_, next) => next.copyWith(text: sanitizePhoneInput(next.text)))],
           decoration: InputDecoration(
-            labelText: isBank ? 'Account number' : 'Phone number',
-            hintText: isBank ? 'Digits only' : phonePlaceholder,
-            errorText: numberInvalid ? phoneError : null,
+            labelText: trn(isBank ? 'Account number' : 'Phone number'),
+            hintText: trn(isBank ? 'Digits only' : phonePlaceholder),
+            errorText: trn(numberInvalid ? phoneError : null),
             errorMaxLines: 2,
           ),
         ),

@@ -5,6 +5,7 @@ import '../app/app.dart';
 import '../client/market_app.dart';
 import '../driver/app/driver_app.dart';
 import '../screens/admin_app.dart';
+import '../i18n/language.dart';
 import 'role_switcher.dart';
 
 /// The one KitchenLink app. It shows the marketplace, or the screens of the
@@ -81,7 +82,7 @@ class _KitchenLinkRootState extends State<KitchenLinkRoot> {
       open: _open,
       returnTo: _returnTo,
       onVisitMarketplace: _visitMarketplace,
-      child: KeyedSubtree(key: ValueKey(role), child: _app(role)),
+      child: LanguageScope(child: KeyedSubtree(key: ValueKey(role), child: _app(role))),
     );
   }
 }

@@ -1,6 +1,8 @@
+import '../../i18n/language.dart';
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
@@ -535,7 +537,7 @@ class _EventOrderScreenState extends State<EventOrderScreen> {
                     maxLength: 200,
                     decoration: marketInput(
                       'e.g. Kigali Serena Hotel, KN 3 Ave',
-                    ).copyWith(counterText: ''),
+                    ).copyWith(counterText: trn('')),
                   ),
                   const SizedBox(height: 10),
                   if (_agreed)

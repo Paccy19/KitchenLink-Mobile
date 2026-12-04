@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -159,7 +161,7 @@ class _CoverageFormState extends ConsumerState<_CoverageForm> {
           DropdownButtonFormField<String>(
             initialValue: _district,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Add a district'),
+            decoration:  InputDecoration(labelText: trn('Add a district')),
             items: [
               for (final entry in byProvince.entries) ...[
                 DropdownMenuItem<String>(enabled: false, child: Text(entry.key, style: theme.textTheme.labelSmall)),

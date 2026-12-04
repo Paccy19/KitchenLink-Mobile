@@ -1,7 +1,9 @@
+import '../../i18n/language.dart';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -111,10 +113,10 @@ class _ConfirmDeliverySheetState extends ConsumerState<_ConfirmDeliverySheet> {
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Hand over the order', style: theme.textTheme.headlineSmall?.copyWith(letterSpacing: -0.5)),
+            Text('Finish the delivery', style: theme.textTheme.headlineSmall?.copyWith(letterSpacing: -0.5)),
             const SizedBox(height: 4),
             Text(
-              'Ask ${widget.delivery.customer.name} for the 6-digit code we sent them, once they have their food.',
+              'Give ${widget.delivery.customer.name} the order, then ask for the 6-digit code we sent them.',
               style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 20),
@@ -147,7 +149,7 @@ class _ConfirmDeliverySheetState extends ConsumerState<_ConfirmDeliverySheet> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'The code proves the order reached the right person and releases your earnings.',
+                    'The code shows the order reached the right person. Then you get paid.',
                     style: theme.textTheme.bodySmall?.copyWith(color: success.foreground),
                   ),
                 ),
@@ -163,7 +165,7 @@ class _ConfirmDeliverySheetState extends ConsumerState<_ConfirmDeliverySheet> {
                       child: CircularProgressIndicator(strokeWidth: 2.4, color: theme.colorScheme.onPrimary),
                     )
                   : const Icon(Icons.check_circle_rounded),
-              label: Text(_busy ? 'Completing…' : 'Complete delivery'),
+              label: Text(_busy ? 'Saving…' : 'Delivered'),
             ),
           ]),
         ),
@@ -290,14 +292,14 @@ class _PhotoRow extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(photo == null ? 'Add a proof photo' : 'Photo attached', style: theme.textTheme.titleSmall),
+                Text(photo == null ? 'Add a photo' : 'Photo added', style: theme.textTheme.titleSmall),
                 Text(
-                  photo == null ? 'Optional. Kept private, for disputes only.' : 'Tap to retake',
+                  photo == null ? 'You can skip this. Only used if there is a problem.' : 'Tap to take it again',
                   style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                 ),
               ]),
             ),
-            if (photo != null) IconButton(tooltip: 'Remove photo', onPressed: onRemove, icon: const Icon(Icons.close_rounded)),
+            if (photo != null) IconButton(tooltip: trn('Remove photo'), onPressed: onRemove, icon: const Icon(Icons.close_rounded)),
           ]),
         ),
       ),
@@ -342,7 +344,7 @@ Future<void> showDeliveredDialog(BuildContext context, DeliveryCompletion comple
               if (completion.penaltyRwf > 0) ...[
                 const SizedBox(height: 8),
                 Text(
-                  'Late-pickup deduction: ${completion.penaltyRwf} RWF',
+                  'Taken for late pickup: ${completion.penaltyRwf} RWF',
                   style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
                 ),
               ],
@@ -352,14 +354,14 @@ Future<void> showDeliveredDialog(BuildContext context, DeliveryCompletion comple
                   Navigator.of(dialogContext).pop();
                   GoRouter.of(context).go('/home');
                 },
-                child: const Text('Back to offers'),
+                child: const Text('Back to Home'),
               ),
               TextButton(
                 onPressed: () {
                   Navigator.of(dialogContext).pop();
                   GoRouter.of(context).go('/earnings');
                 },
-                child: const Text('See earnings'),
+                child: const Text('See my money'),
               ),
             ]),
           ),

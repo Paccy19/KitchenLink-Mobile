@@ -1,6 +1,8 @@
+import '../../i18n/language.dart';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
@@ -79,7 +81,7 @@ class WishlistScreen extends StatelessWidget {
                     ]),
                   ),
                   IconButton(
-                    tooltip: 'Remove ${entry.dish.name} from wishlist',
+                    tooltip: trn('Remove ${entry.dish.name} from wishlist'),
                     onPressed: () {
                       wishlist.remove(entry.dish.id);
                       showMarketSnack(context, '${entry.dish.name} removed from your wishlist');
@@ -321,7 +323,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 keyboardType: TextInputType.number,
                 autofillHints: const [AutofillHints.oneTimeCode],
                 maxLength: 6,
-                decoration: marketInput('6-digit code').copyWith(counterText: ''),
+                decoration: marketInput('6-digit code').copyWith(counterText: trn('')),
                 onSubmitted: (_) => _confirmCode(),
               ),
               if (_verifyError != null) ...[const SizedBox(height: 8), Notice(_verifyError!)],
@@ -341,7 +343,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Text('Edit Personal Details', style: kText(15, weight: w900)),
               const SizedBox(height: 12),
               const FieldLabel('Full name'),
-              TextField(controller: _name, maxLength: 60, textCapitalization: TextCapitalization.words, decoration: marketInput('Your name').copyWith(counterText: '')),
+              TextField(controller: _name, maxLength: 60, textCapitalization: TextCapitalization.words, decoration: marketInput('Your name').copyWith(counterText: trn(''))),
               const SizedBox(height: 10),
               const FieldLabel('Phone number'),
               TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: marketInput('0788123456')),
@@ -391,7 +393,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             : GestureDetector(onTap: () => session.setDefaultAddress(address.id), child: Text('Set as Default', style: kText(11.5, weight: FontWeight.w700, color: K.brown700))),
                       ]),
                     ),
-                    IconButton(tooltip: 'Delete ${address.title}', onPressed: () => session.deleteAddress(address.id), icon: Icon(Icons.delete_outline, color: K.stone400)),
+                    IconButton(tooltip: trn('Delete ${address.title}'), onPressed: () => session.deleteAddress(address.id), icon: Icon(Icons.delete_outline, color: K.stone400)),
                   ]),
                 ),
           ]),
@@ -404,6 +406,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Column(children: [
             for (final (icon, label, onTap) in [
               (Icons.favorite_border, 'Saved dishes', () => MarketNav.wishlist(context)),
+              (Icons.school_outlined, 'My programme applications', () => MarketNav.myApplications(context)),
               (Icons.chat_bubble_outline, 'Messages', () => MarketNav.messages(context)),
               (Icons.support_agent, 'Help & Support', () => MarketNav.support(context)),
             ])

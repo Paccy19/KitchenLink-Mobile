@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -57,7 +58,7 @@ class DriverNotificationsScreen extends ConsumerWidget {
             return const RefreshableEmpty(
               icon: Icons.notifications_none_rounded,
               title: 'All quiet',
-              message: 'New offers, food-ready alerts and payout updates show up here.',
+              message: 'New deliveries, food-ready alerts and money updates show here.',
             );
           }
           return ListView.separated(

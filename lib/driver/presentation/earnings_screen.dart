@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -47,7 +48,7 @@ class EarningsScreen extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Text(
-                'Earnings',
+                'My money',
                 style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.8),
               ),
             ),
@@ -60,8 +61,8 @@ class EarningsScreen extends ConsumerWidget {
               _Withdrawals(items: wallet.value!.withdrawals),
             ],
             GroupLabel(
-              'Recent deliveries',
-              trailing: TextButton(onPressed: () => context.push('/history'), child: const Text('All deliveries')),
+              'Past deliveries',
+              trailing: TextButton(onPressed: () => context.push('/history'), child: const Text('See all')),
             ),
             _Breakdown(earnings: earnings),
           ],
@@ -94,7 +95,7 @@ class _Balance extends StatelessWidget {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(
-          'AVAILABLE TO WITHDRAW',
+          'YOU CAN TAKE OUT',
           style: theme.textTheme.labelSmall?.copyWith(color: Colors.white70, fontWeight: FontWeight.w800, letterSpacing: 0.8),
         ),
         const SizedBox(height: 6),
@@ -104,8 +105,8 @@ class _Balance extends StatelessWidget {
           MoneyFigure(available, size: 40, color: Colors.white),
         const SizedBox(height: 10),
         Wrap(spacing: 16, runSpacing: 4, children: [
-          _Pill(label: 'Processing', value: formatRwf(w?.processingRwf ?? 0)),
-          _Pill(label: 'Withdrawn', value: formatRwf(w?.withdrawnRwf ?? 0)),
+          _Pill(label: 'Being sent', value: formatRwf(w?.processingRwf ?? 0)),
+          _Pill(label: 'Taken out', value: formatRwf(w?.withdrawnRwf ?? 0)),
         ]),
         const SizedBox(height: 18),
         PressScale(
@@ -122,13 +123,13 @@ class _Balance extends StatelessWidget {
               ),
               onPressed: available > 0 ? () => context.push('/earnings/withdraw') : null,
               icon: const Icon(Icons.arrow_outward_rounded),
-              label: Text(available > 0 ? 'Withdraw' : 'Nothing to withdraw yet'),
+              label: Text(available > 0 ? 'Take out money' : 'No money to take out yet'),
             ),
           ),
         ),
         const SizedBox(height: 10),
         Text(
-          'To mobile money or a bank. Usually sent within 24 hours; a failed payout returns to your balance.',
+          'To mobile money or a bank, usually within 24 hours. If it fails, the money comes back to you.',
           style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70, height: 1.35),
         ),
       ]),
@@ -213,8 +214,8 @@ class _WithdrawalRow extends StatelessWidget {
     final theme = Theme.of(context);
     final (tone, label) = switch (item.status) {
       'completed' => (Tone.success, 'Paid'),
-      'failed' => (Tone.danger, 'Failed · refunded'),
-      _ => (Tone.warning, 'Processing'),
+      'failed' => (Tone.danger, 'Failed · money back'),
+      _ => (Tone.warning, 'Being sent'),
     };
     final detail = [
       formatDateTime(item.createdAt),
@@ -268,7 +269,7 @@ class _Breakdown extends ConsumerWidget {
     if (list.isEmpty) {
       return AppCard(
         child: Text(
-          'Completed deliveries and what each one paid will appear here.',
+          'Your deliveries and what each one paid will show here.',
           style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
       );

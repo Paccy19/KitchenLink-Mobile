@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+import '../../i18n/language_switch.dart';
+import '../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -83,7 +86,7 @@ class AccountScreen extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Row(children: [
               Expanded(
-                child: Text('Account', style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.8)),
+                child: Text('My account', style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.8)),
               ),
               // Also at the bottom of the page; here so it is found without scrolling.
               TextButton.icon(
@@ -109,7 +112,7 @@ class AccountScreen extends ConsumerWidget {
                     right: -4,
                     bottom: -4,
                     child: IconButton.filled(
-                      tooltip: 'Change profile photo',
+                      tooltip: trn('Change profile photo'),
                       visualDensity: VisualDensity.compact,
                       iconSize: 16,
                       onPressed: () => _changePhoto(context, ref),
@@ -140,7 +143,7 @@ class AccountScreen extends ConsumerWidget {
               const Divider(),
               const SizedBox(height: 12),
               Row(children: [
-                _Figure(value: '${stats?.completedTotal ?? driver.completedDeliveries}', label: 'Trips'),
+                _Figure(value: '${stats?.completedTotal ?? driver.completedDeliveries}', label: 'Deliveries'),
                 _Figure(value: (stats?.rating ?? driver.rating).toStringAsFixed(1), label: 'Rating'),
                 _Figure(value: formatNumber(stats?.earningsTotalRwf ?? driver.totalEarningsRwf), label: 'RWF earned'),
               ]),
@@ -150,7 +153,7 @@ class AccountScreen extends ConsumerWidget {
           _Group(children: [
             _Row(
               icon: Icons.edit_rounded,
-              title: 'Edit profile and vehicle',
+              title: 'My details and vehicle',
               subtitle: driver.email ?? 'Name, email, vehicle and plate',
               onTap: () => context.push('/account/edit'),
             ),
@@ -174,7 +177,7 @@ class AccountScreen extends ConsumerWidget {
                       ? 'Last sent ${timeAgo(fix.at)}'
                       : driver.locationUpdatedAt != null
                           ? 'Last sent ${timeAgo(driver.locationUpdatedAt)}'
-                          : 'Shared while you are online, so offers are near you'),
+                          : 'Shared while you are online, so deliveries are near you'),
               onTap: tracking.access == null || tracking.access == LocationAccess.granted || tracking.access == LocationAccess.denied
                   ? null
                   : () => ref.read(locationServiceProvider).openSettings(tracking.access!),
@@ -188,10 +191,12 @@ class AccountScreen extends ConsumerWidget {
               }, success: 'Location shared.'),
             ),
           ]),
+          const GroupLabel('Language'),
+          const AppCard(padding: EdgeInsets.zero, child: LanguageTile()),
           const GroupLabel('Help'),
           _Group(children: [
-            _Row(icon: Icons.history_rounded, title: 'Delivery history', onTap: () => context.push('/history')),
-            _Row(icon: Icons.support_agent_rounded, title: 'Help & support', subtitle: 'Ask the KitchenLink team', onTap: () => context.push('/support')),
+            _Row(icon: Icons.history_rounded, title: 'Past deliveries', onTap: () => context.push('/history')),
+            _Row(icon: Icons.support_agent_rounded, title: 'Help', subtitle: 'Ask the KitchenLink team', onTap: () => context.push('/support')),
             if (!AppConfig.isLiveBuild) const _Row(icon: Icons.dns_rounded, title: 'Server address', trailing: ServerAddressButton()),
           ]),
           if (switcher != null) ...[

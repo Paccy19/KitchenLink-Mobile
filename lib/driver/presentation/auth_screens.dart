@@ -1,6 +1,8 @@
+import '../../i18n/language.dart';
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -420,7 +422,7 @@ class _DriverRegisterScreenState extends ConsumerState<DriverRegisterScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          tooltip: 'Back to sign in',
+          tooltip: trn('Back to sign in'),
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => context.go('/login'),
         ),

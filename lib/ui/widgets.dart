@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../i18n/kl_text.dart';
 
 import '../design/motion.dart';
 import '../design/tokens.dart';
@@ -583,7 +585,7 @@ class Dropdown<T> extends StatelessWidget {
       style: TextStyle(fontFamily: 'PlusJakartaSans', fontSize: 14, color: p.text),
       dropdownColor: p.card,
       borderRadius: BorderRadius.circular(12),
-      decoration: InputDecoration(labelText: label),
+      decoration: InputDecoration(labelText: trn(label)),
       items: [
         for (final entry in options.entries)
           DropdownMenuItem(value: entry.key, child: Text(entry.value, overflow: TextOverflow.ellipsis)),
@@ -625,7 +627,7 @@ class _SearchFieldState extends State<SearchField> {
       textInputAction: TextInputAction.search,
       style: TextStyle(fontSize: 14, color: p.text),
       decoration: InputDecoration(
-        hintText: widget.hint,
+        hintText: trn(widget.hint),
         prefixIcon: Icon(Icons.search, size: 16, color: p.faint),
         prefixIconConstraints: const BoxConstraints(minWidth: 36),
       ),
@@ -661,7 +663,7 @@ class DateField extends StatelessWidget {
       },
       child: InputDecorator(
         decoration: InputDecoration(
-          labelText: label,
+          labelText: trn(label),
           suffixIcon: value.isEmpty
               ? const Icon(Icons.calendar_today_outlined, size: 16)
               : IconButton(icon: const Icon(Icons.close, size: 16), onPressed: () => onChanged('')),
@@ -956,7 +958,7 @@ class WebInput extends StatelessWidget {
       inputFormatters: inputFormatters,
       onChanged: onChanged,
       style: TextStyle(fontSize: 14, color: p.text),
-      decoration: webInputDecoration(context, hint: hint).copyWith(errorText: errorText, errorMaxLines: 2),
+      decoration: webInputDecoration(context, hint: hint).copyWith(errorText: trn(errorText), errorMaxLines: 2),
     );
   }
 }
@@ -1071,7 +1073,7 @@ InputDecoration webInputDecoration(BuildContext context, {String? hint, Widget? 
     isDense: true,
     filled: true,
     fillColor: p.card,
-    hintText: hint,
+    hintText: trn(hint),
     hintStyle: TextStyle(fontSize: 14, color: p.faint),
     contentPadding: EdgeInsets.fromLTRB(prefix == null ? 12 : 0, 10, 12, 10),
     prefixIcon: prefix,

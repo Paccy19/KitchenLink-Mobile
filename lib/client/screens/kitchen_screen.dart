@@ -1,6 +1,8 @@
+import '../../i18n/language.dart';
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 
 import '../../design/motion.dart';
@@ -18,6 +20,7 @@ import '../models.dart';
 import '../widgets/cards.dart';
 import '../widgets/market_ui.dart';
 import 'cart_sheet.dart';
+import 'module_screens.dart';
 
 /// What each kitchen type is like (the website's vendor type notes).
 const _typeNotes = {
@@ -316,6 +319,8 @@ class _KitchenScreenState extends State<KitchenScreen> {
                         ],
                       ),
                     ),
+                    // The kitchen's product store and programmes, when it has them.
+                    KitchenModuleLinks(vendorId: vendor.id, vendorName: vendor.name),
                     if (special != null) ...[const SizedBox(height: 16), _specialBanner(special, store, preorderOn)],
                     const SizedBox(height: 16),
                     SizedBox(
@@ -723,7 +728,7 @@ class _DishSheetState extends State<_DishSheet> {
                     Material(
                       color: Colors.white.withValues(alpha: 0.95),
                       shape: const CircleBorder(),
-                      child: IconButton(tooltip: 'Close', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close, size: 18)),
+                      child: IconButton(tooltip: trn('Close'), onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close, size: 18)),
                     ),
                   ],
                 ),

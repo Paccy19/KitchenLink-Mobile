@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../../i18n/kl_text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -169,7 +171,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                   maxLines: 4,
                   maxLength: 1000,
                   textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(hintText: 'Write a message', counterText: '', contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 12)),
+                  decoration:  InputDecoration(hintText: trn('Write a message'), counterText: trn(''), contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 12)),
                 ),
               ),
               const SizedBox(width: 8),

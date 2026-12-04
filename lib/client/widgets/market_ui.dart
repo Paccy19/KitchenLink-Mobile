@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -106,7 +108,7 @@ class FieldLabel extends StatelessWidget {
 }
 
 InputDecoration marketInput(String hint, {Widget? prefix}) => InputDecoration(
-      hintText: hint,
+      hintText: trn(hint),
       hintStyle: kText(13, color: K.stone400),
       prefixIcon: prefix,
       isDense: true,

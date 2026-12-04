@@ -1,6 +1,8 @@
+import '../../i18n/language.dart';
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -53,13 +55,13 @@ class _NoTrip extends ConsumerWidget {
               height: constraints.maxHeight,
               child: EmptyState(
                 icon: Icons.route_rounded,
-                title: 'No delivery in progress',
-                message: 'Accept an offer and your trip appears here: the route, the pickup clock and the customer’s details.',
+                title: 'No delivery right now',
+                message: 'Accept a delivery on Home and it shows here: the way, the time to collect and the customer.',
                 action: FilledButton.icon(
                   style: FilledButton.styleFrom(minimumSize: const Size(200, 48)),
                   onPressed: () => StatefulNavigationShell.of(context).goBranch(0),
                   icon: const Icon(Icons.local_offer_rounded),
-                  label: const Text('See offers'),
+                  label: const Text('Go to Home'),
                 ),
               ),
             ),
@@ -134,7 +136,7 @@ class _Trip extends ConsumerWidget {
               title: delivery.vendor.name,
               point: delivery.pickup,
               phone: delivery.vendor.phone,
-              callLabel: 'Call kitchen',
+              callLabel: 'Call the kitchen',
               done: !toKitchen,
             ),
             const GroupLabel('Drop-off'),
@@ -144,11 +146,11 @@ class _Trip extends ConsumerWidget {
               title: delivery.customer.name,
               point: delivery.dropoff,
               phone: delivery.customer.phone,
-              callLabel: 'Call customer',
+              callLabel: 'Call the customer',
               canText: true,
             ),
             GroupLabel(
-              'Order contents',
+              'What is in the order',
               trailing: Text('${delivery.itemCount} item${delivery.itemCount == 1 ? '' : 's'}', style: theme.textTheme.labelMedium),
             ),
             _Items(items: delivery.items),
@@ -318,7 +320,7 @@ class _PlaceCard extends StatelessWidget {
             if (canText) ...[
               const SizedBox(width: 8),
               IconButton.outlined(
-                tooltip: 'Send a text message',
+                tooltip: trn('Send a text message'),
                 onPressed: () => _launch(context, Uri(scheme: 'sms', path: phone)),
                 icon: const Icon(Icons.sms_rounded, size: 20),
               ),
@@ -428,7 +430,7 @@ class _ActionPanel extends ConsumerWidget {
       await ref.read(driverActionsProvider).advance(delivery, action.toStatus!);
       HapticFeedback.heavyImpact();
       if (context.mounted) {
-        showSuccess(context, action.kind == TripActionKind.confirmPickup ? 'Pickup confirmed.' : 'On your way. The customer can follow you.');
+        showSuccess(context, action.kind == TripActionKind.confirmPickup ? 'You have the food.' : 'On your way. The customer can follow you.');
       }
     } on ApiException catch (error) {
       if (context.mounted) showError(context, error);
@@ -450,7 +452,7 @@ class _ActionPanel extends ConsumerWidget {
           const SizedBox(height: 2),
           Text(
             waiting
-                ? 'You can confirm pickup as soon as the kitchen marks the food ready.'
+                ? 'When the kitchen says the food is ready, you can take it.'
                 : action!.hint,
             style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
@@ -469,7 +471,7 @@ class _ActionPanel extends ConsumerWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Waiting for the server to allow the next step. Pull down to refresh.',
+                'Wait a moment. Pull down to refresh.',
                 style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ),

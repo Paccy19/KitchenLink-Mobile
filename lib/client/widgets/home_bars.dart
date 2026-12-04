@@ -1,6 +1,8 @@
+import '../../i18n/language.dart';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -193,7 +195,7 @@ class _MarketSearchBarState extends State<MarketSearchBar> {
                 textInputAction: TextInputAction.search,
                 style: kText(16, weight: FontWeight.w500),
                 decoration: InputDecoration(
-                  hintText: 'Search dishes or kitchens',
+                  hintText: trn('Search dishes or kitchens'),
                   hintStyle: kText(16, weight: FontWeight.w500, color: K.stone400),
                   filled: true,
                   fillColor: K.dark ? K.surface : K.stone100,
@@ -207,7 +209,7 @@ class _MarketSearchBarState extends State<MarketSearchBar> {
                   suffixIcon: widget.controller.text.isEmpty
                       ? null
                       : IconButton(
-                          tooltip: 'Clear search',
+                          tooltip: trn('Clear search'),
                           onPressed: () {
                             widget.controller.clear();
                             widget.onChanged('');

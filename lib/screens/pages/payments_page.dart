@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -269,7 +271,7 @@ class _CommissionSheetState extends State<_CommissionSheet> with BusyState {
         BusyButton(label: 'Save rule', busy: busy, onPressed: submit),
       ],
       children: [
-        TextField(controller: name, decoration: const InputDecoration(labelText: 'Name', hintText: 'e.g. Global platform fee')),
+        TextField(controller: name, decoration:  InputDecoration(labelText: trn('Name'), hintText: trn('e.g. Global platform fee'))),
         Row(children: [
           Expanded(
             child: Dropdown<String>(
@@ -287,7 +289,7 @@ class _CommissionSheetState extends State<_CommissionSheet> with BusyState {
             child: TextField(
               controller: percentage,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Percentage (%)'),
+              decoration:  InputDecoration(labelText: trn('Percentage (%)')),
             ),
           ),
         ]),
@@ -322,7 +324,7 @@ class _CommissionSheetState extends State<_CommissionSheet> with BusyState {
           controller: fixedFee,
           keyboardType: TextInputType.number,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: const InputDecoration(labelText: 'Fixed fee (RWF)'),
+          decoration:  InputDecoration(labelText: trn('Fixed fee (RWF)')),
         ),
         SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Enabled'), value: isActive, onChanged: (value) => setState(() => isActive = value)),
         if (formError.isNotEmpty) Note(formError),

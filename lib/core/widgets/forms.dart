@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/app_theme.dart';
@@ -80,11 +82,11 @@ class AppTextField extends StatelessWidget {
         autofillHints: autofillHints,
         autovalidateMode: AutovalidateMode.onUserInteraction,
         decoration: InputDecoration(
-          labelText: label,
-          hintText: hint,
-          helperText: helper,
+          labelText: trn(label),
+          hintText: trn(hint),
+          helperText: trn(helper),
           helperMaxLines: 3,
-          counterText: '',
+          counterText: trn(''),
           prefixIcon: prefix,
           suffixIcon: suffix,
           alignLabelWithHint: maxLines > 1,

@@ -1,6 +1,8 @@
+import '../../i18n/language.dart';
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:provider/provider.dart';
 
 import '../../api/api_client.dart';
@@ -276,13 +278,13 @@ class _RefundSheetState extends State<_RefundSheet> with BusyState {
           TextField(
             controller: reference,
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: 'Transaction reference (required)', hintText: 'e.g. MoMo transaction ID'),
+            decoration:  InputDecoration(labelText: trn('Transaction reference (required)'), hintText: trn('e.g. MoMo transaction ID')),
           ),
         if (outcome == 'failed')
           TextField(
             controller: reason,
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: 'Reason (shown to the customer)', hintText: 'e.g. Number not registered for mobile money'),
+            decoration:  InputDecoration(labelText: trn('Reason (shown to the customer)'), hintText: trn('e.g. Number not registered for mobile money')),
           ),
         if (actionError != null) ErrorNote(error: actionError),
       ],

@@ -1,6 +1,8 @@
+import '../../i18n/language.dart';
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
@@ -184,20 +186,20 @@ class _OrderScreenState extends State<OrderScreen> {
               title: order.kitchenDelivers ? 'Your delivery code' : 'Your pickup code',
               code: pickupCode,
               text: order.kitchenDelivers
-                  ? (ready ? 'The kitchen is on the way. Give them this code when they hand you the food.' : 'The kitchen brings this order to you. Give them this code when they hand you the food, never before.')
-                  : (ready ? 'Your food is ready. Give this code to the kitchen when you collect your order.' : "Give this code to the kitchen when you collect your order. We'll tell you when the food is ready."),
+                  ? (ready ? 'The kitchen is on the way. Give them this code when they hand you ${order.words.goods}.' : 'The kitchen brings this order to you. Give them this code when they hand you ${order.words.goods}, never before.')
+                  : (ready ? '${order.words.goodsAre} ready. Give this code to the kitchen when you collect your order.' : "Give this code to the kitchen when you collect your order. We'll tell you when ${order.words.goods} ${order.contents == 'products' ? 'are' : 'is'} ready."),
             ),
           ],
           if (order.kitchenDelivers && done) ...[const SizedBox(height: 14), const Notice('The kitchen delivered your order. Enjoy!', tone: NoticeTone.success, icon: Icons.check_circle_outline)],
-          if (order.isPickup && done) ...[const SizedBox(height: 14), const Notice('You collected your order. Enjoy your meal!', tone: NoticeTone.success, icon: Icons.check_circle_outline)],
+          if (order.isPickup && done) ...[const SizedBox(height: 14), Notice('You collected your order. ${order.words.enjoy}', tone: NoticeTone.success, icon: Icons.check_circle_outline)],
           // The delivery confirmation code: where it was sent (never the code itself).
           if (order.deliveryCodeIssued && !order.deliveryConfirmed) ...[
             const SizedBox(height: 14),
             _DeliveryCodeCard(order: order),
           ],
-          if (order.deliveryConfirmed) ...[const SizedBox(height: 14), const Notice('Delivery confirmed. Enjoy your meal!', tone: NoticeTone.success, icon: Icons.check_circle_outline)],
+          if (order.deliveryConfirmed) ...[const SizedBox(height: 14), Notice('Delivery confirmed. ${order.words.enjoy}', tone: NoticeTone.success, icon: Icons.check_circle_outline)],
           // The live map, from the moment a delivery worker accepts.
-          if (!order.isPickup && !order.kitchenDelivers && !cancelled && !done) _LiveTracker(orderId: order.id),
+          if (!order.isPickup && !order.kitchenDelivers && !cancelled && !done) _LiveTracker(orderId: order.id, words: order.words),
           if (order.rider != null && done) ...[
             const SizedBox(height: 14),
             Panel(
@@ -430,7 +432,7 @@ class _DeliveryCodeCardState extends State<_DeliveryCodeCard> {
           )
         else
           Text(
-            'We sent your code $how${where.isNotEmpty ? ' to $where' : ''}. Give it to the delivery worker only after you receive your food. Never share it before.',
+            'We sent your code $how${where.isNotEmpty ? ' to $where' : ''}. Give it to the delivery worker only after you receive ${widget.order.words.goods}. Never share it before.',
             style: kText(13, color: K.stone700, height: 1.45),
           ),
         if (_message != null) ...[const SizedBox(height: 8), Notice(_message!, tone: NoticeTone.success)],
@@ -681,9 +683,12 @@ class _RefundCardState extends State<_RefundCard> {
 /// The delivery worker, live (polled every 4 seconds): where they are on the
 /// road route to the kitchen, then to you, with the ETA and a call button.
 class _LiveTracker extends StatefulWidget {
-  const _LiveTracker({required this.orderId});
+  const _LiveTracker({required this.orderId, this.words = const ContentWords('your food', 'Enjoy your meal!')});
 
   final String orderId;
+
+  /// "your food", "your products" or "your order".
+  final ContentWords words;
 
   @override
   State<_LiveTracker> createState() => _LiveTrackerState();
@@ -743,8 +748,8 @@ class _LiveTrackerState extends State<_LiveTracker> {
           Text('${live['phase_label'] ?? ''}', style: kText(16, weight: w900)),
           Text(
             toKitchen
-                ? (live['kitchen_ready'] == true ? 'Your food is ready and your delivery worker is on the way to collect it.' : 'Your delivery worker is heading to the kitchen while your food is prepared.')
-                : 'Your delivery worker has your food and is riding to you.',
+                ? (live['kitchen_ready'] == true ? '${widget.words.goodsAre} ready and your delivery worker is on the way to collect it.' : 'Your delivery worker is heading to the kitchen while ${widget.words.goods} ${widget.words.goods == 'your products' ? 'are' : 'is'} prepared.')
+                : 'Your delivery worker has ${widget.words.goods} and is riding to you.',
             style: kText(12, color: K.stone600),
           ),
           if (minutes != null) ...[
@@ -916,12 +921,12 @@ class _SwitchToDeliveryState extends State<_SwitchToDelivery> {
           ),
         ]),
         const SizedBox(height: 10),
-        TextField(controller: _street, maxLength: 120, onChanged: (_) => setState(() {}), decoration: marketInput('Street, building or landmark').copyWith(counterText: '')),
+        TextField(controller: _street, maxLength: 120, onChanged: (_) => setState(() {}), decoration: marketInput('Street, building or landmark').copyWith(counterText: trn(''))),
         const SizedBox(height: 8),
         Row(children: [
-          Expanded(child: TextField(controller: _area, maxLength: 80, decoration: marketInput('Area (e.g. Kimironko)').copyWith(counterText: ''))),
+          Expanded(child: TextField(controller: _area, maxLength: 80, decoration: marketInput('Area (e.g. Kimironko)').copyWith(counterText: trn('')))),
           const SizedBox(width: 8),
-          Expanded(child: TextField(controller: _note, maxLength: 200, decoration: marketInput('Note for the worker').copyWith(counterText: ''))),
+          Expanded(child: TextField(controller: _note, maxLength: 200, decoration: marketInput('Note for the worker').copyWith(counterText: trn('')))),
         ]),
         const SizedBox(height: 12),
         if (_quoting)

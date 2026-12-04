@@ -1,6 +1,8 @@
+import '../../../../i18n/language.dart';
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../../../i18n/kl_text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/widgets/feedback.dart';
@@ -92,7 +94,7 @@ class _PlaceSearchFieldState extends ConsumerState<PlaceSearchField> {
         onChanged: _onChanged,
         textInputAction: TextInputAction.search,
         decoration: InputDecoration(
-          labelText: widget.label,
+          labelText: trn(widget.label),
           prefixIcon: const Icon(Icons.search_rounded),
           suffixIcon: _loading
               ? const Padding(

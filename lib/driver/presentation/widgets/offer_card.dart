@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -37,7 +38,7 @@ class _OfferCardState extends ConsumerState<OfferCard> {
       await ref.read(driverActionsProvider).accept(widget.delivery.id);
       if (!mounted) return;
       HapticFeedback.heavyImpact();
-      showSuccess(context, 'Delivery accepted. Head to ${widget.delivery.vendor.name}.');
+      showSuccess(context, 'Delivery accepted. Go to ${widget.delivery.vendor.name}.');
       // The Trip tab: StatefulShellRoute branch 1.
       context.go('/trip');
     } on ApiException catch (error) {
@@ -84,10 +85,10 @@ class _OfferCardState extends ConsumerState<OfferCard> {
                 tone: d.kitchenReady ? Tone.success : Tone.warning,
                 icon: d.kitchenReady ? Icons.check_rounded : Icons.soup_kitchen_rounded,
                 label: d.kitchenReady
-                    ? 'Ready for pickup'
+                    ? 'Ready to collect'
                     : d.expectedReadyAt != null
-                        ? 'Cooking · ready ~${formatTime(d.expectedReadyAt)}'
-                        : 'Kitchen preparing',
+                        ? 'Being made · ready about ${formatTime(d.expectedReadyAt)}'
+                        : 'The kitchen is making it',
               ),
             ]),
           ),
@@ -121,7 +122,7 @@ class _OfferCardState extends ConsumerState<OfferCard> {
         else
           Row(children: [
             Expanded(
-              child: OutlinedButton(onPressed: _busy ? null : _decline, child: const Text('Decline')),
+              child: OutlinedButton(onPressed: _busy ? null : _decline, child: const Text('No, thanks')),
             ),
             const SizedBox(width: 10),
             Expanded(

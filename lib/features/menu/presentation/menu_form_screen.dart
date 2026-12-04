@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -128,7 +130,7 @@ class _MenuFormState extends ConsumerState<_MenuForm> {
           autofocus: true,
           maxLength: 40,
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: 'Category name', hintText: 'e.g. Seafood'),
+          decoration:  InputDecoration(labelText: trn('Category name'), hintText: trn('e.g. Seafood')),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
@@ -284,13 +286,13 @@ class _MenuFormState extends ConsumerState<_MenuForm> {
                       child: DropdownButtonFormField<String>(
                         initialValue: list.any((c) => c.id == _categoryId) ? _categoryId : null,
                         isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'Category'),
+                        decoration:  InputDecoration(labelText: trn('Category')),
                         items: [for (final c in list) DropdownMenuItem(value: c.id, child: Text(c.name))],
                         onChanged: (value) => setState(() => _categoryId = value),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    IconButton.filledTonal(onPressed: _addCategory, tooltip: 'New category', icon: const Icon(Icons.add_rounded)),
+                    IconButton.filledTonal(onPressed: _addCategory, tooltip: trn('New category'), icon: const Icon(Icons.add_rounded)),
                   ]),
                 ),
                 const SizedBox(height: 8),
@@ -316,7 +318,7 @@ class _MenuFormState extends ConsumerState<_MenuForm> {
                         Row(children: [
                           Expanded(child: Text('Option ${i + 1}', style: theme.textTheme.titleSmall)),
                           IconButton(
-                            tooltip: 'Remove option',
+                            tooltip: trn('Remove option'),
                             onPressed: () => setState(() => _options.removeAt(i).dispose()),
                             icon: const Icon(Icons.close_rounded),
                           ),
@@ -327,7 +329,7 @@ class _MenuFormState extends ConsumerState<_MenuForm> {
                             TextFormField(
                               controller: _options[i].group,
                               maxLength: 40,
-                              decoration: const InputDecoration(labelText: 'Group (e.g. Size)', counterText: ''),
+                              decoration:  InputDecoration(labelText: trn('Group (e.g. Size)'), counterText: trn('')),
                             ),
                             const SizedBox(height: 10),
                             Row(children: [
@@ -336,7 +338,7 @@ class _MenuFormState extends ConsumerState<_MenuForm> {
                                 child: TextFormField(
                                   controller: _options[i].name,
                                   maxLength: 60,
-                                  decoration: const InputDecoration(labelText: 'Name (e.g. Large)', counterText: ''),
+                                  decoration:  InputDecoration(labelText: trn('Name (e.g. Large)'), counterText: trn('')),
                                 ),
                               ),
                               const SizedBox(width: 10),
@@ -346,7 +348,7 @@ class _MenuFormState extends ConsumerState<_MenuForm> {
                                   controller: _options[i].price,
                                   keyboardType: TextInputType.number,
                                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                                  decoration: const InputDecoration(labelText: '+ RWF'),
+                                  decoration:  InputDecoration(labelText: trn('+ RWF')),
                                 ),
                               ),
                             ]),

@@ -1,6 +1,8 @@
+import '../../i18n/language.dart';
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
@@ -231,7 +233,7 @@ class _KitchensMapScreenState extends State<KitchensMapScreen> {
                     [vendorTypeOf(pin.vendor.typeCode).label, pin.vendor.neighborhood, if (pin.vendor.hasDistance) '${numText(pin.vendor.distanceKm)} km'].join(' · '),
                     style: kText(11.5, color: K.stone500),
                   ),
-                  trailing: IconButton(tooltip: 'Open kitchen', icon: const Icon(Icons.chevron_right), onPressed: () => MarketNav.kitchen(context, pin.vendor.id)),
+                  trailing: IconButton(tooltip: trn('Open kitchen'), icon: const Icon(Icons.chevron_right), onPressed: () => MarketNav.kitchen(context, pin.vendor.id)),
                   onTap: () {
                     setState(() => _selected = pin.vendor.id);
                     if (_ready) _map.move(pin.point, 15);
@@ -247,7 +249,7 @@ class _KitchensMapScreenState extends State<KitchensMapScreen> {
         color: K.surface,
         shape: const CircleBorder(),
         elevation: 2,
-        child: IconButton(tooltip: tooltip, onPressed: onTap, icon: Icon(icon, size: 20, color: K.stone700)),
+        child: IconButton(tooltip: trn(tooltip), onPressed: onTap, icon: Icon(icon, size: 20, color: K.stone700)),
       );
 
   Widget _chip(String label, bool active, VoidCallback onTap) => Padding(

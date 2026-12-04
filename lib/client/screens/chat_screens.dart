@@ -1,6 +1,8 @@
+import '../../i18n/language.dart';
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
@@ -293,7 +295,7 @@ class _ChatScreenState extends State<ChatScreen> {
       title: '${other['name'] ?? (_conversation == null ? 'Chat' : 'Kitchen')}',
       subtitle: other['is_open'] == false ? 'Closed now' : (other['vendor_type'] != null ? vendorTypeOf(other['vendor_type']).label : null),
       actions: [
-        if (otherId.isNotEmpty) IconButton(tooltip: 'Open kitchen', onPressed: () => MarketNav.kitchen(context, otherId), icon: const Icon(Icons.storefront_outlined)),
+        if (otherId.isNotEmpty) IconButton(tooltip: trn('Open kitchen'), onPressed: () => MarketNav.kitchen(context, otherId), icon: const Icon(Icons.storefront_outlined)),
       ],
       body: Column(children: [
         Expanded(
@@ -324,12 +326,12 @@ class _ChatScreenState extends State<ChatScreen> {
                     maxLength: _maxLength,
                     textCapitalization: TextCapitalization.sentences,
                     onChanged: (_) => setState(() {}),
-                    decoration: marketInput('Write a message…').copyWith(counterText: _draft.text.length > _maxLength - 100 ? '${_draft.text.length}/$_maxLength' : ''),
+                    decoration: marketInput('Write a message…').copyWith(counterText: trn(_draft.text.length > _maxLength - 100 ? '${_draft.text.length}/$_maxLength' : '')),
                   ),
                 ),
                 const SizedBox(width: 8),
                 IconButton.filled(
-                  tooltip: 'Send message',
+                  tooltip: trn('Send message'),
                   style: IconButton.styleFrom(backgroundColor: K.fillBrown700),
                   onPressed: _draft.text.trim().isEmpty || _sending || _conversation == null ? null : _send,
                   icon: const Icon(Icons.send, size: 18),

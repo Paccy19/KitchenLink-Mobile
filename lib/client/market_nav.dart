@@ -11,6 +11,7 @@ import 'screens/event_order_screen.dart';
 import 'screens/kitchen_screen.dart';
 import 'screens/kitchens_map_screen.dart';
 import 'screens/kitchens_screen.dart';
+import 'screens/module_screens.dart';
 import 'screens/order_screen.dart';
 import 'screens/support_screens.dart';
 import 'screens/special_delivery_screens.dart';
@@ -36,6 +37,11 @@ class MarketNav {
       _push(context, KitchenScreen(vendorId: vendorId, openDishId: dishId));
 
   static Future<void> cart(BuildContext context) => showCartSheet(context);
+
+  /// A kitchen's product store, its programmes, and my applications.
+  static Future<void> store(BuildContext context, String vendorId) => _push(context, StorefrontScreen(vendorId: vendorId));
+  static Future<void> programmes(BuildContext context, String vendorId) => _push(context, ProgrammesScreen(vendorId: vendorId));
+  static Future<void> myApplications(BuildContext context) => _push(context, const MyApplicationsScreen());
 
   static Future<void> checkout(BuildContext context) => _push(context, const CheckoutScreen());
 

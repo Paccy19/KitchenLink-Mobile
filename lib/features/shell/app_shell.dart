@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +14,7 @@ import '../auth/presentation/status_screens.dart';
 import '../dashboard/application/dashboard_providers.dart';
 import '../notifications/application/notifications_providers.dart';
 import '../orders/application/orders_providers.dart';
+import '../workspace/workspace.dart';
 
 /// Bottom navigation plus the banners that belong on every screen: no
 /// connection, documents under review, and new-order alerts.
@@ -28,6 +31,21 @@ class AppShell extends ConsumerWidget {
     final newOrders = ref.watch(dashboardProvider).value?.newOrders ?? 0;
     // Keep the unread count fresh for the bell on every tab.
     ref.watch(notificationsProvider);
+    // Deliveries, store orders and applications waiting: badges on More.
+    final ws = preview ? null : ref.watch(workspaceProvider).value;
+    final moreBadge = ws == null ? 0 : ws.deliveriesBadge + ws.storeBadge + ws.programmesBadge;
+    ref.listen<WorkAlert?>(workAlertProvider, (previous, next) {
+      if (next == null || preview) return;
+      HapticFeedback.heavyImpact();
+      SystemSound.play(SystemSoundType.alert);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          duration: const Duration(seconds: 8),
+          content: Text(next.text),
+          action: SnackBarAction(label: tr('VIEW'), onPressed: () => context.push(next.route)),
+        ));
+    });
 
     // A new order arrived while the app is open: nudge the vendor.
     ref.listen<NewOrderAlert?>(newOrderWatcherProvider, (previous, next) {
@@ -40,7 +58,7 @@ class AppShell extends ConsumerWidget {
         ..showSnackBar(SnackBar(
           duration: const Duration(seconds: 8),
           content: Text('New order #${next.order.orderNumber} from ${next.order.customer.name}'),
-          action: SnackBarAction(label: 'VIEW', onPressed: () => context.push('/orders/${next.order.id}')),
+          action: SnackBarAction(label: tr('VIEW'), onPressed: () => context.push('/orders/${next.order.id}')),
         ));
     });
 
@@ -67,30 +85,30 @@ class AppShell extends ConsumerWidget {
         onDestinationSelected: (index) =>
             navigationShell.goBranch(index, initialLocation: index == navigationShell.currentIndex),
         destinations: [
-          const NavigationDestination(
+           NavigationDestination(
             icon: Icon(Icons.dashboard_outlined),
             selectedIcon: Icon(Icons.dashboard_rounded),
-            label: 'Dashboard',
+            label: tr('Dashboard'),
           ),
           NavigationDestination(
             icon: CountBadge(count: newOrders, child: const Icon(Icons.receipt_long_outlined)),
             selectedIcon: CountBadge(count: newOrders, child: const Icon(Icons.receipt_long_rounded)),
-            label: 'Orders',
+            label: tr('Orders'),
           ),
-          const NavigationDestination(
+           NavigationDestination(
             icon: Icon(Icons.restaurant_menu_outlined),
             selectedIcon: Icon(Icons.restaurant_menu_rounded),
-            label: 'Menu',
+            label: tr('Menu'),
           ),
-          const NavigationDestination(
+           NavigationDestination(
             icon: Icon(Icons.account_balance_wallet_outlined),
             selectedIcon: Icon(Icons.account_balance_wallet_rounded),
-            label: 'Wallet',
+            label: tr('Wallet'),
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.menu_rounded),
-            selectedIcon: Icon(Icons.menu_open_rounded),
-            label: 'More',
+          NavigationDestination(
+            icon: CountBadge(count: moreBadge, child: const Icon(Icons.menu_rounded)),
+            selectedIcon: CountBadge(count: moreBadge, child: const Icon(Icons.menu_open_rounded)),
+            label: tr('More'),
           ),
         ],
       ),

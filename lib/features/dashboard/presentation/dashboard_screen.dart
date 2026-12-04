@@ -1,5 +1,6 @@
 import '../../attendance/attendance_widgets.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../../i18n/kl_text.dart';
 
 import '../../../design/motion.dart';
 import '../../../design/tokens.dart';

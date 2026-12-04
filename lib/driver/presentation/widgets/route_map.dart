@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../../i18n/kl_text.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -129,7 +131,7 @@ class _RouteMapState extends State<RouteMap> {
               shape: const CircleBorder(),
               elevation: 2,
               child: IconButton(
-                tooltip: 'Show the whole route',
+                tooltip: trn('Show the whole route'),
                 visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.center_focus_strong_rounded, color: Colors.black87, size: 20),
                 onPressed: _frame,

@@ -32,6 +32,7 @@ class Pages {
   static const drivers = AdminPage('drivers', 'Delivery Workers', Icons.pedal_bike_outlined, permission: 'drivers:read');
   static const users = AdminPage('users', 'Customers', Icons.people_outline, permission: 'users:read');
   static const categories = AdminPage('categories', 'Categories', Icons.sell_outlined, permission: 'categories:read');
+  static const modules = AdminPage('modules', 'Kitchen modules', Icons.extension_outlined, permission: 'vendors:read');
   static const complaints = AdminPage('complaints', 'Support & Complaints', Icons.report_outlined, permission: 'complaints:read');
   static const chats = AdminPage('chats', 'Customer–Kitchen Chats', Icons.forum_outlined, permission: 'chats:read');
   static const payments = AdminPage('payments', 'Payments', Icons.credit_card_outlined, permission: 'payments:read');
@@ -54,7 +55,7 @@ class Pages {
 
   static const sections = [
     AdminSection('overview', 'Overview', [overview]),
-    AdminSection('operations', 'Operations', [orders, deliveries, vendors, drivers, users, categories]),
+    AdminSection('operations', 'Operations', [orders, deliveries, vendors, drivers, users, categories, modules]),
     AdminSection('support', 'Support', [complaints, chats]),
     AdminSection('finance', 'Finance', [payments, payouts, refunds, books]),
     AdminSection('reports', 'Reports', [analytics]),
@@ -81,6 +82,24 @@ class AdminRoute {
 
   /// Parses a website link such as `/admin-dashboard/orders?order=123`, as
   /// carried by notifications, into the matching page.
+  static const _grouped = {
+    'people/kitchens': 'vendors',
+    'people/delivery-workers': 'drivers',
+    'people/customers': 'users',
+    'kitchen-setup': 'categories',
+    'kitchen-setup/categories': 'categories',
+    'kitchen-setup/modules': 'modules',
+    'support': 'complaints',
+    'support/requests': 'complaints',
+    'support/chats': 'chats',
+    'money': 'payments',
+    'money/payments': 'payments',
+    'money/refunds': 'refunds',
+    'money/payouts': 'payouts',
+    'money/books': 'books',
+    'settings/delivery': 'settings/rules',
+  };
+
   static AdminRoute fromLink(String? link) {
     if (link == null || link.isEmpty) return const AdminRoute(Pages.overview);
     final uri = Uri.tryParse(link);
@@ -89,6 +108,8 @@ class AdminRoute {
     path = path.replaceFirst(RegExp(r'^/admin-dashboard/?'), '');
     if (path.isEmpty) return AdminRoute(Pages.overview, uri.queryParameters);
     if (path == 'settings') path = Pages.settingsProfile.id;
+    // The website's grouped pages (`/people/kitchens`, `/money/payments`…).
+    path = _grouped[path] ?? (path.startsWith('deliveries/') ? 'deliveries' : path);
     return AdminRoute(Pages.byId(path) ?? Pages.overview, uri.queryParameters);
   }
 }

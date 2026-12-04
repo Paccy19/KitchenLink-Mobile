@@ -1,6 +1,8 @@
+import '../../i18n/language.dart';
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -35,7 +37,7 @@ class DriverShell extends ConsumerWidget {
       _snack(
         context,
         icon: Icons.delivery_dining_rounded,
-        text: 'New offer · ${alert.offer.vendor.name} · earn ${formatRwf(alert.offer.promisedEarningsRwf)}',
+        text: 'New delivery · ${alert.offer.vendor.name} · you earn ${formatRwf(alert.offer.promisedEarningsRwf)}',
         action: 'VIEW',
         onAction: () => navigationShell.goBranch(0),
       );
@@ -96,22 +98,22 @@ class DriverShell extends ConsumerWidget {
             NavigationDestination(
               icon: CountBadge(count: offers, child: const Icon(Icons.local_offer_outlined)),
               selectedIcon: CountBadge(count: offers, child: const Icon(Icons.local_offer_rounded)),
-              label: 'Offers',
+              label: tr('Home'),
             ),
             NavigationDestination(
               icon: _Dot(on: onTrip, child: const Icon(Icons.route_outlined)),
               selectedIcon: _Dot(on: onTrip, child: const Icon(Icons.route_rounded)),
-              label: 'Trip',
+              label: tr('My delivery'),
             ),
-            const NavigationDestination(
+             NavigationDestination(
               icon: Icon(Icons.account_balance_wallet_outlined),
               selectedIcon: Icon(Icons.account_balance_wallet_rounded),
-              label: 'Earnings',
+              label: tr('My money'),
             ),
-            const NavigationDestination(
+             NavigationDestination(
               icon: Icon(Icons.person_outline_rounded),
               selectedIcon: Icon(Icons.person_rounded),
-              label: 'Account',
+              label: tr('My account'),
             ),
           ],
         ),
@@ -136,7 +138,7 @@ class DriverShell extends ConsumerWidget {
           const SizedBox(width: 10),
           Expanded(child: Text(text)),
         ]),
-        action: action == null ? null : SnackBarAction(label: action, onPressed: onAction ?? () {}),
+        action: action == null ? null : SnackBarAction(label: tr(action), onPressed: onAction ?? () {}),
       ));
   }
 }

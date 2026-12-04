@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 
 import '../../design/motion.dart';
 import '../../design/tokens.dart';
@@ -70,10 +72,10 @@ class HomeScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
                 _Today(stats: stats.value),
                 GroupLabel(
-                  driver.isOnline ? 'Offers near you' : 'Offers',
+                  driver.isOnline ? 'Deliveries near you' : 'Deliveries',
                   trailing: driver.isOnline
                       ? Text(
-                          'First to accept wins',
+                          'The first to accept gets it',
                           style: Theme.of(context).textTheme.labelSmall?.copyWith(
                                 color: Theme.of(context).colorScheme.onSurfaceVariant,
                               ),
@@ -102,8 +104,8 @@ class HomeScreen extends ConsumerWidget {
         SliverToBoxAdapter(
           child: _BoardEmpty(
             icon: Icons.power_settings_new_rounded,
-            title: 'You are off duty',
-            message: 'Go online and offers from kitchens near you will appear here the moment they are placed.',
+            title: 'You are offline',
+            message: 'Go online to see deliveries from kitchens near you.',
           ),
         ),
       ];
@@ -127,8 +129,8 @@ class HomeScreen extends ConsumerWidget {
         SliverToBoxAdapter(
           child: _BoardEmpty(
             icon: Icons.radar_rounded,
-            title: 'No offers right now',
-            message: 'Orders from kitchens within a few kilometres of you show up here. The board refreshes on its own.',
+            title: 'No deliveries right now',
+            message: 'Orders from kitchens near you show up here by themselves.',
           ),
         ),
       ];
@@ -189,7 +191,7 @@ class _Header extends StatelessWidget {
           ]),
         ),
         IconButton(
-          tooltip: unread > 0 ? '$unread unread notifications' : 'Notifications',
+          tooltip: trn(unread > 0 ? '$unread unread notifications' : 'Notifications'),
           onPressed: () => context.push('/notifications'),
           icon: CountBadge(count: unread, child: const Icon(Icons.notifications_none_rounded, size: 28)),
         ),
@@ -234,10 +236,10 @@ class _DutyCardState extends ConsumerState<_DutyCard> {
       if (change.online && !change.locationShared) {
         final access = ref.read(locationTrackerProvider).access;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: const Text('You are online, but your location is off, so offers may not be near you.'),
+          content: const Text('You are online, but your location is off, so deliveries may not be near you.'),
           action: access == null || access == LocationAccess.granted
               ? null
-              : SnackBarAction(label: 'SETTINGS', onPressed: () => ref.read(locationServiceProvider).openSettings(access)),
+              : SnackBarAction(label: tr('SETTINGS'), onPressed: () => ref.read(locationServiceProvider).openSettings(access)),
         ));
       } else if (!change.online && change.reassigned > 0) {
         showSuccess(
@@ -301,14 +303,14 @@ class _DutyCardState extends ConsumerState<_DutyCard> {
           ]),
           const SizedBox(height: 10),
           Text(
-            online ? 'You’re receiving offers' : 'Go online to start earning',
+            online ? 'You will get deliveries' : 'Go online to start earning',
             style: theme.textTheme.headlineSmall?.copyWith(color: fg, fontWeight: FontWeight.w800, letterSpacing: -0.5, height: 1.15),
           ),
           const SizedBox(height: 4),
           Text(
             online
-                ? 'Stay near kitchens. New orders appear below and ring this phone.'
-                : 'Accept, collect and deliver. Earnings are credited the moment you hand over.',
+                ? 'Stay near kitchens. New deliveries show below and ring this phone.'
+                : 'Accept, collect and deliver. You get paid when you hand it over.',
             style: theme.textTheme.bodyMedium?.copyWith(color: sub, height: 1.35),
           ),
           const SizedBox(height: 18),
