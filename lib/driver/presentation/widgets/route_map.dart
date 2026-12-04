@@ -1,10 +1,9 @@
 import '../../../i18n/language.dart';
-import 'package:flutter/material.dart' hide Text;
-import '../../../i18n/kl_text.dart';
+import 'package:flutter/material.dart';
+import '../../../design/base_map.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
-import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../models/navigation.dart';
 
@@ -92,7 +91,8 @@ class _RouteMapState extends State<RouteMap> {
               },
             ),
             children: [
-              TileLayer(urlTemplate: AppConfig.cartoTileUrl, userAgentPackageName: 'com.kitchenlink.kitchenlink_mobile', retinaMode: true),
+              const BaseMapTiles(),
+                const MapStyleButton(),
               if (_route.length >= 2)
                 PolylineLayer(polylines: [
                   Polyline(points: _route, strokeWidth: 7, color: Colors.white.withValues(alpha: 0.9)),
@@ -121,7 +121,7 @@ class _RouteMapState extends State<RouteMap> {
           Positioned(
             right: 6,
             bottom: 4,
-            child: Text('© OpenStreetMap © CARTO', style: TextStyle(fontSize: 9, color: Colors.black.withValues(alpha: 0.55))),
+            child: MapCreditsText(style: TextStyle(fontSize: 9, color: Colors.black.withValues(alpha: 0.55))),
           ),
           Positioned(
             right: 8,

@@ -30,6 +30,7 @@ class KitchenWorkspace {
   bool get assignsCouriers => canAny(['delivery.assign_workers', 'delivery.create_assignments', 'delivery.change_assignments']);
   bool get seesStore => canAny(['store.view', 'store.products', 'store.orders']);
   bool get seesProgrammes => isAdmin || permissions.any((p) => p.startsWith('programmes.'));
+  bool get seesBookings => canAny(['reservations.view', 'tables.sessions_view', 'reservations.active_sessions', 'tables.seat', 'events.view', 'events.orders']);
   bool get seesReports => isAdmin || permissions.any((p) => p.startsWith('reports.'));
 
   /// Badges, as on the website's menu.

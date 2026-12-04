@@ -137,6 +137,18 @@ class CustomerApi {
         ['vendors'],
       );
 
+  /// Places while typing an area or street (`GET /geo/places/autocomplete`).
+  Future<List<Json>> placeSuggestions(String q, {double? lat, double? lng}) async {
+    final json = await _json('/geo/places/autocomplete${ApiClient.qs({'q': q, 'lat': lat, 'lng': lng})}');
+    return (json['suggestions'] is List ? json['suggestions'] as List : const []).whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+  }
+
+  /// A picked place with its position (`GET /geo/places/details`).
+  Future<Json> placeDetails(String id) async {
+    final json = await _json('/geo/places/details${ApiClient.qs({'id': id})}');
+    return json['place'] is Map ? (json['place'] as Map).cast<String, dynamic>() : <String, dynamic>{};
+  }
+
   /// GET /geo/route — the road route between two points.
   Future<Json> route(double fromLat, double fromLng, double toLat, double toLng) =>
       _json('/geo/route${ApiClient.qs({'from_lat': fromLat, 'from_lng': fromLng, 'to_lat': toLat, 'to_lng': toLng})}');

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart' hide Text;
 import '../i18n/kl_text.dart';
+import '../design/base_map.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../api/api_client.dart';
 import '../config.dart';
-import '../core/config/app_config.dart';
 import 'format.dart';
 
 const _kitchenColor = Color(0xFF8A5332);
@@ -17,13 +17,13 @@ LatLng? _point(dynamic lat, dynamic lng) {
   return LatLng(lat.toDouble(), lng.toDouble());
 }
 
-TileLayer _tiles() => TileLayer(urlTemplate: AppConfig.cartoTileUrl, userAgentPackageName: 'com.kitchenlink.kitchenlink_mobile', retinaMode: true);
+Widget _tiles() => const BaseMapTiles();
 
 /// CARTO attribution, required by the basemap's terms.
 Widget _attribution() => const Positioned(
       right: 4,
       bottom: 2,
-      child: Text('© OpenStreetMap © CARTO', style: TextStyle(fontSize: 9, color: Colors.black54)),
+      child: MapCreditsText(style: TextStyle(fontSize: 9, color: Colors.black54)),
     );
 
 MapOptions _framing(List<LatLng> points, {double zoom = 13}) {
@@ -85,6 +85,7 @@ class LiveRouteMap extends StatelessWidget {
           options: _framing(points, zoom: 15),
           children: [
             _tiles(),
+          const MapStyleButton(),
             if (route.length > 1)
               PolylineLayer(polylines: [Polyline(points: route, color: const Color(0xFF2563EB), strokeWidth: 4.5)]),
             MarkerLayer(markers: [
@@ -231,7 +232,8 @@ class _OperationsMapState extends State<OperationsMap> {
           FlutterMap(
             mapController: controller,
             options: const MapOptions(initialCenter: LatLng(kKigaliLat, kKigaliLng), initialZoom: 12),
-            children: [_tiles(), PolylineLayer(polylines: links), MarkerLayer(markers: markers)],
+            children: [_tiles(),
+          const MapStyleButton(), PolylineLayer(polylines: links), MarkerLayer(markers: markers)],
           ),
           Positioned(left: 8, bottom: 16, child: _legend()),
           _attribution(),

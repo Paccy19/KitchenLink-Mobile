@@ -15,6 +15,7 @@ import '../dashboard/application/dashboard_providers.dart';
 import '../notifications/application/notifications_providers.dart';
 import '../orders/application/orders_providers.dart';
 import '../workspace/workspace.dart';
+import '../inbox/team_inbox.dart';
 
 /// Bottom navigation plus the banners that belong on every screen: no
 /// connection, documents under review, and new-order alerts.
@@ -33,7 +34,21 @@ class AppShell extends ConsumerWidget {
     ref.watch(notificationsProvider);
     // Deliveries, store orders and applications waiting: badges on More.
     final ws = preview ? null : ref.watch(workspaceProvider).value;
-    final moreBadge = ws == null ? 0 : ws.deliveriesBadge + ws.storeBadge + ws.programmesBadge;
+    final moreBadge = ws == null ? 0 : ws.deliveriesBadge + ws.storeBadge + ws.programmesBadge + ws.count('inbox');
+    // Team alerts for this person's role: a new big event, a booking soon, an event tomorrow…
+    ref.listen<TeamAlert?>(teamAlertProvider, (previous, next) {
+      if (next == null || preview) return;
+      HapticFeedback.heavyImpact();
+      SystemSound.play(SystemSoundType.alert);
+      final route = appRouteFor(next.item.link) ?? '/inbox';
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          duration: const Duration(seconds: 10),
+          content: Text(next.item.body.isEmpty ? next.item.title : '${next.item.title}\n${next.item.body}'),
+          action: SnackBarAction(label: tr('VIEW'), onPressed: () => context.push(route)),
+        ));
+    });
     ref.listen<WorkAlert?>(workAlertProvider, (previous, next) {
       if (next == null || preview) return;
       HapticFeedback.heavyImpact();
