@@ -2,6 +2,18 @@
 /// rw_phrases.dart). Same rule: the English exactly as it shows, then its
 /// Kinyarwanda. Names, numbers and amounts stay as they are.
 const Map<String, String> rwAppPhrases = {
+  "Pick-up only": "Kuza gufata gusa",
+  "This kitchen doesn't deliver events: you collect the food.": "Iki gikoni ntikizana ibirori: uza gufata ibiryo.",
+  "The delivery fee depends on the road distance to your venue. You see it before you pay.": "Amafaranga yo kuzana aterwa n'intera y'umuhanda ugera aho ibirori bibera. Uyabona mbere yo kwishyura.",
+  "The kitchen brings the food": "Igikoni kizana ibiryo",
+  "Big events": "Ibirori binini",
+  "Weddings, parties and office events": "Ubukwe, ibirori n'amafunguro y'akazi",
+  "Big events, store, programmes, reports": "Ibirori binini, iduka, amahugurwa, raporo",
+  "Cater weddings, parties and office events: event packages, deposits and delivery to the venue.": "Gaburira ubukwe, ibirori n'amafunguro y'akazi: amapaki, avansi no kuzana aho bibera.",
+  "Event packages & prices per plate": "Amapaki n'ibiciro kuri buri sahani",
+  "Event orders (deposit, then balance)": "Komande z'ibirori (avansi, hanyuma asigaye)",
+  "Delivery area & special deliveries": "Aho ugeza no kuzana bidasanzwe",
+  "This kitchen does not offer big events.": "Iki gikoni nticyakira ibirori binini.",
   "Motorcycle": "Moto",
   "Bicycle": "Igare",
   "Car": "Imodoka",

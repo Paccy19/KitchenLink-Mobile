@@ -136,7 +136,7 @@ class MoreScreen extends ConsumerWidget {
                 tile(Icons.storefront_outlined, 'Account details', '/settings/account'),
                 if (ref.watch(workspaceProvider).value?.isAdmin ?? false) ...[
                   const Divider(),
-                  tile(Icons.extension_outlined, 'Modules', '/settings/modules', subtitle: 'Store, programmes, report builder'),
+                  tile(Icons.extension_outlined, 'Modules', '/settings/modules', subtitle: 'Big events, store, programmes, reports'),
                 ],
                 const Divider(),
                 tile(Icons.location_on_outlined, 'Kitchen location', '/settings/location', subtitle: vendor.location.summary),
@@ -144,16 +144,25 @@ class MoreScreen extends ConsumerWidget {
                 tile(Icons.category_outlined, 'Kitchen type', '/settings/type', subtitle: vendor.vendorTypeLabel),
                 const Divider(),
                 tile(Icons.rule_rounded, 'How you take orders', '/settings/ordering'),
-                const Divider(),
-                tile(Icons.public_rounded, 'Nationwide events', '/settings/nationwide'),
-                const Divider(),
-                tile(Icons.celebration_outlined, 'Big event packages', '/settings/events'),
-                const Divider(),
-                tile(Icons.map_outlined, 'Delivery coverage', '/settings/coverage', subtitle: 'Where you deliver big-event orders'),
-                const Divider(),
-                tile(Icons.local_shipping_outlined, 'Special deliveries', '/special-deliveries', subtitle: 'Requests outside your coverage'),
               ]),
             ),
+            // Big events (module): packages, where the kitchen delivers events and special requests.
+            // Shown unless the server says the module is off (a failed load keeps it).
+            if (!ref.watch(kitchenModulesOnProvider).hasValue || ref.watch(kitchenModulesOnProvider).requireValue.contains('big_events')) ...[
+              const SectionHeader('Big events'),
+              AppCard(
+                padding: EdgeInsets.zero,
+                child: Column(children: [
+                  tile(Icons.celebration_outlined, 'Big event packages', '/settings/events', subtitle: 'Weddings, parties and office events'),
+                  const Divider(),
+                  tile(Icons.map_outlined, 'Delivery coverage', '/settings/coverage', subtitle: 'Where you deliver big-event orders'),
+                  const Divider(),
+                  tile(Icons.local_shipping_outlined, 'Special deliveries', '/special-deliveries', subtitle: 'Requests outside your coverage'),
+                  const Divider(),
+                  tile(Icons.public_rounded, 'Nationwide events', '/settings/nationwide'),
+                ]),
+              ),
+            ],
             const SectionHeader('Language'),
             const AppCard(padding: EdgeInsets.zero, child: LanguageTile()),
             const SectionHeader('Help'),
