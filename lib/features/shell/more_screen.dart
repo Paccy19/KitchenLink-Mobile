@@ -25,6 +25,26 @@ class MoreScreen extends ConsumerWidget {
     if (yes) await ref.read(sessionProvider.notifier).logout();
   }
 
+  /// What this person may open; until it loads, everything shows (as before).
+  static KitchenWorkspace _ws(WidgetRef ref) => ref.watch(workspaceProvider).value ?? const KitchenWorkspace();
+
+  /// Who may change the kitchen's details (PATCH /vendor/profile).
+  static const _profileEdit = ['settings.edit_profile', 'settings.images', 'settings.contact', 'settings.hours', 'settings.payment_preferences'];
+
+  /// The big-event screens this person may open, each with its server route's list.
+  static List<Widget> _bigEventTiles(WidgetRef ref, Widget Function(IconData, String, String, {int badge, String? subtitle}) tile) {
+    final ws = _ws(ref);
+    return [
+      if (ws.canAny(const ['settings.kitchen_settings', 'settings.view_profile', 'events.packages', 'events.view']))
+        tile(Icons.celebration_outlined, 'Big event packages', '/settings/events', subtitle: 'Weddings, parties and office events'),
+      if (ws.canAny(const ['delivery.settings', 'events.packages']))
+        tile(Icons.map_outlined, 'Delivery coverage', '/settings/coverage', subtitle: 'Where you deliver big-event orders'),
+      if (ws.canAny(const ['delivery.fees', 'events.packages']))
+        tile(Icons.local_shipping_outlined, 'Special deliveries', '/special-deliveries', subtitle: 'Requests outside your coverage'),
+      if (ws.canAny(const ['delivery.fees', 'delivery.settings'])) tile(Icons.public_rounded, 'Nationwide events', '/settings/nationwide'),
+    ];
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
@@ -133,6 +153,7 @@ class MoreScreen extends ConsumerWidget {
                 child: tile(Icons.schedule_rounded, 'Attendance', '/attendance', subtitle: 'Who is in today, clock in and out'),
               ),
             ],
+            // Each tile only for people the server lets open it (the same lists as its routes).
             const SectionHeader('Settings'),
             AppCard(
               padding: EdgeInsets.zero,
@@ -142,28 +163,29 @@ class MoreScreen extends ConsumerWidget {
                   const Divider(),
                   tile(Icons.extension_outlined, 'Modules', '/settings/modules', subtitle: 'Big events, store, programmes, reports'),
                 ],
-                const Divider(),
-                tile(Icons.location_on_outlined, 'Kitchen location', '/settings/location', subtitle: vendor.location.summary),
-                const Divider(),
-                tile(Icons.category_outlined, 'Kitchen type', '/settings/type', subtitle: vendor.vendorTypeLabel),
-                const Divider(),
-                tile(Icons.rule_rounded, 'How you take orders', '/settings/ordering'),
+                if (_ws(ref).canAny(_profileEdit)) ...[
+                  const Divider(),
+                  tile(Icons.location_on_outlined, 'Kitchen location', '/settings/location', subtitle: vendor.location.summary),
+                ],
+                if (_ws(ref).can('settings.kitchen_settings')) ...[
+                  const Divider(),
+                  tile(Icons.category_outlined, 'Kitchen type', '/settings/type', subtitle: vendor.vendorTypeLabel),
+                ],
+                if (_ws(ref).canAny(const ['settings.view_profile', 'settings.order_acceptance'])) ...[
+                  const Divider(),
+                  tile(Icons.rule_rounded, 'How you take orders', '/settings/ordering'),
+                ],
               ]),
             ),
             // Big events (module): packages, where the kitchen delivers events and special requests.
             // Shown unless the server says the module is off (a failed load keeps it).
-            if (!ref.watch(kitchenModulesOnProvider).hasValue || ref.watch(kitchenModulesOnProvider).requireValue.contains('big_events')) ...[
+            if ((!ref.watch(kitchenModulesOnProvider).hasValue || ref.watch(kitchenModulesOnProvider).requireValue.contains('big_events')) &&
+                _bigEventTiles(ref, tile).isNotEmpty) ...[
               const SectionHeader('Big events'),
               AppCard(
                 padding: EdgeInsets.zero,
                 child: Column(children: [
-                  tile(Icons.celebration_outlined, 'Big event packages', '/settings/events', subtitle: 'Weddings, parties and office events'),
-                  const Divider(),
-                  tile(Icons.map_outlined, 'Delivery coverage', '/settings/coverage', subtitle: 'Where you deliver big-event orders'),
-                  const Divider(),
-                  tile(Icons.local_shipping_outlined, 'Special deliveries', '/special-deliveries', subtitle: 'Requests outside your coverage'),
-                  const Divider(),
-                  tile(Icons.public_rounded, 'Nationwide events', '/settings/nationwide'),
+                  for (final (i, row) in _bigEventTiles(ref, tile).indexed) ...[if (i > 0) const Divider(), row],
                 ]),
               ),
             ],

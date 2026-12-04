@@ -31,7 +31,14 @@ class KitchenWorkspace {
   bool get seesStore => canAny(['store.view', 'store.products', 'store.orders']);
   bool get seesProgrammes => isAdmin || permissions.any((p) => p.startsWith('programmes.'));
   bool get seesBookings => canAny(['reservations.view', 'tables.sessions_view', 'reservations.active_sessions', 'tables.seat', 'events.view', 'events.orders']);
-  bool get seesReports => isAdmin || permissions.any((p) => p.startsWith('reports.'));
+  /// The report builder (`GET /vendor/reports/preview`): the same list the
+  /// server and the website's "Make a report" accept.
+  bool get seesReports => canAny(const [
+        'reports.sales', 'reports.orders', 'reports.financial', 'finance.revenue', 'finance.transactions',
+        'reports.payments', 'invoices.cashier_reports', 'reports.inventory', 'inventory.reports',
+        'reports.employees', 'staff.view_performance', 'reservations.view', 'programmes.view', 'store.view',
+        'reports.products', 'reports.customers', 'customers.view', 'orders.history',
+      ]);
 
   /// Badges, as on the website's menu.
   int get deliveriesBadge => count('my_deliveries') + count('deliveries_to_take');
