@@ -462,7 +462,6 @@ class _EventVendorCard extends StatelessWidget {
     final packages = (event['packages'] is List ? event['packages'] as List : const []).whereType<Map>().map((p) => p.cast<String, dynamic>()).toList();
     if (packages.isEmpty) return const SizedBox.shrink();
     final anyQuote = packages.map((p) => p['quote']).whereType<Map>().firstOrNull;
-    final ranges = (event['delivery_fee_ranges'] is List ? event['delivery_fee_ranges'] as List : const []).whereType<Map>().toList();
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Panel(
@@ -484,10 +483,14 @@ class _EventVendorCard extends StatelessWidget {
           for (final pkg in packages) _package(context, pkg),
           if (!pickup) ...[
             const SizedBox(height: 8),
-            Text('The kitchen brings the food${'${event['delivery_details'] ?? ''}'.isNotEmpty ? ' — ${event['delivery_details']}' : ''}', style: kText(12, color: K.stone600)),
-            if (anyQuote?['delivery_fee_rwf'] == null)
-              for (final r in ranges)
-                Text('${r['to_km'] == null ? '${r['from_km']} km and more' : '${r['from_km']} km up to ${r['to_km']} km'}: ${rwf((r['fee_rwf'] as num?) ?? 0)}', style: kText(11.5, color: K.stone500)),
+            if (event['delivers'] == false) ...[
+              Text('Pick-up only', style: kText(12, weight: FontWeight.w700, color: K.stone700)),
+              Text("This kitchen doesn't deliver events: you collect the food.", style: kText(11.5, color: K.stone500)),
+            ] else ...[
+              Text('The kitchen brings the food${'${event['delivery_details'] ?? ''}'.isNotEmpty ? ' — ${event['delivery_details']}' : ''}', style: kText(12, color: K.stone600)),
+              if (anyQuote?['delivery_fee_rwf'] == null)
+                Text('The delivery fee depends on the road distance to your venue. You see it before you pay.', style: kText(11.5, color: K.stone500)),
+            ],
           ],
           const SizedBox(height: 8),
           OutlineAction(label: 'View kitchen', onTap: () => MarketNav.kitchen(context, vendor.id)),
