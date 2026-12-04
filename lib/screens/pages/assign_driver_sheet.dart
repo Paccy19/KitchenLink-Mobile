@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -141,9 +143,9 @@ class _AssignDriverSheetState extends State<AssignDriverSheet> with BusyState {
           controller: note,
           minLines: 2,
           maxLines: 4,
-          decoration: const InputDecoration(
-            labelText: 'Note for the order history (optional)',
-            hintText: 'e.g. Sam not answering, Nadia 5 minutes away',
+          decoration:  InputDecoration(
+            labelText: trn('Note for the order history (optional)'),
+            hintText: trn('e.g. Sam not answering, Nadia 5 minutes away'),
           ),
         ),
         Hint([

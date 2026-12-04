@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -192,7 +194,7 @@ class _HandoverSheetState extends State<_HandoverSheet> {
             keyboardType: TextInputType.number,
             style: theme.textTheme.headlineMedium?.copyWith(letterSpacing: 10, fontWeight: FontWeight.w800),
             inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-            decoration: const InputDecoration(hintText: '••••••', counterText: ''),
+            decoration:  InputDecoration(hintText: trn('••••••'), counterText: trn('')),
             validator: (value) => RegExp(r'^\d{6}$').hasMatch(value?.trim() ?? '') ? null : 'Enter the 6-digit code.',
             onFieldSubmitted: (_) => _submit(),
           ),

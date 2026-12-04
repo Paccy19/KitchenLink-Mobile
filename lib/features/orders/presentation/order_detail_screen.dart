@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../../i18n/kl_text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -163,7 +165,7 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
           ),
           if (order.customer.phone.isNotEmpty)
             IconButton.filledTonal(
-              tooltip: 'Call customer',
+              tooltip: trn('Call customer'),
               onPressed: () => _call(order.customer.phone),
               icon: const Icon(Icons.call_rounded),
             ),
@@ -287,7 +289,7 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
         content: TextField(
           controller: controller,
           maxLength: 200,
-          decoration: const InputDecoration(labelText: 'Tell the customer why (optional)'),
+          decoration:  InputDecoration(labelText: trn('Tell the customer why (optional)')),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Back')),

@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../../i18n/kl_text.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 

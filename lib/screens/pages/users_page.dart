@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:provider/provider.dart';
 
 import '../../api/api_client.dart';
@@ -262,7 +264,7 @@ class _EraseSheetState extends State<_EraseSheet> with BusyState {
         const Hint('Not possible while they have an order in progress or a refund still owed.'),
         TextField(
           textCapitalization: TextCapitalization.characters,
-          decoration: const InputDecoration(labelText: 'Type ERASE to confirm', hintText: 'ERASE'),
+          decoration:  InputDecoration(labelText: trn('Type ERASE to confirm'), hintText: trn('ERASE')),
           onChanged: (value) => setState(() => confirm = value.trim().toUpperCase()),
         ),
         if (actionError != null) ErrorNote(error: actionError),

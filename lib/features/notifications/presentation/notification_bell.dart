@@ -1,3 +1,4 @@
+import '../../../i18n/language.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,7 +14,7 @@ class NotificationBellButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final unread = ref.watch(notificationsProvider).value?.unreadCount ?? 0;
     return IconButton(
-      tooltip: 'Notifications',
+      tooltip: trn('Notifications'),
       onPressed: () => context.push('/notifications'),
       icon: CountBadge(count: unread, child: const Icon(Icons.notifications_none_rounded)),
     );

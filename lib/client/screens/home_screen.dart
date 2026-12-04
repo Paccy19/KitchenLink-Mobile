@@ -1,6 +1,8 @@
+import '../../i18n/language.dart';
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -294,6 +296,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       (Icons.local_shipping_outlined, 'Special deliveries', MarketNav.specialDeliveries),
                       (Icons.chat_bubble_outline_rounded, 'Messages', MarketNav.messages),
                       (Icons.favorite_border_rounded, 'Saved dishes', MarketNav.wishlist),
+                      (Icons.school_outlined, 'My programme applications', MarketNav.myApplications),
                       (Icons.support_agent_rounded, 'Help & Support', (BuildContext c) => MarketNav.support(c)),
                     ].indexed) ...[
                       if (i > 0) Divider(height: 0.6, thickness: 0.6, indent: 52, color: K.stone200),
@@ -333,7 +336,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 : 'GPS location is not available in the phone app yet. Pick a neighbourhood instead.',
           ),
           action: SnackBarAction(
-            label: 'Pick',
+            label: tr('Pick'),
             onPressed: () => showLocationPicker(context, _location, onGpsUnavailable: _gpsUnavailable),
           ),
         ),

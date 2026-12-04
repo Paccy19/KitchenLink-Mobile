@@ -208,6 +208,7 @@ Future<void> shoot(WidgetTester tester, String name, {bool dark = false, bool si
 }
 
 void main() {
+  languageFromEnvironment();
   late ImageServer server;
   setUpAll(() async {
     await loadAppFonts();

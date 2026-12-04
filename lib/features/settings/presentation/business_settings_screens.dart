@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -104,7 +106,7 @@ class _VendorTypeScreenState extends ConsumerState<VendorTypeScreen> {
               DropdownButtonFormField<String>(
                 initialValue: _selected,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Request a new type'),
+                decoration:  InputDecoration(labelText: trn('Request a new type')),
                 items: [
                   for (final type in list.where((t) => t.code != vendor.vendorType)) DropdownMenuItem(value: type.code, child: Text(type.label)),
                 ],

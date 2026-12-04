@@ -3,6 +3,20 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kitchenlink_mobile/i18n/language.dart';
+
+/// SHOTS_LANGUAGE=rw renders the screens in Kinyarwanda and, at the end,
+/// lists the English still without Kinyarwanda (like the website's
+/// `__klMissing()`). Call it first thing in `main()`.
+void languageFromEnvironment() {
+  if (Platform.environment['SHOTS_LANGUAGE'] != 'rw') return;
+  AppLanguage.instance.value = 'rw';
+  tearDownAll(() {
+    final missing = AppLanguage.instance.missing.toList()..sort();
+    // ignore: avoid_print
+    print('KL_MISSING ${jsonEncode(missing)}');
+  });
+}
 
 /// Loads every font the app bundles (text and icons), so screenshots show
 /// real glyphs instead of the test font's boxes.

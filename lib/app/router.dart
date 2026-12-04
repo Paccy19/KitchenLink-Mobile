@@ -27,6 +27,10 @@ import '../features/special_delivery/presentation/special_deliveries_screens.dar
 import '../features/support/presentation/support_screens.dart';
 import '../features/wallet/presentation/wallet_screen.dart';
 import '../features/wallet/presentation/withdraw_screen.dart';
+import '../features/deliveries/deliveries_screen.dart';
+import '../features/modules/programmes_screen.dart';
+import '../features/modules/reports_screen.dart';
+import '../features/modules/store_screen.dart';
 
 const _authPaths = {'/login', '/register', '/register/done'};
 
@@ -116,6 +120,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       _full('/settings/coverage', (_, _) => const DeliveryCoverageScreen()),
       _full('/special-deliveries', (_, _) => const SpecialDeliveriesScreen()),
       _full('/attendance', (_, _) => const AttendanceScreen()),
+      // The kitchen's own couriers, and the optional modules.
+      _full('/deliveries', (_, _) => const DeliveriesScreen()),
+      _full('/store', (_, state) => StoreScreen(initialTab: state.uri.queryParameters['tab'])),
+      _full('/programmes', (_, state) => ProgrammesScreen(initialTab: state.uri.queryParameters['tab'])),
+      _full('/reports/builder', (_, _) => const ReportBuilderScreen()),
+      _full('/settings/modules', (_, _) => const ModulesScreen()),
       _full('/special-deliveries/:id', (_, state) => SpecialDeliveryDetailScreen(requestId: state.pathParameters['id']!)),
     ],
   );

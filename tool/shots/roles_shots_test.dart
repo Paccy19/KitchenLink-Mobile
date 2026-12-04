@@ -115,6 +115,7 @@ Future<void> finish(WidgetTester tester) async {
 }
 
 void main() {
+  languageFromEnvironment();
   setUpAll(loadAppFonts);
 
   for (final on in [false, true]) {

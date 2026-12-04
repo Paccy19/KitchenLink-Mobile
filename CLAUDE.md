@@ -117,6 +117,21 @@ It covers the website's delivery worker pages (`src/pages/driver/`, `src/context
 - **Booking:** an accepted quotation is booked with `EventOrderScreen(agreementId: …)`. Its venue and fee are locked, and `special_delivery_request_id` is sent at checkout.
 - **Delivery confirmation codes** go only to the customer's verified email (or SMS). They are never in the app: the order screen says where the code went and offers "Send my delivery code", and the delivery worker's sheet never shows it.
 
+## Kinyarwanda (`lib/i18n/`)
+
+The EN / RW switch (marketplace header, "How do you want to sign in?", kitchen More, delivery worker account, admin sidebar) is remembered on the phone (`kl_language` in secure storage) and every screen follows at once (`LanguageScope` redraws in place). Screens stay written in English:
+- Every screen file imports Material with `hide Text` and `lib/i18n/kl_text.dart`, whose `Text` looks its words up. Strings Material draws itself (field labels and hints, tooltips, bottom-bar and snackbar labels) go through `tr()` / `trn()`. A new screen file: use the same two imports.
+- The dictionary is the website's (`rw_phrases.dart`, generated: `node tool/gen_rw_phrases.mjs`) plus the app's own wording (`rw_app.dart`: `rwAppPhrases`, and `rwAppPatterns` for sentences with a number or a name). Anything not in it (names, dishes, amounts) stays as it is; a section title in capitals is looked up in its ordinary spelling.
+- `SHOTS_LANGUAGE=rw flutter test tool/shots/<x>_shots_test.dart --update-goldens` renders the screens in Kinyarwanda and prints `KL_MISSING [...]`, the English still without Kinyarwanda.
+
+## Kitchen deliveries and modules
+
+- **Deliveries** (`lib/features/deliveries/`, More → Deliveries): the website's VendorDeliveriesPage on `/vendor/deliveries` and `/vendor/orders/:id/courier/*`. Couriers take deliveries offered to the kitchen's couriers ("I'll deliver it") and finish with the customer's code; coordinators assign couriers or send an order to KitchenLink workers.
+- **Workspace** (`lib/features/workspace/workspace.dart`): `GET /vendor/workspace` every 10 s gives permissions and counts. New deliveries waiting for a courier, new store orders and applications to review ring and badge More, like the website.
+- **Modules** (`lib/features/modules/`): Store, Programmes and the Report builder show in More only when the kitchen turned them on (`/vendor/modules`) and the person may use them; Settings → Modules turns them on (kitchen admins). Reports download as PDF / Excel through the phone's save dialog.
+- **Customers** (`lib/client/screens/module_screens.dart`): a kitchen page links to its store (products go into the same basket, signed-in only) and its programmes (apply, also without dates: "Next intake"); the account menu has "My programme applications".
+- **Admin**: Operations → Kitchen modules (`lib/screens/pages/modules_page.dart`), answered by the demo server too.
+
 ## Shared rules
 
 - Money is whole RWF from `*_rwf` fields, and the server computes every amount.

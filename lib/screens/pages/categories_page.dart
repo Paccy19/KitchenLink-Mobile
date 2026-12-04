@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -234,13 +236,13 @@ class _CategorySheetState extends State<_CategorySheet> with BusyState {
         BusyButton(label: 'Save', busy: busy, onPressed: submit),
       ],
       children: [
-        TextField(controller: name, decoration: const InputDecoration(labelText: 'Name', hintText: 'e.g. Breakfast')),
-        TextField(controller: description, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'Description (optional)')),
+        TextField(controller: name, decoration:  InputDecoration(labelText: trn('Name'), hintText: trn('e.g. Breakfast'))),
+        TextField(controller: description, minLines: 2, maxLines: 4, decoration:  InputDecoration(labelText: trn('Description (optional)'))),
         TextField(
           controller: sortOrder,
           keyboardType: TextInputType.number,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: const InputDecoration(labelText: 'Sort order'),
+          decoration:  InputDecoration(labelText: trn('Sort order')),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -248,7 +250,7 @@ class _CategorySheetState extends State<_CategorySheet> with BusyState {
           value: isActive,
           onChanged: (value) => setState(() => isActive = value),
         ),
-        TextField(controller: iconUrl, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Icon URL (optional)', hintText: 'https://…')),
+        TextField(controller: iconUrl, keyboardType: TextInputType.url, decoration:  InputDecoration(labelText: trn('Icon URL (optional)'), hintText: trn('https://…'))),
         if (formError.isNotEmpty) Note(formError),
         if (actionError != null) ErrorNote(error: actionError),
       ],

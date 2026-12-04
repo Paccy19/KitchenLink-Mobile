@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../i18n/language_switch.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../i18n/kl_text.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Who is using the app right now. One app, four kinds of user, like the
@@ -131,7 +133,9 @@ Future<void> showSignInChooser(BuildContext context, {required Future<void> Func
               'Choose your role and we will take you to the right sign-in.',
               style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 12),
+            const Align(alignment: Alignment.centerLeft, child: LanguageSwitch(compact: false)),
+            const SizedBox(height: 14),
             _RoleTile(
               icon: Icons.person_rounded,
               colors: const [Color(0xFF2B1206), Color(0xFF481F0D)],

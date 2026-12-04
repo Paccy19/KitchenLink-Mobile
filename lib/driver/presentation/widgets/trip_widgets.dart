@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../../i18n/kl_text.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
@@ -94,8 +95,8 @@ class _PickupClockState extends State<PickupClock> {
       return _Panel(
         tone: Tone.warning,
         icon: Icons.soup_kitchen_rounded,
-        title: 'The kitchen is preparing this order',
-        message: 'Head to the kitchen now and wait nearby${ready != null ? '. It should be ready around ${formatTime(ready)}' : ''}.$rulesText',
+        title: 'The kitchen is making this order',
+        message: 'Go to the kitchen now and wait nearby${ready != null ? '. It should be ready around ${formatTime(ready)}' : ''}.$rulesText',
       );
     }
 
@@ -116,7 +117,7 @@ class _PickupClockState extends State<PickupClock> {
       return _Panel(
         tone: Tone.danger,
         icon: Icons.warning_amber_rounded,
-        title: 'Late. Collect it now',
+        title: 'You are late. Collect it now',
         message: reassignAt != null
             ? 'If you have not collected it by ${formatTime(reassignAt)}, the order goes to another delivery worker.'
             : 'Support has been alerted.',

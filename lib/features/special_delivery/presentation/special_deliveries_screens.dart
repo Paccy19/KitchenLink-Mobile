@@ -1,6 +1,8 @@
+import '../../../i18n/language.dart';
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -597,7 +599,7 @@ class _ChatState extends ConsumerState<_Chat> {
           const SizedBox(height: 8),
           Row(children: [
             Expanded(child: AppTextField(label: 'Write a message', controller: _text, maxLength: 2000, maxLines: 3, minLines: 1, onSubmitted: (_) => _send())),
-            IconButton(tooltip: 'Send', onPressed: _sending ? null : _send, icon: const Icon(Icons.send_rounded)),
+            IconButton(tooltip: trn('Send'), onPressed: _sending ? null : _send, icon: const Icon(Icons.send_rounded)),
           ]),
         ],
       ]),

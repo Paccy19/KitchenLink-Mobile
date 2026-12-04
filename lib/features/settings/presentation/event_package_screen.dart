@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -137,7 +139,7 @@ class _EventPackageScreenState extends ConsumerState<EventPackageScreen> {
                           ),
                           if (canAct)
                             IconButton(
-                              tooltip: 'Remove package',
+                              tooltip: trn('Remove package'),
                               onPressed: () => setState(() => _draft = draft.copyWith(packages: [...draft.packages]..removeAt(i))),
                               icon: Icon(Icons.delete_outline_rounded, color: theme.colorScheme.error),
                             ),
@@ -298,7 +300,7 @@ class _PackageEditorState extends State<_PackageEditor> {
           const SectionHeader('Service'),
           DropdownButtonFormField<String>(
             initialValue: styles.any((s) => s.code == _style) ? _style : (styles.isEmpty ? null : styles.first.code),
-            decoration: const InputDecoration(labelText: 'Service style'),
+            decoration:  InputDecoration(labelText: trn('Service style')),
             items: [for (final s in styles) DropdownMenuItem(value: s.code, child: Text(s.label))],
             onChanged: (v) => setState(() => _style = v ?? _style),
           ),
@@ -313,7 +315,7 @@ class _PackageEditorState extends State<_PackageEditor> {
         controller: controller,
         keyboardType: TextInputType.number,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        decoration: InputDecoration(labelText: label),
+        decoration: InputDecoration(labelText: trn(label)),
         validator: (v) => Validators.wholeNumber(v, label, min: min, max: max),
       );
 }

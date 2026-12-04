@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:provider/provider.dart';
 
 import '../../api/api_client.dart';
@@ -351,7 +353,7 @@ class _PayoutSheetState extends State<_PayoutSheet> with BusyState {
           TextField(
             controller: reference,
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: 'Transaction reference (required)', hintText: 'e.g. MoMo / Airtel transaction ID'),
+            decoration:  InputDecoration(labelText: trn('Transaction reference (required)'), hintText: trn('e.g. MoMo / Airtel transaction ID')),
           ),
         if (needsCode)
           ActionCodeField(
@@ -362,7 +364,7 @@ class _PayoutSheetState extends State<_PayoutSheet> with BusyState {
         if (isProcessing && status == 'failed')
           TextField(
             controller: reason,
-            decoration: const InputDecoration(labelText: 'Reason (shown to the payee)', hintText: 'e.g. Number not registered for mobile money'),
+            decoration:  InputDecoration(labelText: trn('Reason (shown to the payee)'), hintText: trn('e.g. Number not registered for mobile money')),
           ),
         if (actionError != null) ErrorNote(error: actionError),
       ],

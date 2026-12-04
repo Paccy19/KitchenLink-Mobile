@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
@@ -28,7 +30,7 @@ class ServerAddressButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => AppConfig.isLiveBuild
       ? const SizedBox.shrink()
       : IconButton(
-        tooltip: 'Server address',
+        tooltip: trn('Server address'),
         icon: const Icon(Icons.dns_rounded),
         onPressed: () async {
           final changed = await showServerAddressSheet(context);

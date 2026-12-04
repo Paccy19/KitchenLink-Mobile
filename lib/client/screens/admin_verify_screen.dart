@@ -1,6 +1,8 @@
+import '../../i18n/language.dart';
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:provider/provider.dart';
 
 import '../../api/api_client.dart';
@@ -169,7 +171,7 @@ class _AdminVerifyScreenState extends State<AdminVerifyScreen> {
                       onSubmitted: (_) => _submit(),
                       decoration: marketInput('Your password', prefix: const Icon(Icons.lock_outline, size: 18)).copyWith(
                         suffixIcon: IconButton(
-                          tooltip: _showPassword ? 'Hide password' : 'Show password',
+                          tooltip: trn(_showPassword ? 'Hide password' : 'Show password'),
                           icon: Icon(_showPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 18),
                           onPressed: () => setState(() => _showPassword = !_showPassword),
                         ),

@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/widgets/async_body.dart';
@@ -16,7 +17,7 @@ class HistoryScreen extends ConsumerWidget {
     final history = ref.watch(historyProvider);
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Delivery history')),
+      appBar: AppBar(title: const Text('Past deliveries')),
       body: AsyncBody<HistoryState>(
         value: history,
         onRefresh: () => ref.read(historyProvider.notifier).reload(),
@@ -25,7 +26,7 @@ class HistoryScreen extends ConsumerWidget {
             return const RefreshableEmpty(
               icon: Icons.history_rounded,
               title: 'No deliveries yet',
-              message: 'Your completed and cancelled deliveries will be listed here.',
+              message: 'Your finished and cancelled deliveries will show here.',
             );
           }
           return NotificationListener<ScrollNotification>(

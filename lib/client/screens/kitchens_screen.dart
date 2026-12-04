@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:provider/provider.dart';
 
 import '../../api/api_client.dart';
@@ -252,7 +254,7 @@ class _KitchensScreenState extends State<KitchensScreen> {
     return MarketPage(
       title: title,
       subtitle: _location.isLocated ? 'Nearest to ${_location.label} first' : 'Every kitchen on KitchenLink',
-      actions: [IconButton(tooltip: 'Map view', onPressed: () => MarketNav.map(context), icon: const Icon(Icons.map_outlined))],
+      actions: [IconButton(tooltip: trn('Map view'), onPressed: () => MarketNav.map(context), icon: const Icon(Icons.map_outlined))],
       body: RefreshIndicator(
         onRefresh: _reload,
         child: NotificationListener<ScrollNotification>(

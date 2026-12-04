@@ -1,3 +1,4 @@
+import '../../i18n/language.dart';
 import 'package:flutter/material.dart';
 
 import '../client_theme.dart';
@@ -69,7 +70,7 @@ class MarketDialogCard extends StatelessWidget {
                     top: 8,
                     right: 8,
                     child: IconButton(
-                      tooltip: 'Close',
+                      tooltip: trn('Close'),
                       onPressed: onClose ?? () => Navigator.of(context).pop(),
                       icon: Icon(
                         Icons.close,

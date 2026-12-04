@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../i18n/kl_text.dart';
 import 'package:provider/provider.dart';
 
 import '../api/api_client.dart';
@@ -114,7 +116,7 @@ class _InviteScreenState extends State<InviteScreen> with BusyState {
           keyboardType: TextInputType.url,
           minLines: 1,
           maxLines: 3,
-          decoration: const InputDecoration(labelText: 'Invitation link', hintText: 'https://…/admin-invite?token=…'),
+          decoration:  InputDecoration(labelText: trn('Invitation link'), hintText: trn('https://…/admin-invite?token=…')),
         ),
         if (problem.isNotEmpty) ...[
           Note(problem, tone: Tone.amber, icon: Icons.warning_amber_rounded),
@@ -132,9 +134,9 @@ class _InviteScreenState extends State<InviteScreen> with BusyState {
       TextField(
         controller: password,
         obscureText: true,
-        decoration: const InputDecoration(labelText: 'Create new password', hintText: 'At least 8 characters, letters and numbers'),
+        decoration:  InputDecoration(labelText: trn('Create new password'), hintText: trn('At least 8 characters, letters and numbers')),
       ),
-      TextField(controller: confirm, obscureText: true, decoration: const InputDecoration(labelText: 'Confirm password', hintText: 'Repeat your password')),
+      TextField(controller: confirm, obscureText: true, decoration:  InputDecoration(labelText: trn('Confirm password'), hintText: trn('Repeat your password'))),
       if (error.isNotEmpty) Note(error),
       if (actionError != null) ErrorNote(error: actionError),
       BusyButton(label: 'Create my account', busyLabel: 'Finishing…', busy: busy, onPressed: accept),

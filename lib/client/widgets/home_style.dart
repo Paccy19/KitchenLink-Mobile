@@ -1,7 +1,10 @@
+import '../../i18n/language_switch.dart';
+import '../../i18n/language.dart';
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -73,6 +76,7 @@ class HomeTopBar extends StatelessWidget {
           child: Row(
             children: [
               Expanded(child: _location()),
+              const Padding(padding: EdgeInsets.only(right: 8), child: LanguageSwitch()),
               _iconButton(K.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined, K.dark ? 'Switch to light mode' : 'Switch to dark mode', onTheme),
               if (unreadNotifications != null) _bell(),
             ],
@@ -104,9 +108,13 @@ class HomeTopBar extends StatelessWidget {
                 children: [
                   Icon(location.isGps ? Icons.near_me_rounded : Icons.location_on_rounded, size: 13, color: K.brown500),
                   const SizedBox(width: 4),
-                  Text(
-                    location.isGps ? 'Delivering to you' : 'Deliver to',
-                    style: kText(12, weight: FontWeight.w600, color: K.stone500),
+                  Flexible(
+                    child: Text(
+                      location.isGps ? 'Delivering to you' : 'Deliver to',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: kText(12, weight: FontWeight.w600, color: K.stone500),
+                    ),
                   ),
                 ],
               ),
@@ -134,7 +142,7 @@ class HomeTopBar extends StatelessWidget {
   );
 
   Widget _iconButton(IconData icon, String tooltip, VoidCallback onTap) => IconButton(
-    tooltip: tooltip,
+    tooltip: trn(tooltip),
     onPressed: onTap,
     style: IconButton.styleFrom(
       backgroundColor: K.surface,

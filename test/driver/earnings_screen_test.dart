@@ -50,13 +50,13 @@ void main() {
       child: MaterialApp(theme: AppTheme.driverLight(), home: const EarningsScreen()),
     ));
     // First frame: wallet and earnings still loading (skeletons on screen).
-    expect(find.text('Earnings'), findsOneWidget);
-    expect(find.text('RECENT DELIVERIES'), findsOneWidget);
+    expect(find.text('My money'), findsOneWidget);
+    expect(find.text('PAST DELIVERIES'), findsOneWidget);
 
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('RWF 800'), findsOneWidget); // today
-    expect(find.text('Withdraw'), findsOneWidget); // 1,200 RWF available
-    expect(find.textContaining('Completed deliveries'), findsOneWidget);
+    expect(find.text('Take out money'), findsOneWidget); // 1,200 RWF available
+    expect(find.textContaining('Your deliveries and what each'), findsOneWidget);
   });
 }

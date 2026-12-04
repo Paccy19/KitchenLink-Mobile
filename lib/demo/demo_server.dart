@@ -1573,6 +1573,38 @@ class DemoServer {
         }
       }
     }
+    // ---- Kitchen modules ----
+    if (seg(1) == 'modules') {
+      final modules = s.putIfAbsent('modules', () => <Json>[
+            {'key': 'store', 'label': 'Product store', 'description': 'Sell products next to the menu.', 'default_on': false, 'available': true, 'kitchens_using': 2, 'kitchens_restricted': 0},
+            {'key': 'programmes', 'label': 'Programmes & cohorts', 'description': 'Training, classes and applications.', 'default_on': false, 'available': true, 'kitchens_using': 1, 'kitchens_restricted': 0},
+            {'key': 'advanced_reports', 'label': 'Report builder', 'description': 'Preview reports, then PDF or Excel.', 'default_on': true, 'available': true, 'kitchens_using': 3, 'kitchens_restricted': 0},
+          ]) as List<Json>;
+      final restricted = s.putIfAbsent('module_restrictions', () => <String, List<String>>{}) as Map<String, List<String>>;
+      if (method == 'GET' && p.length == 2) return {'kitchens': _list('vendors').length, 'modules': modules};
+      if (method == 'PUT' && p.length == 3) {
+        modules.firstWhere((m) => m['key'] == seg(2))['available'] = body['available'] == true;
+        _log('module.availability_changed', 'module', seg(2));
+        return {'ok': true};
+      }
+      if (seg(2) == 'vendors') {
+        final vendor = _must('vendors', seg(3), 'Vendor');
+        final list = restricted.putIfAbsent(seg(3), () => <String>[]);
+        if (method == 'PUT') {
+          body['allowed'] == true ? list.remove(seg(4)) : list.add(seg(4));
+          _log('module.vendor_changed', 'vendor', vendor['name']);
+        }
+        return {
+          'vendor': {'id': vendor['id'], 'name': vendor['name']},
+          'restricted': list,
+          'modules': [
+            for (final m in modules)
+              {'key': m['key'], 'label': m['label'], 'active': m['available'] == true && !list.contains(m['key']), 'reason': m['available'] == true ? null : 'unavailable_on_platform'},
+          ],
+          'history': const <Json>[],
+        };
+      }
+    }
     _fail(404, 'This screen is not available in demo mode.', 'NOT_FOUND');
   }
 

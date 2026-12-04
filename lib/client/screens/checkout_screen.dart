@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:provider/provider.dart';
 
 import '../client_theme.dart';
@@ -354,7 +356,7 @@ class PaymentFields extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Expanded(child: TextField(controller: cvv, keyboardType: TextInputType.number, obscureText: true, maxLength: 4, decoration: marketInput('CVV').copyWith(counterText: ''))),
+            Expanded(child: TextField(controller: cvv, keyboardType: TextInputType.number, obscureText: true, maxLength: 4, decoration: marketInput('CVV').copyWith(counterText: trn('')))),
           ]),
         ] else
           TextField(
@@ -362,7 +364,7 @@ class PaymentFields extends StatelessWidget {
             keyboardType: TextInputType.phone,
             maxLength: 13,
             decoration: marketInput(method == 'mobile_money' ? 'MTN or Airtel number, e.g. 0788123456' : 'Phone number, e.g. 0788123456', prefix: const Icon(Icons.phone_outlined, size: 18))
-                .copyWith(counterText: ''),
+                .copyWith(counterText: trn('')),
           ),
       ]);
 }
@@ -434,7 +436,7 @@ class _AddressFormState extends State<_AddressForm> {
           const SizedBox(height: 14),
           TextField(controller: _title, decoration: marketInput('Label (e.g. Home, Work)')),
           const SizedBox(height: 8),
-          TextField(controller: _district, maxLength: 80, onChanged: (_) => setState(() {}), decoration: marketInput('Area (any part of Kigali)').copyWith(counterText: '')),
+          TextField(controller: _district, maxLength: 80, onChanged: (_) => setState(() {}), decoration: marketInput('Area (any part of Kigali)').copyWith(counterText: trn(''))),
           _areaSuggestions(),
           const SizedBox(height: 8),
           TextField(controller: _street, decoration: marketInput('Street name / Landmark')),

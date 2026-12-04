@@ -1,6 +1,8 @@
+import '../../i18n/language.dart';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 
 import '../utils/uploads.dart';
@@ -108,7 +110,7 @@ class ImagePickerBox extends StatelessWidget {
             visualDensity: VisualDensity.compact,
             onPressed: onRemove,
             icon: const Icon(Icons.close_rounded, size: 18),
-            tooltip: 'Remove',
+            tooltip: trn('Remove'),
           ),
         ),
     ]);

@@ -1,6 +1,8 @@
+import '../../i18n/language.dart';
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
@@ -611,11 +613,11 @@ class _NegotiationChatState extends State<_NegotiationChat> {
                 maxLength: 2000,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => _send(),
-                decoration: marketInput('Write a message').copyWith(counterText: ''),
+                decoration: marketInput('Write a message').copyWith(counterText: trn('')),
               ),
             ),
             IconButton(
-              tooltip: 'Send',
+              tooltip: trn('Send'),
               onPressed: _sending ? null : _send,
               icon: _sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send_rounded),
             ),

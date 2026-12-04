@@ -15,6 +15,7 @@ import 'package:kitchenlink_mobile/screens/admin_app.dart';
 import 'shots_support.dart';
 
 void main() {
+  languageFromEnvironment();
   setUpAll(loadAppFonts);
 
   for (final dark in [false, true]) {

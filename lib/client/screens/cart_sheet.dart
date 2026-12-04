@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -85,9 +87,9 @@ class _CartBody extends StatelessWidget {
           ]),
         ),
         if (cart.lines.isNotEmpty)
-          IconButton(tooltip: 'Clear basket', onPressed: cart.clear, icon: Icon(Icons.delete_outline_rounded, color: K.rose600)),
+          IconButton(tooltip: trn('Clear basket'), onPressed: cart.clear, icon: Icon(Icons.delete_outline_rounded, color: K.rose600)),
         IconButton(
-          tooltip: 'Close',
+          tooltip: trn('Close'),
           onPressed: () => Navigator.pop(context),
           style: IconButton.styleFrom(backgroundColor: K.stone100, fixedSize: const Size(36, 36), minimumSize: const Size(36, 36)),
           icon: Icon(Icons.close_rounded, size: 18, color: K.stone700),

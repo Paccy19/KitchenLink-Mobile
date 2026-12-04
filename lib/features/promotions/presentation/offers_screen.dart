@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../../i18n/kl_text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -73,7 +75,7 @@ class OffersScreen extends ConsumerWidget {
                         ]),
                       ),
                       IconButton(
-                        tooltip: 'Cancel offer',
+                        tooltip: trn('Cancel offer'),
                         onPressed: canAct ? () => _cancel(context, ref, offer) : null,
                         icon: Icon(Icons.delete_outline_rounded, color: theme.colorScheme.error),
                       ),

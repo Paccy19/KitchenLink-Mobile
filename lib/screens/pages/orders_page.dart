@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
@@ -483,7 +485,7 @@ class _SetStatusSheetState extends State<_SetStatusSheet> with BusyState {
           options: {for (final s in orderStatuses) s: toTitle(s)},
           onChanged: (value) => setState(() => status = value),
         ),
-        TextField(controller: note, minLines: 3, maxLines: 5, decoration: const InputDecoration(labelText: 'Note (optional)')),
+        TextField(controller: note, minLines: 3, maxLines: 5, decoration:  InputDecoration(labelText: trn('Note (optional)'))),
         if (actionError != null) ErrorNote(error: actionError),
       ],
     );
@@ -531,7 +533,7 @@ class _CancelSheetState extends State<_CancelSheet> with BusyState {
           controller: reason,
           minLines: 3,
           maxLines: 5,
-          decoration: const InputDecoration(labelText: 'Reason', hintText: 'Why is this order being cancelled?'),
+          decoration:  InputDecoration(labelText: trn('Reason'), hintText: trn('Why is this order being cancelled?')),
         ),
         if (actionError != null) ErrorNote(error: actionError),
       ],

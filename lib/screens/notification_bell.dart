@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../i18n/kl_text.dart';
 import 'package:provider/provider.dart';
 
 import '../api/api_client.dart';
@@ -84,7 +86,7 @@ class _NotificationBellState extends State<NotificationBell> {
       behavior: SnackBarBehavior.floating,
       duration: const Duration(seconds: 6),
       content: Text('${jstr(item['title'])}\n${jstr(item['body'])}', maxLines: 3),
-      action: SnackBarAction(label: 'Open', onPressed: () => _open(item)),
+      action: SnackBarAction(label: tr('Open'), onPressed: () => _open(item)),
     ));
   }
 
@@ -126,7 +128,7 @@ class _NotificationBellState extends State<NotificationBell> {
       builder: (context, _) {
         final unread = jint(query.data?['unread_count']);
         return Stack(clipBehavior: Clip.none, children: [
-          HeaderButton(onTap: _showPanel, tooltip: 'Notifications', child: Icon(Icons.notifications_none, size: 20, color: p.textSecondary)),
+          HeaderButton(onTap: _showPanel, tooltip: trn('Notifications'), child: Icon(Icons.notifications_none, size: 20, color: p.textSecondary)),
           if (unread > 0)
             Positioned(
               top: -4,

@@ -324,6 +324,24 @@ class Cart extends ChangeNotifier {
     return AddResult.added;
   }
 
+  /// A store product into the account basket (signed-in only, like the
+  /// website). Returns an error message, or null when it was added.
+  Future<String?> addProduct({required String productId, String? variantId, required int quantity, required KitchenRef kitchen}) async {
+    if (!session.isSignedIn) return 'Sign in to add products to your basket.';
+    if (vendor != null && vendor!.id != kitchen.id && lines.isNotEmpty) {
+      return 'Your basket has items from ${vendor!.name}. Finish or clear that order first.';
+    }
+    try {
+      if (_queue.pending > 0) await _queue.idle;
+      final payload = await api.addProductToCart(productId, variantId, quantity.clamp(1, maxQuantity));
+      _apply(payload.isNotEmpty && payload['items'] is List ? payload : await api.cart());
+      _changed();
+      return null;
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
   /// "Start new basket": empty it and add the waiting dish.
   void replaceWith() {
     final waiting = conflict;

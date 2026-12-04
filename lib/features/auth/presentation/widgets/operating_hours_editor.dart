@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../../../i18n/kl_text.dart';
 
 import '../../../../core/utils/formatters.dart';
 import '../../models/vendor_account.dart';

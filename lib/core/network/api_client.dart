@@ -63,8 +63,31 @@ class ApiClient {
   Future<Object?> patch(String path, {Object? data, bool auth = true}) =>
       _send('PATCH', path, data: data, auth: auth);
 
-  Future<Object?> delete(String path, {Map<String, dynamic>? query, bool auth = true}) =>
-      _send('DELETE', path, query: query, auth: auth);
+  Future<Object?> delete(String path, {Map<String, dynamic>? query, Object? data, bool auth = true}) =>
+      _send('DELETE', path, query: query, data: data, auth: auth);
+
+  /// Downloads a file (a PDF or Excel report) as bytes, signed in.
+  Future<List<int>> download(String path, {Map<String, dynamic>? query}) async {
+    final sentToken = _token;
+    final Response<List<int>> response;
+    try {
+      response = await dio.get<List<int>>(
+        path,
+        queryParameters: query,
+        options: Options(
+          responseType: ResponseType.bytes,
+          headers: {if (sentToken != null) 'Authorization': 'Bearer $sentToken'},
+        ),
+      );
+    } on DioException catch (error) {
+      throw _mapDioError(error);
+    }
+    final status = response.statusCode ?? 0;
+    if (status >= 200 && status < 300) return response.data ?? const [];
+    final error = ApiException.fromResponse(status, null);
+    _report(error, sentToken);
+    throw error;
+  }
 
   /// Sends a `multipart/form-data` request (files are real parts, never base64).
   Future<Object?> multipart(

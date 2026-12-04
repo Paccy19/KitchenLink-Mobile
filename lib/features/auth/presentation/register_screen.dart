@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -303,7 +305,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         data: (list) => DropdownButtonFormField<String>(
           initialValue: _vendorType,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Kitchen type'),
+          decoration:  InputDecoration(labelText: trn('Kitchen type')),
           items: [
             for (final type in list) DropdownMenuItem(value: type.code, child: Text(type.label)),
           ],
@@ -595,7 +597,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 ]),
               ),
               IconButton(
-                tooltip: 'Remove',
+                tooltip: trn('Remove'),
                 onPressed: _submitting ? null : () => setState(() => _documents.remove(document)),
                 icon: const Icon(Icons.close_rounded),
               ),

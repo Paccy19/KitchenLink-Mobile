@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -289,7 +291,7 @@ class _CustomerAuthDialogState extends State<_CustomerAuthDialog> {
                 spacing: spacing,
               ),
             ).copyWith(
-              counterText: '',
+              counterText: trn(''),
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 16,
                 vertical: 12,
@@ -365,7 +367,7 @@ class _CustomerAuthDialogState extends State<_CustomerAuthDialog> {
           borderSide: BorderSide(color: color, width: width),
         );
     return InputDecoration(
-      hintText: hint,
+      hintText: trn(hint),
       hintStyle:
           hintStyle ?? kText(14, weight: FontWeight.w600, color: K.stone400),
       isDense: true,

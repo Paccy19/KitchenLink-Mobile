@@ -799,6 +799,49 @@ const kitchenDeliverySteps = [
   ),
 ];
 
+/// The words for what an order brings: dishes are cooked, products are
+/// packed, both together are "your order" (the website's wordsForContents).
+class ContentWords {
+  const ContentWords(this.goods, this.enjoy);
+
+  /// "your food", "your products" or "your order".
+  final String goods;
+
+  /// "Enjoy your meal!", "Enjoy your purchase!" or "Enjoy!".
+  final String enjoy;
+
+  /// "Your food is", "Your products are"…
+  String get goodsAre => '${goods.replaceFirst('your', 'Your')} ${goods == 'your products' ? 'are' : 'is'}';
+
+  static ContentWords of(String contents) => switch (contents) {
+    'products' => const ContentWords('your products', 'Enjoy your purchase!'),
+    'mixed' => const ContentWords('your order', 'Enjoy!'),
+    _ => const ContentWords('your food', 'Enjoy your meal!'),
+  };
+}
+
+/// The tracking steps worded for the order's contents (the website's wordStatuses).
+List<OrderStep> wordSteps(List<OrderStep> steps, String contents) {
+  if (contents != 'products' && contents != 'mixed') return steps;
+  final products = contents == 'products';
+  final w = ContentWords.of(contents);
+  return [
+    for (final s in steps)
+      if (s.id == 'preparing')
+        OrderStep(
+          s.id,
+          products ? 'Preparing your products' : 'Preparing your order',
+          products ? 'Your products are being picked and packed.' : 'Your food is being cooked and your products packed.',
+        )
+      else if (s.id == 'ready' && s.description == 'Food packed and waiting for delivery.')
+        OrderStep(s.id, s.label, products ? 'Products packed and waiting for delivery.' : 'Order packed and waiting for delivery.')
+      else if (s.description.endsWith('Enjoy your meal!'))
+        OrderStep(s.id, s.label, s.description.replaceFirst('Enjoy your meal!', w.enjoy))
+      else
+        s,
+  ];
+}
+
 /// "Order placed", "Preparing your food"… for any status.
 String orderStatusLabel(String status) =>
     deliverySteps.where((s) => s.id == status).firstOrNull?.label ??
@@ -897,11 +940,26 @@ class CustomerOrder {
       ),
   ];
 
-  List<OrderStep> get steps => isPickup
-      ? pickupSteps
-      : kitchenDelivers
-      ? kitchenDeliverySteps
-      : deliverySteps;
+  List<OrderStep> get steps => wordSteps(
+    isPickup
+        ? pickupSteps
+        : kitchenDelivers
+        ? kitchenDeliverySteps
+        : deliverySteps,
+    contents,
+  );
+
+  /// 'food', 'products' or 'mixed', from the server or the order's lines.
+  String get contents {
+    final c = raw['contents'];
+    if (c == 'food' || c == 'products' || c == 'mixed') return c as String;
+    final items = raw['items'] is List ? raw['items'] as List : const [];
+    final products = items.any((i) => i is Map && i['item_type'] == 'product');
+    final food = items.any((i) => i is! Map || i['item_type'] != 'product');
+    return products && food ? 'mixed' : products ? 'products' : 'food';
+  }
+
+  ContentWords get words => ContentWords.of(contents);
 
   /// "Scheduled · Fri 6:30 PM", "12:45" or "25 minutes".
   String get estimatedTime {

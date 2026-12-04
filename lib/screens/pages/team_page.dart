@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -255,12 +257,12 @@ class _InviteSheetState extends State<_InviteSheet> with BusyState {
           keyboardType: TextInputType.emailAddress,
           onChanged: (_) => setState(() {}),
           inputFormatters: [TextInputFormatter.withFunction((_, next) => next.copyWith(text: sanitizeEmailInput(next.text)))],
-          decoration: InputDecoration(labelText: 'Email address', hintText: 'name@example.com', errorText: emailInvalid ? emailError : null),
+          decoration: InputDecoration(labelText: trn('Email address'), hintText: trn('name@example.com'), errorText: trn(emailInvalid ? emailError : null)),
         ),
         TextField(
           controller: name,
           inputFormatters: [TextInputFormatter.withFunction((_, next) => next.copyWith(text: formatNameInput(next.text)))],
-          decoration: const InputDecoration(labelText: 'Name (optional)', hintText: 'e.g. Aline Uwase'),
+          decoration:  InputDecoration(labelText: trn('Name (optional)'), hintText: trn('e.g. Aline Uwase')),
         ),
         Dropdown<String>(
           label: 'Role',

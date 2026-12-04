@@ -294,23 +294,23 @@ class TripAction {
   static const _pickUp = TripAction._(
     kind: TripActionKind.confirmPickup,
     toStatus: DeliveryStatus.pickedUp,
-    title: 'Collect the order',
-    hint: 'Check every item against the list, then confirm you have it.',
-    slideLabel: 'Slide to confirm pickup',
+    title: 'I have the food',
+    hint: 'Check that everything is there, then slide.',
+    slideLabel: 'Slide: I have the food',
   );
   static const _start = TripAction._(
     kind: TripActionKind.startDelivery,
     toStatus: DeliveryStatus.outForDelivery,
-    title: 'Head to the customer',
-    hint: 'Leave the kitchen. The customer can follow you on their map.',
-    slideLabel: 'Slide to start the delivery',
+    title: "I'm on my way",
+    hint: 'Go to the customer. They can follow you on their map.',
+    slideLabel: "Slide: I'm on my way",
   );
   static const _handOver = TripAction._(
     kind: TripActionKind.handOver,
     toStatus: null,
-    title: 'Hand over the order',
-    hint: 'Ask the customer for their 6-digit delivery code.',
-    slideLabel: 'Slide to enter the delivery code',
+    title: "I'm with the customer",
+    hint: 'Ask the customer for their code.',
+    slideLabel: "Slide: I'm with the customer",
   );
 
   static TripAction? forDelivery(Delivery delivery) {
@@ -330,8 +330,8 @@ enum TripActionKind { confirmPickup, startDelivery, handOver }
 
 /// The four steps the worker sees on the trip screen.
 enum TripStage {
-  toKitchen('To kitchen'),
-  collected('Collected'),
+  toKitchen('Go to the kitchen'),
+  collected('I have the food'),
   onTheWay('On the way'),
   delivered('Delivered');
 

@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -228,8 +230,8 @@ class _CreateSheetState extends State<_CreateSheet> with BusyState {
         ),
       ],
       children: [
-        TextField(controller: subject, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'Subject', hintText: 'Brief summary')),
-        TextField(controller: description, minLines: 3, maxLines: 6, decoration: const InputDecoration(labelText: 'Description')),
+        TextField(controller: subject, onChanged: (_) => setState(() {}), decoration:  InputDecoration(labelText: trn('Subject'), hintText: trn('Brief summary'))),
+        TextField(controller: description, minLines: 3, maxLines: 6, decoration:  InputDecoration(labelText: trn('Description'))),
         Row(children: [
           Expanded(
             child: Dropdown<String>(
@@ -252,7 +254,7 @@ class _CreateSheetState extends State<_CreateSheet> with BusyState {
         TextField(
           controller: name,
           inputFormatters: [TextInputFormatter.withFunction((_, next) => next.copyWith(text: formatNameInput(next.text)))],
-          decoration: const InputDecoration(labelText: 'Reporter name (optional)'),
+          decoration:  InputDecoration(labelText: trn('Reporter name (optional)')),
         ),
         TextField(
           controller: phone,
@@ -260,9 +262,9 @@ class _CreateSheetState extends State<_CreateSheet> with BusyState {
           onChanged: (_) => setState(() {}),
           inputFormatters: [TextInputFormatter.withFunction((_, next) => next.copyWith(text: sanitizePhoneInput(next.text)))],
           decoration: InputDecoration(
-            labelText: 'Reporter phone (optional)',
-            hintText: phonePlaceholder,
-            errorText: phone.text.isNotEmpty && !isValidRwandaPhone(phone.text) ? phoneError : null,
+            labelText: trn('Reporter phone (optional)'),
+            hintText: trn(phonePlaceholder),
+            errorText: trn(phone.text.isNotEmpty && !isValidRwandaPhone(phone.text) ? phoneError : null),
             errorMaxLines: 2,
           ),
         ),
@@ -368,8 +370,8 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> with Busy
           maxLines: 6,
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
-            labelText: 'Reply to ${jstr(raisedBy['name'], 'the user')} (they see this and get notified)',
-            hintText: 'Write your answer…',
+            labelText: trn('Reply to ${jstr(raisedBy['name'], 'the user')} (they see this and get notified)'),
+            hintText: trn('Write your answer…'),
             alignLabelWithHint: true,
           ),
         ),
@@ -413,7 +415,7 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> with Busy
             controller: note,
             minLines: 2,
             maxLines: 5,
-            decoration: const InputDecoration(labelText: 'Add an internal note', hintText: 'Internal resolution notes…', alignLabelWithHint: true),
+            decoration:  InputDecoration(labelText: trn('Add an internal note'), hintText: trn('Internal resolution notes…'), alignLabelWithHint: true),
           ),
           Align(
             alignment: Alignment.centerRight,

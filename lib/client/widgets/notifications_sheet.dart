@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
 import 'package:provider/provider.dart';
 
 import '../../api/api_client.dart';
@@ -18,7 +19,10 @@ Future<void> openNotification(BuildContext context, Json notification) async {
   if (uri != null && link.startsWith('/')) {
     final parts = uri.pathSegments;
     if (parts.length >= 2 && parts.first == 'track') return MarketNav.order(context, parts[1]);
+    if (parts.length >= 3 && parts.first == 'vendor' && parts[2] == 'store') return MarketNav.store(context, parts[1]);
+    if (parts.length >= 3 && parts.first == 'vendor' && parts[2] == 'programmes') return MarketNav.programmes(context, parts[1]);
     if (parts.length >= 2 && parts.first == 'vendor') return MarketNav.kitchen(context, parts[1]);
+    if (parts.isNotEmpty && parts.first == 'my-programmes') return MarketNav.myApplications(context);
     if (parts.isNotEmpty && parts.first == 'messages') {
       final chat = uri.queryParameters['chat'];
       return chat == null ? MarketNav.messages(context) : MarketNav.chat(context, chat);

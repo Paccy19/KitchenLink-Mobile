@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../i18n/kl_text.dart';
 
 import '../api/api_client.dart';
 import 'theme.dart';
@@ -88,9 +90,9 @@ class _StatusSheetState extends State<StatusSheet> with BusyState {
           minLines: 3,
           maxLines: 5,
           decoration: InputDecoration(
-            labelText: reasonRequired ? 'Reason (required)' : 'Reason (optional)',
-            hintText: 'Add context for this change…',
-            helperText: 'This note is stored on the audit log and may be shown to the affected user.',
+            labelText: trn(reasonRequired ? 'Reason (required)' : 'Reason (optional)'),
+            hintText: trn('Add context for this change…'),
+            helperText: trn('This note is stored on the audit log and may be shown to the affected user.'),
             helperMaxLines: 2,
           ),
         ),

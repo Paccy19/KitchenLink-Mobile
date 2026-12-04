@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../../i18n/kl_text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -140,7 +142,7 @@ class _NewSupportRequestScreenState extends ConsumerState<NewSupportRequestScree
           child: FormPage(children: [
             DropdownButtonFormField<String>(
               initialValue: _selected(categories),
-              decoration: const InputDecoration(labelText: 'What is it about?'),
+              decoration:  InputDecoration(labelText: trn('What is it about?')),
               items: [for (final c in categories) DropdownMenuItem(value: c, child: Text(humanize(c)))],
               onChanged: (value) => setState(() => _category = value ?? 'other'),
             ),
@@ -274,7 +276,7 @@ class _SupportTicketScreenState extends ConsumerState<SupportTicketScreen> {
                   maxLines: 4,
                   maxLength: 2000,
                   textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(hintText: 'Write a reply', counterText: '', contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 12)),
+                  decoration:  InputDecoration(hintText: trn('Write a reply'), counterText: trn(''), contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 12)),
                 ),
               ),
               const SizedBox(width: 8),

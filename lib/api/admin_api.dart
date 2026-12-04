@@ -123,6 +123,13 @@ class AdminApi {
   Future<dynamic> updateRefund(String id, Json body) => _patch('/admin/refunds/${_id(id)}', body);
 
   Future<dynamic> listCategories() => _get('/admin/categories');
+
+  // Kitchen modules (the website's adminModulesApi).
+  Future<dynamic> modulesOverview() => _get('/admin/modules');
+  Future<dynamic> setModuleAvailable(String key, bool available) => _put('/admin/modules/${_id(key)}', {'available': available});
+  Future<dynamic> modulesForVendor(String vendorId) => _get('/admin/modules/vendors/${_id(vendorId)}');
+  Future<dynamic> setModuleForVendor(String vendorId, String key, bool allowed) =>
+      _put('/admin/modules/vendors/${_id(vendorId)}/${_id(key)}', {'allowed': allowed});
   Future<dynamic> createCategory(Json body) => _post('/admin/categories', body);
   Future<dynamic> updateCategory(String id, Json body) => _put('/admin/categories/${_id(id)}', body);
   Future<dynamic> deleteCategory(String id, {bool force = false}) =>
