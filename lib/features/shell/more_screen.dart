@@ -82,6 +82,8 @@ class MoreScreen extends ConsumerWidget {
               final on = ref.watch(kitchenModulesOnProvider).value ?? const <String>{};
               if (ws == null) return const SizedBox.shrink();
               final rows = <Widget>[
+                if (ws.seesBookings)
+                  tile(Icons.event_available_outlined, 'Bookings', '/bookings', subtitle: 'Tables in use, booked tables and big events'),
                 if (ws.seesDeliveries)
                   tile(Icons.delivery_dining_outlined, ws.coordinatesDeliveries ? 'Deliveries' : 'My deliveries', '/deliveries',
                       badge: ws.deliveriesBadge, subtitle: 'Your own couriers and KitchenLink workers'),
@@ -110,6 +112,8 @@ class MoreScreen extends ConsumerWidget {
                 tile(Icons.chat_bubble_outline_rounded, 'Messages', '/messages', badge: chats),
                 const Divider(),
                 tile(Icons.notifications_none_rounded, 'Notifications', '/notifications', badge: alerts),
+                const Divider(),
+                tile(Icons.inbox_outlined, 'Team inbox', '/inbox', badge: ref.watch(workspaceProvider).value?.count('inbox') ?? 0, subtitle: 'Alerts for your role and team messages'),
               ]),
             ),
             const SectionHeader('Promote your kitchen'),

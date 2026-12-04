@@ -131,6 +131,12 @@ The EN / RW switch (marketplace header, "How do you want to sign in?", kitchen M
 - **Modules** (`lib/features/modules/`): Store, Programmes and the Report builder show in More only when the kitchen turned them on (`/vendor/modules`) and the person may use them; Settings → Modules turns them on (kitchen admins). Reports download as PDF / Excel through the phone's save dialog.
 - **Customers** (`lib/client/screens/module_screens.dart`): a kitchen page links to its store (products go into the same basket, signed-in only) and its programmes (apply, also without dates: "Next intake"); the account menu has "My programme applications".
 - **Admin**: Operations → Kitchen modules (`lib/screens/pages/modules_page.dart`), answered by the demo server too.
+- **Bookings** (`lib/features/bookings/`, More → Bookings): `GET /vendor/bookings`, tables in use now, table bookings and big events with their exact times.
+- **Team inbox** (`lib/features/inbox/`, More → Team inbox): `/vendor/inbox`, the alerts for the person's role (a new big event, an event tomorrow, a table booking an hour away…) and team messages. `teamAlertProvider` polls it every 15 s and the shell rings for a new one; `appRouteFor` maps the website link in an alert to an app route.
+
+## Maps
+
+Every map draws `BaseMapTiles` (`lib/design/base_map.dart`): CARTO's street map, or satellite photos (Esri World Imagery) with CARTO's names on top. `MapStyleButton` switches it for every map at once (`mapSatellite`), and `MapCreditsText` shows the credits the shown map needs. The big-event venue (`VenueSearchField` in `event_order_screen.dart`) suggests places as the customer types and pins the best match by itself until they tap the map.
 
 ## Shared rules
 

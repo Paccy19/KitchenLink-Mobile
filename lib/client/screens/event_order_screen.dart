@@ -3,13 +3,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart' hide Text;
 import '../../i18n/kl_text.dart';
+import '../../design/base_map.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import '../../api/api_client.dart';
-import '../../core/config/app_config.dart';
 import '../client_theme.dart';
 import '../customer_api.dart';
 import '../customer_session.dart';
@@ -57,6 +57,8 @@ class _EventOrderScreenState extends State<EventOrderScreen> {
   DateTime? _eventAt;
   LatLng? _venue;
   final _venueAddress = TextEditingController();
+  // The customer placed the pin themselves: typing no longer moves it.
+  bool _venuePinnedByHand = false;
   final _note = TextEditingController();
   String _method = 'mobile_money';
   final _phone = TextEditingController();
@@ -140,7 +142,7 @@ class _EventOrderScreenState extends State<EventOrderScreen> {
     if (!await MarketNav.requireSignIn(context) || !mounted) return;
     if (_eventAt == null) return setState(() => _requestError = 'Choose the date and time of your event first.');
     if (_venueAddress.text.trim().isEmpty || _venue == null) {
-      return setState(() => _requestError = 'Enter the venue address and pin it on the map.');
+      return setState(() => _requestError = 'Type the area or street of the venue so it shows on the map.');
     }
     setState(() => _requesting = true);
     try {
@@ -304,7 +306,7 @@ class _EventOrderScreenState extends State<EventOrderScreen> {
       );
     }
     if (!_pickup && _venueAddress.text.trim().isEmpty) {
-      return setState(() => _error = 'Enter the address of the event venue.');
+      return setState(() => _error = 'Enter the area or street of the event venue.');
     }
     if (!_pickup && _venue == null) {
       return setState(() => _error = 'Pin the event venue on the map.');
@@ -529,15 +531,15 @@ class _EventOrderScreenState extends State<EventOrderScreen> {
                     icon: Icons.storefront_outlined,
                   )
                 else ...[
-                  const FieldLabel('Event venue address'),
-                  TextField(
+                  const FieldLabel('Event venue: area or street'),
+                  VenueSearchField(
                     controller: _venueAddress,
-                    // Locked to the agreed special delivery's venue.
-                    readOnly: _agreed,
-                    maxLength: 200,
-                    decoration: marketInput(
-                      'e.g. Kigali Serena Hotel, KN 3 Ave',
-                    ).copyWith(counterText: trn('')),
+                    locked: _agreed,
+                    pinnedByHand: () => _venuePinnedByHand,
+                    onPlace: (point) {
+                      setState(() => _venue = point);
+                      _requoteSoon();
+                    },
                   ),
                   const SizedBox(height: 10),
                   if (_agreed)
@@ -551,6 +553,8 @@ class _EventOrderScreenState extends State<EventOrderScreen> {
                     VenuePicker(
                       value: _venue,
                       onChanged: (point) {
+                        // Tapped on the map: typing no longer moves the pin.
+                        _venuePinnedByHand = true;
                         setState(() => _venue = point);
                         _requoteSoon();
                       },
@@ -769,12 +773,31 @@ extension on TimeOfDay {
       DateTime(day.year, day.month, day.day, hour, minute);
 }
 
-/// Tap the map to pin a place (or use the phone's position).
-class VenuePicker extends StatelessWidget {
+/// Tap the map to pin a place (or use the phone's position). The map follows
+/// the pin when it moves (a place found from what was typed).
+class VenuePicker extends StatefulWidget {
   const VenuePicker({super.key, required this.value, required this.onChanged});
 
   final LatLng? value;
   final ValueChanged<LatLng> onChanged;
+
+  @override
+  State<VenuePicker> createState() => _VenuePickerState();
+}
+
+class _VenuePickerState extends State<VenuePicker> {
+  final _map = MapController();
+  bool _ready = false;
+
+  LatLng? get value => widget.value;
+  ValueChanged<LatLng> get onChanged => widget.onChanged;
+
+  @override
+  void didUpdateWidget(VenuePicker old) {
+    super.didUpdateWidget(old);
+    final v = widget.value;
+    if (v != null && v != old.value && _ready) _map.move(v, 16);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -788,18 +811,16 @@ class VenuePicker extends StatelessWidget {
           child: SizedBox(
             height: 220,
             child: FlutterMap(
-              key: ValueKey(value == null),
+              mapController: _map,
               options: MapOptions(
                 initialCenter: start,
                 initialZoom: value == null ? 12 : 15,
+                onMapReady: () => _ready = true,
                 onTap: (_, point) => onChanged(point),
               ),
               children: [
-                TileLayer(
-                  urlTemplate: AppConfig.cartoTileUrl,
-                  userAgentPackageName: 'com.kitchenlink.kitchenlink_mobile',
-                  retinaMode: true,
-                ),
+                const BaseMapTiles(),
+                const MapStyleButton(),
                 if (value != null)
                   MarkerLayer(
                     markers: [
@@ -820,9 +841,7 @@ class VenuePicker extends StatelessWidget {
                   alignment: Alignment.bottomRight,
                   child: Padding(
                     padding: EdgeInsets.all(4),
-                    child: Text(
-                      '© OpenStreetMap © CARTO',
-                      style: TextStyle(fontSize: 9, color: Colors.black54),
+                    child: MapCreditsText(style: TextStyle(fontSize: 9, color: Colors.black54),
                     ),
                   ),
                 ),
@@ -865,4 +884,111 @@ class VenuePicker extends StatelessWidget {
       ],
     );
   }
+}
+
+
+/// The venue's area or street, with places suggested as the customer types.
+/// The best match moves the pin by itself (until they tap the map); picking a
+/// suggestion moves it there.
+class VenueSearchField extends StatefulWidget {
+  const VenueSearchField({super.key, required this.controller, required this.onPlace, required this.pinnedByHand, this.locked = false});
+
+  final TextEditingController controller;
+  final ValueChanged<LatLng> onPlace;
+  final bool Function() pinnedByHand;
+  final bool locked;
+
+  @override
+  State<VenueSearchField> createState() => _VenueSearchFieldState();
+}
+
+class _VenueSearchFieldState extends State<VenueSearchField> {
+  Timer? _debounce;
+  List<Json> _suggestions = [];
+  String _notice = '';
+  int _request = 0;
+  bool _chosen = false;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  Future<LatLng?> _position(Json s) async {
+    final lat = s['lat'], lng = s['lng'];
+    if (lat is num && lng is num) return LatLng(lat.toDouble(), lng.toDouble());
+    try {
+      final place = await context.read<CustomerApi>().placeDetails('${s['id']}');
+      final plat = place['lat'], plng = place['lng'];
+      if (plat is num && plng is num) return LatLng(plat.toDouble(), plng.toDouble());
+    } catch (_) {}
+    return null;
+  }
+
+  void _typed(String text) {
+    _chosen = false;
+    _debounce?.cancel();
+    if (text.trim().length < 2) {
+      setState(() => _suggestions = []);
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 450), () async {
+      final request = ++_request;
+      final location = context.read<ClientLocation>();
+      try {
+        final found = await context.read<CustomerApi>().placeSuggestions(text.trim(), lat: location.lat, lng: location.lng);
+        if (!mounted || request != _request) return;
+        setState(() => _suggestions = found.take(5).toList());
+        // The best match pins itself, until the customer places the pin.
+        if (found.isNotEmpty && !widget.pinnedByHand()) {
+          final point = await _position(found.first);
+          if (point != null && mounted && request == _request && !widget.pinnedByHand()) {
+            widget.onPlace(point);
+            setState(() => _notice = 'Pin placed on ${found.first['name']}. Not right? Pick another below, or tap the map.');
+          }
+        }
+      } catch (_) {
+        if (mounted) setState(() => _suggestions = []);
+      }
+    });
+  }
+
+  Future<void> _choose(Json s) async {
+    _request++;
+    _chosen = true;
+    final secondary = '${s['secondary'] ?? ''}';
+    widget.controller.text = secondary.isEmpty ? '${s['name']}' : '${s['name']}, $secondary';
+    setState(() => _suggestions = []);
+    final point = await _position(s);
+    if (point == null || !mounted) return;
+    widget.onPlace(point);
+    setState(() => _notice = 'Pin placed on ${s['name']}. Tap the map to move it to the entrance.');
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        TextField(
+          controller: widget.controller,
+          readOnly: widget.locked,
+          maxLength: 200,
+          onChanged: widget.locked ? null : _typed,
+          decoration: marketInput('e.g. Kimihurura, or Kigali Serena Hotel').copyWith(counterText: trn(''), prefixIcon: const Icon(Icons.search)),
+        ),
+        if (_suggestions.isNotEmpty && !_chosen)
+          Panel(
+            padding: EdgeInsets.zero,
+            child: Column(children: [
+              for (final s in _suggestions)
+                ListTile(
+                  dense: true,
+                  leading: Icon(s['kind'] == 'area' ? Icons.place_outlined : s['kind'] == 'street' ? Icons.route_outlined : Icons.apartment_outlined, size: 20, color: K.brown700),
+                  title: Text('${s['name']}', style: kText(13, weight: FontWeight.w700)),
+                  subtitle: '${s['secondary'] ?? ''}'.isEmpty ? null : Text('${s['secondary']}', style: kText(11.5, color: K.stone500)),
+                  onTap: () => _choose(s),
+                ),
+            ]),
+          ),
+        if (_notice.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(_notice, style: kText(11.5, color: K.brown700))),
+      ]);
 }

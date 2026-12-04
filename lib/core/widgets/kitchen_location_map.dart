@@ -3,11 +3,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide Text;
 import '../../i18n/kl_text.dart';
+import '../../design/base_map.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../config/app_config.dart';
 
 /// The kitchen's spot on a map, like the website's KitchenCoordinatesPicker:
 /// tap the map or drag the pin to set the latitude / longitude boxes, and
@@ -152,7 +152,8 @@ class _KitchenLocationMapState extends State<KitchenLocationMap> {
                   onTap: widget.enabled ? (_, latLng) => _set(latLng) : null,
                 ),
                 children: [
-                  TileLayer(urlTemplate: AppConfig.cartoTileUrl, userAgentPackageName: 'com.kitchenlink.kitchenlink_mobile', retinaMode: true),
+                  const BaseMapTiles(),
+                const MapStyleButton(),
                   if (point != null)
                     MarkerLayer(markers: [
                       Marker(
@@ -194,7 +195,7 @@ class _KitchenLocationMapState extends State<KitchenLocationMap> {
               const Positioned(
                 right: 6,
                 bottom: 4,
-                child: Text('© OpenStreetMap © CARTO', style: TextStyle(fontSize: 9, color: Colors.black54)),
+                child: MapCreditsText(style: TextStyle(fontSize: 9, color: Colors.black54)),
               ),
             ]),
           ),

@@ -3,11 +3,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart' hide Text;
 import '../../i18n/kl_text.dart';
+import '../../design/base_map.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/config/app_config.dart';
 import '../../ui/vendor_types.dart';
 import '../client_theme.dart';
 import '../customer_api.dart';
@@ -123,7 +123,8 @@ class _KitchensMapScreenState extends State<KitchensMapScreen> {
                 onTap: (_, _) => setState(() => _selected = null),
               ),
               children: [
-                TileLayer(urlTemplate: AppConfig.cartoTileUrl, userAgentPackageName: 'com.kitchenlink.kitchenlink_mobile', retinaMode: true),
+                const BaseMapTiles(),
+                const MapStyleButton(),
                 MarkerLayer(markers: [
                   if (location.isLocated)
                     Marker(
@@ -175,7 +176,7 @@ class _KitchensMapScreenState extends State<KitchensMapScreen> {
                 }),
               ]),
             ),
-            const Positioned(right: 4, bottom: 2, child: Text('© OpenStreetMap © CARTO', style: TextStyle(fontSize: 9, color: Colors.black54))),
+            const Positioned(right: 4, bottom: 2, child: MapCreditsText(style: TextStyle(fontSize: 9, color: Colors.black54))),
             if (selected != null)
               Positioned(
                 left: 12,
