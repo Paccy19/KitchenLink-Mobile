@@ -339,7 +339,10 @@ class _ProductsTabState extends ConsumerState<_ProductsTab> {
   // Who may do what on a product card (the server checks each change again).
   KitchenWorkspace? _perms;
   bool _can(String permission) => _perms?.can(permission) ?? false;
-  static const _editPermissions = ['products.update', 'products.publish', 'products.manage_selling_price', 'products.manage_availability', 'products.manage_variants', 'stock.thresholds'];
+  static const _editPermissions = [
+    'products.update', 'products.publish', 'products.manage_selling_price', 'products.manage_availability', 'products.manage_variants', 'stock.thresholds',
+    'products.manage_cost_price', 'products.manage_barcodes', 'products.manage_tax', 'products.manage_promotions',
+  ];
   static const _stockPermissions = ['stock.add', 'stock.remove', 'stock.adjust', 'stock.write_off'];
 
   Widget _product(ThemeData theme, Json p, bool canCreate) {
@@ -365,6 +368,9 @@ class _ProductsTabState extends ConsumerState<_ProductsTab> {
               ),
               if (boolOf(p['sold_by_measure']) && _num(p['unit_amount'], 1) != 1)
                 Text('${formatRwf(intOf(p['unit_price_rwf']))} per ${str(p['unit'])}', style: theme.textTheme.bodySmall),
+              if (boolOf(p['on_promotion']) && !boolOf(p['has_variants']))
+                Text(formatRwf(intOf(p['regular_price_rwf'])), style: theme.textTheme.bodySmall?.copyWith(decoration: TextDecoration.lineThrough)),
+              if (p['cost_price_rwf'] != null) Text(_costLine(p), style: theme.textTheme.bodySmall),
             ]),
           ),
         ]),
@@ -378,6 +384,14 @@ class _ProductsTabState extends ConsumerState<_ProductsTab> {
           boolOf(p['track_stock'])
               ? StatusChip(label: '${_amount(p, 'stock_label', p['stock'])} in stock', tone: !boolOf(p['in_stock'], true) ? Tone.danger : boolOf(p['low_stock']) ? Tone.warning : Tone.neutral, dense: true)
               : const StatusChip(label: 'Stock not counted', dense: true),
+          if (boolOf(p['track_stock']) && intOf(p['reserved']) > 0) StatusChip(label: '${intOf(p['reserved'])} in open orders', tone: Tone.info, dense: true),
+          if (boolOf(p['on_promotion'])) StatusChip(label: str(p['promo_ends_at']).isEmpty ? 'On promotion' : 'On promotion until ${_date(p['promo_ends_at'])}', tone: Tone.danger, dense: true),
+          if (str(p['next_expiry']).isNotEmpty)
+            StatusChip(
+              label: 'Expires ${_date(p['next_expiry'])}',
+              tone: (DateTime.tryParse(str(p['next_expiry']))?.difference(DateTime.now()).inDays ?? 99) < 7 ? Tone.danger : Tone.neutral,
+              dense: true,
+            ),
           if (boolOf(p['has_variants'])) StatusChip(label: '${asJsonList(p['variants']).length} options', tone: Tone.info, dense: true),
           if (boolOf(p['is_featured'])) const StatusChip(label: 'Featured', dense: true),
           StatusChip(label: '${intOf(p['sold_count'])} sold', dense: true),
@@ -441,10 +455,20 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   late final _description = TextEditingController(text: str(p['description']));
   late final _brand = TextEditingController(text: str(p['brand']));
   late final _sku = TextEditingController(text: str(p['sku']));
-  late final _price = TextEditingController(text: p['price_rwf'] == null ? '' : '${p['price_rwf']}');
+  // price_rwf is what it sells for now (the promotional price during a promotion): the form edits the regular price.
+  late final num? _regular = (p['regular_price_rwf'] ?? p['price_rwf']) as num?;
+  late final _price = TextEditingController(text: _regular == null ? '' : '$_regular');
+  late final _barcode = TextEditingController(text: str(p['barcode']));
+  late final _cost = TextEditingController(text: p['cost_price_rwf'] == null ? '' : '${p['cost_price_rwf']}');
+  late final _promo = TextEditingController(text: p['promo_price_rwf'] == null ? '' : '${p['promo_price_rwf']}');
+  late num _tax = (p['tax_rate_percent'] as num?) ?? 0;
+  late DateTime? _promoFrom = DateTime.tryParse(str(p['promo_starts_at']))?.toLocal();
+  late DateTime? _promoUntil = DateTime.tryParse(str(p['promo_ends_at']))?.toLocal();
+  // Fields only some people may change (the server checks each again).
+  bool _may(String permission) => ref.read(workspaceProvider).value?.can(permission) ?? false;
   late String _unit = str(p['unit'], 'piece');
   late final _step = TextEditingController(text: _stepText('', _num(p['unit_amount'], 1)).trim());
-  late final _unitPrice = TextEditingController(text: p['unit_price_rwf'] == null ? '' : '${p['unit_price_rwf']}');
+  late final _unitPrice = TextEditingController(text: _regular == null ? '' : '${(_regular / _num(p['unit_amount'], 1)).round()}');
   bool get _byMeasure => _measures.contains(_unit) && _variants.isEmpty;
   final _stock = TextEditingController(text: '0');
   late final _low = TextEditingController(text: '${intOf(p['low_stock_threshold'])}');
@@ -458,8 +482,11 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         'id': TextEditingController(text: str(v['id'])),
         'name': TextEditingController(text: str(v['name'])),
         'sku': TextEditingController(text: str(v['sku'])),
-        'price_rwf': TextEditingController(text: '${intOf(v['price_rwf'])}'),
+        'price_rwf': TextEditingController(text: '${intOf(v['regular_price_rwf'] ?? v['price_rwf'])}'),
         'stock': TextEditingController(text: '${intOf(v['stock'])}'),
+        'barcode': TextEditingController(text: str(v['barcode'])),
+        'cost_price_rwf': TextEditingController(text: v['cost_price_rwf'] == null ? '' : '${v['cost_price_rwf']}'),
+        'promo_price_rwf': TextEditingController(text: v['promo_price_rwf'] == null ? '' : '${v['promo_price_rwf']}'),
       },
   ];
   late List<String> _images = stringList(p['images']);
@@ -497,7 +524,18 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       return;
     }
     setState(() => _busy = true);
+    final barcodes = _may('products.manage_barcodes');
+    final costs = _may('products.manage_cost_price');
+    final promos = _may('products.manage_promotions');
     final body = <String, dynamic>{
+      if (barcodes) 'barcode': _barcode.text.trim(),
+      if (costs) 'cost_price_rwf': numOrNull(_cost.text),
+      if (_may('products.manage_tax')) 'tax_rate_percent': _tax,
+      if (promos) ...{
+        'promo_price_rwf': numOrNull(_promo.text),
+        'promo_starts_at': _promoFrom?.toUtc().toIso8601String(),
+        'promo_ends_at': _promoUntil?.toUtc().toIso8601String(),
+      },
       'name': _name.text.trim(),
       'description': _description.text.trim(),
       'category_id': _category.isEmpty ? null : _category,
@@ -522,6 +560,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
               'price_rwf': numOrNull(v['price_rwf']!.text) ?? 0,
               'stock': numOrNull(v['stock']!.text) ?? 0,
               'is_active': true,
+              // Left out when this person may not change them: the server keeps them.
+              if (barcodes) 'barcode': v['barcode']!.text.trim(),
+              if (costs) 'cost_price_rwf': numOrNull(v['cost_price_rwf']!.text),
+              if (promos) 'promo_price_rwf': numOrNull(v['promo_price_rwf']!.text),
             },
       ],
       if (isNew) 'stock': numOrNull(_stock.text) ?? 0,
@@ -536,6 +578,17 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     setState(() => _busy = false);
     if (ok != null) Navigator.pop(context, true);
   }
+
+  Widget _datePick(String label, DateTime? value, ValueChanged<DateTime?> onPicked) => OutlinedButton(
+        onPressed: () async {
+          final picked = await showDatePicker(context: context, initialDate: value ?? DateTime.now(), firstDate: DateTime(2024), lastDate: DateTime(2100));
+          if (picked == null) return;
+          // From the start of the first day; until the end of the last one.
+          onPicked(label == 'Until' ? DateTime(picked.year, picked.month, picked.day, 23, 59) : DateTime(picked.year, picked.month, picked.day));
+        },
+        onLongPress: () => onPicked(null),
+        child: Text(value == null ? '$label: any' : '$label: ${_date(value.toIso8601String())}'),
+      );
 
   Future<void> _addImage() async {
     final file = await chooseImage(context, ref.read(mediaPickerProvider));
@@ -620,8 +673,44 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         const SizedBox(height: 12),
         TextField(controller: _brand, decoration: label('Brand (optional)')),
         const SizedBox(height: 12),
-        TextField(controller: _sku, decoration: label('SKU (optional)')),
+        TextField(controller: _sku, enabled: isNew || _may('products.manage_barcodes'), decoration: label('SKU (optional)')),
         const SizedBox(height: 12),
+        if (_may('products.manage_barcodes') || _barcode.text.isNotEmpty) ...[
+          TextField(controller: _barcode, enabled: _may('products.manage_barcodes'), keyboardType: TextInputType.number, decoration: label('Barcode (optional)', 'Scan or type the number on the pack.')),
+          const SizedBox(height: 12),
+        ],
+        if (_may('products.view_cost_price') && _variants.isEmpty) ...[
+          TextField(controller: _cost, enabled: _may('products.manage_cost_price'), keyboardType: TextInputType.number, decoration: label('Cost price (RWF, optional)', 'What it costs you. Customers never see it.')),
+          const SizedBox(height: 12),
+        ],
+        if (_may('products.manage_tax')) ...[
+          DropdownButtonFormField<num>(
+            initialValue: _tax,
+            decoration: label('VAT included in the price'),
+            items: [
+              const DropdownMenuItem(value: 0, child: Text('None (exempt)')),
+              const DropdownMenuItem(value: 18, child: Text('18% VAT')),
+              if (_tax != 0 && _tax != 18) DropdownMenuItem(value: _tax, child: Text('$_tax%')),
+            ],
+            onChanged: (v) => setState(() => _tax = v ?? 0),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (_may('products.manage_promotions')) ...[
+          Text('Promotion (optional)', style: theme.textTheme.titleSmall),
+          Text('A lower price between two dates. Customers see the regular price crossed out. Leave a date empty to start now or never end.', style: theme.textTheme.bodySmall),
+          const SizedBox(height: 8),
+          if (_variants.isEmpty) ...[
+            TextField(controller: _promo, keyboardType: TextInputType.number, decoration: label('Promotional price (RWF)')),
+            const SizedBox(height: 8),
+          ],
+          Row(children: [
+            Expanded(child: _datePick('From', _promoFrom, (d) => setState(() => _promoFrom = d))),
+            const SizedBox(width: 8),
+            Expanded(child: _datePick('Until', _promoUntil, (d) => setState(() => _promoUntil = d))),
+          ]),
+          const SizedBox(height: 12),
+        ],
         DropdownButtonFormField<String>(
           initialValue: _status,
           decoration: label('Shown in the store'),
@@ -658,7 +747,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
           Expanded(child: Text('Options (optional: size, colour, model…)', style: theme.textTheme.titleSmall)),
           TextButton.icon(
             onPressed: () => setState(() => _variants.add({
-                  for (final k in ['id', 'name', 'sku', 'price_rwf', 'stock']) k: TextEditingController(text: k == 'stock' ? '0' : ''),
+                  for (final k in ['id', 'name', 'sku', 'price_rwf', 'stock', 'barcode', 'cost_price_rwf', 'promo_price_rwf']) k: TextEditingController(text: k == 'stock' ? '0' : ''),
                 })),
             icon: const Icon(Icons.add),
             label: const Text('Add option'),
@@ -680,6 +769,17 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
               IconButton(tooltip: trn('Remove option'), onPressed: () => setState(() => _variants.remove(v)), icon: const Icon(Icons.remove_circle_outline)),
             ]),
           ),
+        // Per option: barcode, cost and promotional price, for those who may change them.
+        for (final v in _variants)
+          if (_may('products.manage_barcodes') || _may('products.view_cost_price') || _may('products.manage_promotions'))
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(children: [
+                if (_may('products.manage_barcodes')) Expanded(child: TextField(controller: v['barcode'], keyboardType: TextInputType.number, decoration: InputDecoration(labelText: trn('Barcode'), helperText: v['name']!.text))),
+                if (_may('products.view_cost_price')) ...[const SizedBox(width: 6), Expanded(child: TextField(controller: v['cost_price_rwf'], enabled: _may('products.manage_cost_price'), keyboardType: TextInputType.number, decoration: InputDecoration(labelText: trn('Cost price'))))],
+                if (_may('products.manage_promotions')) ...[const SizedBox(width: 6), Expanded(child: TextField(controller: v['promo_price_rwf'], keyboardType: TextInputType.number, decoration: InputDecoration(labelText: trn('Promo price'))))],
+              ]),
+            ),
         if (!isNew) ...[
           const SizedBox(height: 16),
           Text('Photos', style: theme.textTheme.titleSmall),
@@ -730,7 +830,16 @@ class _StockDialogState extends ConsumerState<_StockDialog> {
   late String _variant = variants.isEmpty ? '' : str(variants.first['id']);
   final _delta = TextEditingController();
   final _note = TextEditingController();
+  final _batchNumber = TextEditingController();
+  DateTime? _expiry;
+  String _batch = '';
   String _reason = 'received';
+
+  /// Batches of this product (or the chosen option) not all thrown away yet.
+  List<Json> get _batches => [
+        for (final b in asJsonList(widget.product['batches']))
+          if (intOf(b['quantity']) > intOf(b['written_off']) && (variants.isEmpty || str(b['variant_id']) == _variant)) b,
+      ];
 
   @override
   Widget build(BuildContext context) {
@@ -774,6 +883,38 @@ class _StockDialogState extends ConsumerState<_StockDialog> {
             ],
             onChanged: (v) => setState(() => _reason = v ?? 'received'),
           ),
+          if (_reason == 'received') ...[
+            const SizedBox(height: 10),
+            TextField(controller: _batchNumber, decoration: InputDecoration(labelText: trn('Batch number (optional)'))),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                icon: const Icon(Icons.event_outlined),
+                label: Text(_expiry == null ? 'Expiry date (optional)' : 'Expires ${_date(_expiry!.toIso8601String())}'),
+                onPressed: () async {
+                  final picked = await showDatePicker(context: context, initialDate: DateTime.now().add(const Duration(days: 30)), firstDate: DateTime.now().subtract(const Duration(days: 30)), lastDate: DateTime(2100));
+                  if (picked != null) setState(() => _expiry = DateTime(picked.year, picked.month, picked.day, 23, 59));
+                },
+              ),
+            ),
+          ],
+          if (_reason == 'damaged' && _batches.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: _batch,
+              decoration: InputDecoration(labelText: trn('From which batch (optional)')),
+              items: [
+                const DropdownMenuItem(value: '', child: Text('Not a particular batch')),
+                for (final b in _batches)
+                  DropdownMenuItem(
+                    value: str(b['id']),
+                    child: Text('${str(b['batch_number'], 'No number')}${str(b['expiry_date']).isEmpty ? '' : ' · ${_date(b['expiry_date'])}'} · ${intOf(b['quantity']) - intOf(b['written_off'])} left'),
+                  ),
+              ],
+              onChanged: (v) => setState(() => _batch = v ?? ''),
+            ),
+          ],
           const SizedBox(height: 10),
           TextField(controller: _note, decoration:  InputDecoration(labelText: trn('Note (optional)'))),
         ]),
@@ -789,6 +930,9 @@ class _StockDialogState extends ConsumerState<_StockDialog> {
                 'reason': _reason,
                 'note': _note.text.trim(),
                 if (hasVariants) 'variant_id': _variant,
+                if (_reason == 'received' && _batchNumber.text.trim().isNotEmpty) 'batch_number': _batchNumber.text.trim(),
+                if (_reason == 'received' && _expiry != null) 'expiry_date': _expiry!.toUtc().toIso8601String(),
+                if (_reason == 'damaged' && _batch.isNotEmpty) 'batch_id': _batch,
               }),
             );
             if (ok != null && context.mounted) Navigator.pop(context, true);
@@ -1066,3 +1210,18 @@ const _substitutionText = {
 
 /// Sold by weight or volume: weighed while picking.
 const _weighedUnits = ['kg', 'g', 'litre', 'ml'];
+
+/// "12 Dec 2026" from an ISO date (the phone's local day).
+String _date(Object? iso) {
+  final d = DateTime.tryParse('${iso ?? ''}')?.toLocal();
+  if (d == null) return '';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return '${d.day} ${months[d.month - 1]} ${d.year}';
+}
+
+/// "Costs you 600 RWF · margin 25%" (staff who may see costs).
+String _costLine(Json p) {
+  final cost = intOf(p['cost_price_rwf']);
+  final price = intOf(p['price_rwf']);
+  return 'Costs you ${formatRwf(cost)}${price > 0 ? ' · margin ${((price - cost) / price * 100).round()}%' : ''}';
+}

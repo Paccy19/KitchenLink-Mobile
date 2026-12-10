@@ -305,6 +305,8 @@ class _LineTile extends StatelessWidget {
               if (!line.isAvailable) Text('Sold out now', style: kText(11, weight: FontWeight.w700, color: K.red500)),
               const SizedBox(height: 4),
               Text(rwf(line.price * line.quantity), style: kText(14, weight: w900, color: K.brown750).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+              if (line.regularPrice != null)
+                Text(rwf(line.regularPrice! * line.quantity), style: kText(11, color: K.stone400).copyWith(decoration: TextDecoration.lineThrough)),
               // Groceries: what the shop does if it runs out.
               if (line.isProduct && line.substitution != null)
                 PopupMenuButton<String>(

@@ -492,11 +492,14 @@ class CartLine {
     this.unit = 'piece',
     this.unitAmount = 1,
     this.substitution,
+    this.regularPrice,
   });
 
   final String dishId;
   final String name;
   final num price;
+  /// On promotion: the regular price (shown crossed out); null otherwise.
+  final num? regularPrice;
   final String image;
   int quantity;
   final String vendorId;
@@ -546,6 +549,7 @@ class CartLine {
     unit: _str(raw['unit'], 'piece'),
     unitAmount: _num(raw['unit_amount'], 1),
     substitution: raw['substitution'] is String ? raw['substitution'] as String : null,
+    regularPrice: raw['on_promotion'] == true && raw['regular_price_rwf'] is num ? raw['regular_price_rwf'] as num : null,
   );
 }
 

@@ -213,7 +213,10 @@ class _StorefrontScreenState extends State<StorefrontScreen> {
                         mainAxisSpacing: 12,
                         crossAxisSpacing: 12,
                         // Taller when a card also shows its price per kg / litre.
-                        childAspectRatio: products.any((p) => p['sold_by_measure'] == true && _n(p['unit_amount']) != 1) ? 0.58 : 0.66,
+                        // Taller cards for each extra line under the price (price per kg, the crossed-out regular price).
+                        childAspectRatio: 0.66 -
+                            (products.any((p) => p['sold_by_measure'] == true && _n(p['unit_amount']) != 1) ? 0.08 : 0) -
+                            (products.any((p) => p['on_promotion'] == true && p['has_variants'] != true) ? 0.06 : 0),
                         children: [
                           for (final p in products)
                             InkWell(
@@ -242,6 +245,9 @@ class _StorefrontScreenState extends State<StorefrontScreen> {
                                           maxLines: 1, overflow: TextOverflow.ellipsis, style: kText(11, color: K.stone500)),
                                       const SizedBox(height: 4),
                                       Text('${_priceText(p)}${_perStep(p)}', style: kText(13, weight: w900, color: K.brown700)),
+                                      // On promotion: the regular price crossed out.
+                                      if (p['on_promotion'] == true && p['has_variants'] != true)
+                                        Text(formatRwf(_i(p['regular_price_rwf'])), style: kText(11, color: K.stone400).copyWith(decoration: TextDecoration.lineThrough)),
                                       if (p['sold_by_measure'] == true && _n(p['unit_amount']) != 1)
                                         Text('${formatRwf(_i(p['unit_price_rwf']))} per ${_s(p['unit'])}', style: kText(11, color: K.stone500)),
                                     ]),
@@ -306,6 +312,8 @@ class _ProductSheetState extends State<_ProductSheet> {
     final variants = _list(p['variants']);
     final variant = variants.where((v) => _s(v['id']) == _variant).firstOrNull;
     final price = _i(variant?['price_rwf'] ?? p['price_rwf']);
+    final onPromotion = variant != null ? variant['on_promotion'] == true : p['on_promotion'] == true && p['has_variants'] != true;
+    final regular = onPromotion ? _i(variant?['regular_price_rwf'] ?? p['regular_price_rwf']) : null;
     final left = _iOrNull(variant != null ? variant['stock'] : p['stock']);
     final soldOut = variant != null ? !_b(variant['in_stock']) : !_b(p['in_stock'] ?? true);
     final images = [for (final u in (p['images'] is List ? p['images'] as List : const [])) '$u'];
@@ -361,6 +369,11 @@ class _ProductSheetState extends State<_ProductSheet> {
         Text(_s(p['name']), style: kText(20, weight: w900)),
         const SizedBox(height: 6),
         Text('${formatRwf(price)}${_perStep(p)}', style: kText(22, weight: w900, color: K.brown700)),
+        if (regular != null)
+          Text(
+            '${formatRwf(regular)}${_s(p['promo_ends_at']).isEmpty ? '' : '  ·  promotion until ${_s(p['promo_ends_at']).substring(0, 10)}'}',
+            style: kText(13, color: K.stone500).copyWith(decoration: TextDecoration.lineThrough),
+          ),
         if (p['sold_by_measure'] == true && _n(p['unit_amount']) != 1)
           Text('${formatRwf(_i(p['unit_price_rwf']))} per ${_s(p['unit'])}', style: kText(12, color: K.stone500)),
         if (_s(p['description']).isNotEmpty) ...[const SizedBox(height: 8), Text(_s(p['description']), style: kText(13, color: K.stone600, height: 1.5))],

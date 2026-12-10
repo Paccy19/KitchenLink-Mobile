@@ -61,6 +61,11 @@ class FakeBackend {
     'id': 'p1',
     'name': 'Tomatoes',
     'price_rwf': 600,
+    // On promotion: 700 regular, 600 now.
+    'regular_price_rwf': 700,
+    'on_promotion': true,
+    'promo_ends_at': '2026-12-31T21:59:00.000Z',
+    'has_variants': false,
     'price_range': {'from': 600, 'to': 600},
     'unit': 'kg',
     'unit_amount': 0.5,
@@ -270,8 +275,10 @@ void main() {
     await run(tester, backend, const StorefrontScreen(vendorId: 'g1', vendorName: 'Kigali Fresh Market'), () async {
       expect(find.text('RWF 600 / 0.5 kg'), findsOneWidget);
       expect(find.text('RWF 1,200 per kg'), findsOneWidget);
+      expect(find.text('RWF 700'), findsOneWidget, reason: 'the regular price, crossed out on the card');
       await tester.tap(find.text('Tomatoes').first);
       await settle(tester);
+      expect(find.text('RWF 700  ·  promotion until 2026-12-31'), findsOneWidget);
       expect(find.text('If the shop runs out'), findsOneWidget);
       // Two more steps: 1.5 kg.
       await tester.tap(find.byTooltip('One more item'));

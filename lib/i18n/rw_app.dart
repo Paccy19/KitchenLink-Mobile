@@ -2,6 +2,8 @@
 /// rw_phrases.dart). Same rule: the English exactly as it shows, then its
 /// Kinyarwanda. Names, numbers and amounts stay as they are.
 const Map<String, String> rwAppPhrases = {
+  'Cost price (RWF, optional)': 'Igiciro waguzeho (RWF, si ngombwa)',
+  'On promotion': 'Biri kuri poromosiyo',
   "Bookings": "Ibyafashwe",
   "Tables in use, booked tables and big events": "Ameza ari gukoreshwa, ameza yafashwe n'ibirori binini",
   "Tables in use now, booked tables and big events, with their exact times. You are reminded an hour before a table and a day before an event.": "Ameza ari gukoreshwa ubu, ameza yafashwe n'ibirori binini, n'amasaha yabyo. Wibutswa isaha imwe mbere y'ameza n'umunsi umwe mbere y'ibirori.",
@@ -1791,6 +1793,15 @@ typedef RwPattern = (RegExp, String Function(RegExpMatch m, String Function(Stri
 
 /// Phrases with a number or a name inside.
 final List<RwPattern> rwAppPatterns = [
+  // Shop products: cost, open orders, expiry and promotions.
+  (RegExp(r'^Costs you (.+?)(?: · margin (-?\d+)%)?$'), (m, t) => 'Bigutwara ${m[1]}${m[2] != null ? ' · inyungu ${m[2]}%' : ''}'),
+  (RegExp(r'^(\d+) in open orders$'), (m, t) => '${m[1]} biri muri komande zitararangira'),
+  (RegExp(r'^Expires (.+)$'), (m, t) => 'Birangira ${m[1]}'),
+  (RegExp(r'^On promotion until (.+)$'), (m, t) => 'Biri kuri poromosiyo kugeza ${m[1]}'),
+  (RegExp(r'^From: any$'), (m, t) => 'Guhera: igihe icyo ari cyo cyose'),
+  (RegExp(r'^Until: any$'), (m, t) => 'Kugeza: igihe icyo ari cyo cyose'),
+  (RegExp(r'^From: (.+)$'), (m, t) => 'Guhera: ${m[1]}'),
+  (RegExp(r'^Until: (.+)$'), (m, t) => 'Kugeza: ${m[1]}'),
   (RegExp(r'^Add · (.+)$'), (m, t) => 'Ongeraho · ${m[1]}'),
   (RegExp(r'^Add (.+) to basket$'), (m, t) => 'Shyira ${m[1]} mu gitebo'),
   (RegExp(r'^Basket \((\d+)\)$'), (m, t) => 'Igitebo (${m[1]})'),
