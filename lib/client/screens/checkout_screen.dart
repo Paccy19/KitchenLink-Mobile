@@ -127,6 +127,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
   }
 
+  // A grocery basket comes from a shop, not a kitchen.
+  bool get grocery => context.read<Cart>().service == 'grocery';
+  String get place => grocery ? 'shop' : 'kitchen';
+
   @override
   Widget build(BuildContext context) {
     final cart = context.watch<Cart>();
@@ -158,11 +162,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         const SizedBox(height: 14),
         Panel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            FieldLabel(cart.isPickup ? 'Order notes for the kitchen' : 'Order notes / delivery instructions'),
+            FieldLabel(cart.isPickup ? 'Order notes for the $place' : 'Order notes / delivery instructions'),
             TextField(
               controller: _notes,
               maxLines: 2,
-              decoration: marketInput(cart.isPickup ? 'Any special notes for the kitchen (e.g. when you will come)...' : 'Any special notes for the kitchen or delivery worker...'),
+              decoration: marketInput(cart.isPickup ? 'Any special notes for the $place (e.g. when you will come)...' : 'Any special notes for the $place or delivery worker...'),
             ),
           ]),
         ),
@@ -174,17 +178,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Widget _fulfillment(Cart cart, CustomerSession session, ClientLocation location) => StepPanel(
         step: 1,
-        title: cart.isPickup ? 'Pickup at the kitchen' : 'Delivery Destination',
+        title: cart.isPickup ? 'Pickup at the $place' : 'Delivery Destination',
         action: cart.isPickup ? null : TextButton.icon(onPressed: _addAddress, icon: const Icon(Icons.add, size: 16), label: Text('Add Location', style: kText(12, weight: FontWeight.w700, color: K.brown700))),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           ChoiceTile(selected: !cart.isPickup, onTap: () => cart.setFulfillment('delivery'), icon: Icons.pedal_bike, title: 'Deliver to me', subtitle: 'A delivery worker brings it'),
           const SizedBox(height: 8),
-          ChoiceTile(selected: cart.isPickup, onTap: () => cart.setFulfillment('pickup'), icon: Icons.storefront_outlined, title: "I'll pick it up", subtitle: 'Collect at the kitchen · no delivery fee'),
+          ChoiceTile(selected: cart.isPickup, onTap: () => cart.setFulfillment('pickup'), icon: Icons.storefront_outlined, title: "I'll pick it up", subtitle: 'Collect at the $place · no delivery fee'),
           const SizedBox(height: 12),
           if (cart.isPickup)
             Notice(
-              'Collect from ${cart.vendor?.name ?? 'the kitchen'}${(cart.vendor?.neighborhood ?? '').isNotEmpty ? ' · ${cart.vendor!.neighborhood}' : ''}\n'
-              "When your food is ready we'll send you a 6-digit pickup code (it also shows on your order page). Give it to the kitchen when you collect your order.",
+              'Collect from ${cart.vendor?.name ?? 'the $place'}${(cart.vendor?.neighborhood ?? '').isNotEmpty ? ' · ${cart.vendor!.neighborhood}' : ''}\n'
+              "When your ${grocery ? 'groceries are packed' : 'food is ready'} we'll send you a 6-digit pickup code (it also shows on your order page). Give it to the $place when you collect your order.",
               tone: NoticeTone.brand,
               icon: Icons.storefront_outlined,
             )
@@ -243,8 +247,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final scheduled = cart.scheduledFor;
     final description = cart.orderType == 'immediate'
         ? (pickup
-            ? 'You get a pickup code right after ordering — it shows on your order page. Give it to the kitchen when you collect.'
-            : 'Estimated delivery time: 25–35 minutes after kitchen preparation')
+            ? 'You get a pickup code right after ordering — it shows on your order page. Give it to the $place when you collect.'
+            : grocery ? 'Estimated delivery time: 25–35 minutes after the shop packs your groceries' : 'Estimated delivery time: 25–35 minutes after kitchen preparation')
         : cart.orderType == 'preorder' && cart.preorder != null
             ? '${cart.preorder!.text} — ${pickup ? 'ready to collect' : 'arrives'} by ${scheduled == null ? '' : formatScheduledFor(scheduled.toIso8601String())}'
             : '${pickup ? 'Ready to collect' : 'Scheduled to arrive'}: ${scheduleDayLabel(cart.scheduledDate)} at ${cart.scheduledTime}';

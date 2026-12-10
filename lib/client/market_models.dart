@@ -850,7 +850,20 @@ class ContentWords {
 }
 
 /// The tracking steps worded for the order's contents (the website's wordStatuses).
-List<OrderStep> wordSteps(List<OrderStep> steps, String contents) {
+List<OrderStep> wordSteps(List<OrderStep> steps, String contents, [String service = 'food']) {
+  // GROCERIES: a shop picks and packs them.
+  if (service == 'grocery') {
+    String shop(String t) => t.replaceAll('The kitchen', 'The shop').replaceAll('the kitchen', 'the shop').replaceAll('kitchen', 'shop');
+    return [
+      for (final s in wordSteps(steps, 'products'))
+        if (s.id == 'preparing')
+          OrderStep(s.id, 'Packing your groceries', 'The shop is picking and packing your groceries.')
+        else if (s.id == 'ready' && s.description == 'Products packed and waiting for delivery.')
+          OrderStep(s.id, s.label, 'Groceries packed and waiting for delivery.')
+        else
+          OrderStep(s.id, shop(s.label), shop(s.description.replaceFirst('Enjoy your purchase!', 'Enjoy!'))),
+    ];
+  }
   if (contents != 'products' && contents != 'mixed') return steps;
   final products = contents == 'products';
   final w = ContentWords.of(contents);
@@ -998,6 +1011,7 @@ class CustomerOrder {
         ? kitchenDeliverySteps
         : deliverySteps,
     contents,
+    service,
   );
 
   /// 'food', 'products' or 'mixed', from the server or the order's lines.

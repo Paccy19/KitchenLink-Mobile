@@ -164,9 +164,9 @@ class _OrderScreenState extends State<OrderScreen> {
               Text('${order.vendorName}${order.vendorLocation.isNotEmpty ? ' (${order.vendorLocation})' : ''}', style: kText(12, weight: FontWeight.w600, color: K.stone600)),
               const SizedBox(height: 10),
               Wrap(spacing: 8, runSpacing: 8, children: [
-                OutlineAction(label: 'Message kitchen', icon: Icons.chat_bubble_outline, dense: true, onTap: () => MarketNav.messageKitchen(context, order.vendorId)),
+                OutlineAction(label: order.service == 'grocery' ? 'Message shop' : 'Message kitchen', icon: Icons.chat_bubble_outline, dense: true, onTap: () => MarketNav.messageKitchen(context, order.vendorId)),
                 if (order.vendorPhone.isNotEmpty)
-                  OutlineAction(label: 'Call kitchen', icon: Icons.phone_outlined, dense: true, color: K.brown700, onTap: () => showCallSheet(context, phone: order.vendorPhone, who: order.vendorName)),
+                  OutlineAction(label: order.service == 'grocery' ? 'Call shop' : 'Call kitchen', icon: Icons.phone_outlined, dense: true, color: K.brown700, onTap: () => showCallSheet(context, phone: order.vendorPhone, who: order.vendorName)),
               ]),
               if (!cancelled && order.paymentStatus == 'pending' && const ['processing', 'failed'].contains(order.paymentAttempt))
                 ...[const SizedBox(height: 14), _MobileMoneyPending(order: order, onChanged: () => _refresh(order.id))],
@@ -236,7 +236,7 @@ class _OrderScreenState extends State<OrderScreen> {
                       color: K.brown700,
                       onTap: () => showDirections(context, lat: kitchenLat, lng: kitchenLng, name: order.vendorName, address: '${pickup['address'] ?? ''}'),
                     ),
-                  if (order.vendorPhone.isNotEmpty) OutlineAction(label: 'Call kitchen', icon: Icons.phone_outlined, dense: true, onTap: () => showCallSheet(context, phone: order.vendorPhone, who: order.vendorName)),
+                  if (order.vendorPhone.isNotEmpty) OutlineAction(label: order.service == 'grocery' ? 'Call shop' : 'Call kitchen', icon: Icons.phone_outlined, dense: true, onTap: () => showCallSheet(context, phone: order.vendorPhone, who: order.vendorName)),
                 ]),
               ]),
             )
@@ -1265,8 +1265,8 @@ class _OrderCard extends StatelessWidget {
             if (order.isLive) GradientButton(label: 'Track Live', icon: Icons.schedule, expand: false, height: 38, fontSize: 12, onTap: () => MarketNav.order(context, order.id)),
             OutlineAction(label: 'View Details & Tracking', dense: true, onTap: () => MarketNav.order(context, order.id)),
             OutlineAction(label: 'Reorder Dishes', icon: Icons.replay, dense: true, color: K.brown700, onTap: onReorder),
-            OutlineAction(label: 'Message kitchen', icon: Icons.chat_bubble_outline, dense: true, onTap: () => MarketNav.messageKitchen(context, order.vendorId)),
-            if (order.vendorPhone.isNotEmpty) OutlineAction(label: 'Call kitchen', icon: Icons.phone_outlined, dense: true, onTap: () => showCallSheet(context, phone: order.vendorPhone, who: order.vendorName)),
+            OutlineAction(label: order.service == 'grocery' ? 'Message shop' : 'Message kitchen', icon: Icons.chat_bubble_outline, dense: true, onTap: () => MarketNav.messageKitchen(context, order.vendorId)),
+            if (order.vendorPhone.isNotEmpty) OutlineAction(label: order.service == 'grocery' ? 'Call shop' : 'Call kitchen', icon: Icons.phone_outlined, dense: true, onTap: () => showCallSheet(context, phone: order.vendorPhone, who: order.vendorName)),
           ]),
         ]),
       ),

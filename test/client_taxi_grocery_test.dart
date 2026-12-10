@@ -254,6 +254,8 @@ void main() {
       expect(find.text('Replaces Tomatoes (out of stock)'), findsOneWidget);
       expect(find.text('1 litre Fresh milk (not available, refunded)'), findsOneWidget);
       expect(find.text('How was it? Rate the shop.'), findsOneWidget);
+      expect(find.text('Message shop'), findsWidgets);
+      expect(find.text('Message kitchen'), findsNothing);
       await tester.ensureVisible(find.byTooltip('4 stars'));
       await tester.tap(find.byTooltip('4 stars'));
       await settle(tester, 3);
