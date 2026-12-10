@@ -73,6 +73,24 @@ class _CartBody extends StatelessWidget {
     final problem = cart.ruleProblem;
     final advanceOnly = rules != null && !rules.orderNow;
 
+    final grocery = cart.service == 'grocery';
+    String unit(int n) => grocery ? (n == 1 ? 'item' : 'items') : (n == 1 ? 'dish' : 'dishes');
+    // Food and Groceries are separate baskets, checked out separately.
+    final tabs = cart.countOf('grocery') > 0 || grocery
+        ? Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: SegmentedButton<String>(
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(value: 'food', label: Text(cart.countOf('food') > 0 ? 'Food (${cart.countOf('food')})' : 'Food')),
+                ButtonSegment(value: 'grocery', label: Text(cart.countOf('grocery') > 0 ? 'Groceries (${cart.countOf('grocery')})' : 'Groceries')),
+              ],
+              selected: {cart.service},
+              onSelectionChanged: (value) => cart.showBasket(value.first),
+            ),
+          )
+        : const SizedBox.shrink();
+
     final header = Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 12, 12),
       child: Row(children: [
@@ -81,7 +99,7 @@ class _CartBody extends StatelessWidget {
             Text('Your basket', style: kDisplay(28)),
             const SizedBox(height: 2),
             Text(
-              cart.syncing ? 'Syncing basket with your account…' : '${cart.itemCount} ${cart.itemCount == 1 ? 'dish' : 'dishes'}${cart.vendor != null ? ' from ${cart.vendor!.name}' : ''}',
+              cart.syncing ? 'Syncing basket with your account…' : '${cart.itemCount} ${unit(cart.itemCount)}${cart.vendor != null ? ' from ${cart.vendor!.name}' : ''}',
               style: kText(13, color: K.stone500),
             ),
           ]),
@@ -100,13 +118,16 @@ class _CartBody extends StatelessWidget {
     if (cart.lines.isEmpty) {
       return Column(children: [
         header,
+        tabs,
         Expanded(
           child: ListView(padding: const EdgeInsets.all(20), children: [
             EmptyCard(
-              icon: Icons.shopping_bag_outlined,
-              title: 'Your basket is empty',
-              message: "Discover delicious dishes prepared by Kigali's home cooks, bakers, and restaurants.",
-              actionLabel: 'Explore kitchens',
+              icon: grocery ? Icons.shopping_basket_outlined : Icons.shopping_bag_outlined,
+              title: grocery ? 'Your grocery basket is empty' : 'Your basket is empty',
+              message: grocery
+                  ? 'Find fresh food and everyday groceries from shops near you.'
+                  : "Discover delicious dishes prepared by Kigali's home cooks, bakers, and restaurants.",
+              actionLabel: grocery ? 'Explore grocery shops' : 'Explore kitchens',
               onAction: () => Navigator.pop(context),
             ),
           ]),
@@ -116,6 +137,7 @@ class _CartBody extends StatelessWidget {
 
     return Column(children: [
       header,
+      tabs,
       Expanded(
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
           if (cart.error != null) ...[
@@ -283,9 +305,27 @@ class _LineTile extends StatelessWidget {
               if (!line.isAvailable) Text('Sold out now', style: kText(11, weight: FontWeight.w700, color: K.red500)),
               const SizedBox(height: 4),
               Text(rwf(line.price * line.quantity), style: kText(14, weight: w900, color: K.brown750).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+              // Groceries: what the shop does if it runs out.
+              if (line.isProduct && line.substitution != null)
+                InkWell(
+                  onTap: () => cart.setSubstitution(line.dishId, line.substitution == 'none' ? 'similar' : 'none'),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(line.substitution == 'none' ? Icons.check_box_outline_blank_rounded : Icons.check_box_rounded, size: 16, color: K.brown700),
+                      const SizedBox(width: 4),
+                      Flexible(child: Text('If out, replace with something similar', style: kText(11, color: K.stone500))),
+                    ]),
+                  ),
+                ),
             ]),
           ),
-          QuantityStepper(value: line.quantity, label: line.name, onChanged: (q) => cart.setQuantity(line.dishId, q)),
+          QuantityStepper(
+            value: line.quantity,
+            label: line.name,
+            display: measureUnits.contains(line.unit) ? line.amountLabel : null,
+            onChanged: (q) => cart.setQuantity(line.dishId, q),
+          ),
         ]),
       ),
     );

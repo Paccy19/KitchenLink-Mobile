@@ -33,6 +33,7 @@ class VendorsPage extends StatefulWidget {
 class _VendorsPageState extends State<VendorsPage> {
   late final session = context.read<AdminSession>();
   String status = '';
+  String service = '';
   String search = '';
   List<String> types = [];
   bool groupByType = false;
@@ -41,6 +42,7 @@ class _VendorsPageState extends State<VendorsPage> {
   late final listQuery = Query<Json>(
     () async => jmap(await session.api.listVendors({
       'status': status,
+      'service': service,
       'search': search,
       'vendor_type': types.isEmpty ? null : types.join(','),
       'page': page,
@@ -100,6 +102,12 @@ class _VendorsPageState extends State<VendorsPage> {
       options: const {'': 'All statuses', 'pending': 'Pending', 'approved': 'Approved', 'rejected': 'Rejected', 'suspended': 'Suspended'},
       onChanged: (value) => apply(() => status = value),
     );
+    // Food (kitchens) or groceries (shops); both by default.
+    final serviceSelect = WebSelect<String>(
+      value: service,
+      options: const {'': 'Food and groceries', 'food': 'Food (kitchens)', 'grocery': 'Groceries (shops)'},
+      onChanged: (value) => apply(() => service = value),
+    );
     final viewport = MediaQuery.sizeOf(context).width;
 
     return PageBody(
@@ -129,11 +137,17 @@ class _VendorsPageState extends State<VendorsPage> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             // `grid-cols-1 sm:grid-cols-2 lg:grid-cols-3`, search spanning two columns.
             if (viewport >= 1024)
-              Row(children: [Expanded(flex: 2, child: searchBox), const SizedBox(width: 12), Expanded(child: statusSelect)])
+              Row(children: [
+                Expanded(flex: 2, child: searchBox),
+                const SizedBox(width: 12),
+                Expanded(child: statusSelect),
+                const SizedBox(width: 12),
+                Expanded(child: serviceSelect),
+              ])
             else if (viewport >= 640)
-              Column(children: spaced([searchBox, Row(children: [Expanded(child: statusSelect), const SizedBox(width: 12), const Spacer()])]))
+              Column(children: spaced([searchBox, Row(children: [Expanded(child: statusSelect), const SizedBox(width: 12), Expanded(child: serviceSelect)])]))
             else
-              Column(children: spaced([searchBox, statusSelect])),
+              Column(children: spaced([searchBox, statusSelect, serviceSelect])),
             const SizedBox(height: 12),
             ListenableBuilder(
               listenable: listQuery,

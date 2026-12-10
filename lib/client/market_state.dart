@@ -77,8 +77,31 @@ class Cart extends ChangeNotifier {
   final ClientLocation location;
   final _queue = _Queue();
 
-  List<CartLine> lines = [];
-  KitchenRef? vendor;
+  // One cart, one basket per service: both kept here, [service] is the one on
+  // screen. [lines] and [vendor] are that basket's.
+  String service = 'food';
+  final Map<String, List<CartLine>> _baskets = {'food': [], 'grocery': []};
+  final Map<String, KitchenRef?> _vendors = {'food': null, 'grocery': null};
+  List<CartLine> get lines => _baskets[service]!;
+  set lines(List<CartLine> value) => _baskets[service] = value;
+  KitchenRef? get vendor => _vendors[service];
+  set vendor(KitchenRef? value) => _vendors[service] = value;
+
+  /// Items in a basket ('food' or 'grocery').
+  int countOf(String basket) => (_baskets[basket] ?? const []).fold(0, (sum, line) => sum + line.quantity);
+
+  /// Both baskets together (the Basket badge).
+  int get allItemCount => countOf('food') + countOf('grocery');
+
+  /// Shows the other basket (the cart sheet's Food / Groceries switch).
+  void showBasket(String basket) {
+    final next = basket == 'grocery' ? 'grocery' : 'food';
+    if (next == service) return;
+    service = next;
+    quote = null;
+    _quoteKey = '';
+    _changed();
+  }
   String? error;
   bool syncing = false;
   bool _syncFailed = false;
@@ -192,8 +215,11 @@ class Cart extends ChangeNotifier {
     final token = session.token;
     if (token == null || token.isEmpty) {
       if (_syncedToken != null) {
-        lines = [];
-        vendor = null;
+        _baskets['food'] = [];
+        _baskets['grocery'] = [];
+        _vendors['food'] = null;
+        _vendors['grocery'] = null;
+        service = 'food';
         _syncedToken = null;
         _changed();
       }
@@ -205,6 +231,8 @@ class Cart extends ChangeNotifier {
     syncing = true;
     notifyListeners();
     try {
+      // Both baskets: groceries first, then food (shown unless it is empty).
+      final grocery = await api.cart(service: 'grocery').catchError((_) => <String, dynamic>{});
       var payload = await api.cart();
       final remote = payload['items'];
       if ((remote is! List || remote.isEmpty) && guest.isNotEmpty) {
@@ -215,7 +243,9 @@ class Cart extends ChangeNotifier {
       }
       // Signed out (or another account signed in) while this was loading.
       if (session.token != token) return;
+      if (grocery.isNotEmpty) _apply(grocery);
       _apply(payload);
+      if (lines.isEmpty && countOf('grocery') > 0) service = 'grocery';
       _storage.delete(key: _key).ignore();
     } catch (e) {
       error = e.toString();
@@ -225,7 +255,9 @@ class Cart extends ChangeNotifier {
     }
   }
 
+  /// The server's basket (its `service` says which) replaces that basket here.
   void _apply(Json payload) {
+    service = payload['service'] == 'grocery' ? 'grocery' : 'food';
     final v = payload['vendor'];
     if (v is Map) {
       final raw = v.cast<String, dynamic>();
@@ -258,6 +290,7 @@ class Cart extends ChangeNotifier {
   /// one on screen once nothing else is waiting, and a failure brings it back.
   void _sync(Future<Json> Function() request) {
     if (!session.isSignedIn) return;
+    final basket = service;
     if (_queue.pending == 0) _syncFailed = false;
     error = null;
     _queue
@@ -270,7 +303,7 @@ class Cart extends ChangeNotifier {
           },
         )
         .then((payload) async {
-          payload ??= await api.cart().catchError((_) => <String, dynamic>{});
+          payload ??= await api.cart(service: basket).catchError((_) => <String, dynamic>{});
           if (_queue.pending == 0 && payload.isNotEmpty) {
             _apply(payload);
             _changed();
@@ -290,6 +323,8 @@ class Cart extends ChangeNotifier {
 
   AddResult add(MenuDish dish, KitchenRef kitchen, {int quantity = 1}) {
     final qty = quantity.clamp(1, maxQuantity);
+    // Dishes go in the food basket.
+    service = 'food';
     if (vendor != null && vendor!.id != kitchen.id && lines.isNotEmpty) {
       conflict = (dish: dish, kitchen: kitchen, quantity: qty);
       notifyListeners();
@@ -326,15 +361,18 @@ class Cart extends ChangeNotifier {
 
   /// A store product into the account basket (signed-in only, like the
   /// website). Returns an error message, or null when it was added.
-  Future<String?> addProduct({required String productId, String? variantId, required int quantity, required KitchenRef kitchen}) async {
+  Future<String?> addProduct({required String productId, String? variantId, required int quantity, required KitchenRef kitchen, String? substitution}) async {
     if (!session.isSignedIn) return 'Sign in to add products to your basket.';
-    if (vendor != null && vendor!.id != kitchen.id && lines.isNotEmpty) {
-      return 'Your basket has items from ${vendor!.name}. Finish or clear that order first.';
+    // A grocery shop's products go in the grocery basket, a kitchen's in the food one.
+    final basket = kitchen.service;
+    final current = _vendors[basket];
+    if (current != null && current.id != kitchen.id && (_baskets[basket] ?? const []).isNotEmpty) {
+      return 'Your ${basket == 'grocery' ? 'grocery basket' : 'basket'} has items from ${current.name}. Finish or clear that order first.';
     }
     try {
       if (_queue.pending > 0) await _queue.idle;
-      final payload = await api.addProductToCart(productId, variantId, quantity.clamp(1, maxQuantity));
-      _apply(payload.isNotEmpty && payload['items'] is List ? payload : await api.cart());
+      final payload = await api.addProductToCart(productId, variantId, quantity.clamp(1, maxQuantity), substitution: substitution);
+      _apply(payload.isNotEmpty && payload['items'] is List ? payload : await api.cart(service: basket));
       _changed();
       return null;
     } catch (e) {
@@ -366,7 +404,7 @@ class Cart extends ChangeNotifier {
       ),
     ];
     _sync(() async {
-      await api.clearCart();
+      await api.clearCart(service: 'food');
       return api.addToCart(d.id, waiting.quantity);
     });
     _changed();
@@ -388,6 +426,16 @@ class Cart extends ChangeNotifier {
     _changed();
   }
 
+  /// Groceries: 'similar' (the shop may replace it if it runs out) or 'none'.
+  void setSubstitution(String dishId, String substitution) {
+    final line = lines.where((l) => l.dishId == dishId).firstOrNull;
+    if (line == null) return;
+    line.substitution = substitution;
+    lines = [...lines];
+    _sync(() => api.setCartQuantity(dishId, line.quantity, substitution: substitution));
+    _changed();
+  }
+
   void remove(String dishId) {
     if (!lines.any((l) => l.dishId == dishId)) return;
     lines = lines.where((l) => l.dishId != dishId).toList();
@@ -397,9 +445,10 @@ class Cart extends ChangeNotifier {
   }
 
   void clear() {
+    final basket = service;
     lines = [];
     vendor = null;
-    _sync(api.clearCart);
+    _sync(() => api.clearCart(service: basket));
     _changed();
   }
 

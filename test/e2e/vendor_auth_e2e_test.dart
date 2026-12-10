@@ -26,6 +26,9 @@ Future<void> _tapNext(WidgetTester tester, String label) async {
 
 Finder _field(String label) => find.widgetWithText(TextFormField, label);
 
+/// The sign-in field takes a phone number or an email address.
+const _signInField = 'Kitchen phone number or email';
+
 Widget _vendorApp(E2eFiles files) => ProviderScope(
       retry: (_, _) => null,
       overrides: [mediaPickerProvider.overrideWithValue(FakePicker(files.png, [files.pdf]))],
@@ -42,6 +45,7 @@ void main() {
     HttpOverrides.global = null; // allow real network in tests
     TestWidgetsFlutterBinding.ensureInitialized();
     await loadAppFonts();
+    fakeAppDirectories();
   });
   final backend = Backend(kE2eApi);
   final files = E2eFiles.create();
@@ -65,14 +69,16 @@ void main() {
     await tester.tap(find.text('Sign In').first);
     await tester.settle(rounds: 3);
     expect(find.text('How do you want to sign in?'), findsOneWidget);
-    for (final role in ['Customer', 'Vendor', 'Delivery Worker', 'Admin']) {
+    for (final role in ['Customer', 'Vendor', 'Delivery Worker']) {
       expect(find.text(role), findsOneWidget, reason: 'role choice $role');
     }
+    // No public Admin choice (as on the website): admins sign in from Customer.
+    expect(find.text('Admin'), findsNothing);
 
     await tester.tap(find.text('Vendor'));
     await tester.settle(rounds: 6);
     expect(find.text('Welcome back'), findsOneWidget);
-    expect(find.text('Sign in to your kitchen with your phone number.'), findsOneWidget);
+    expect(find.text('Sign in to your kitchen with your phone number or email.'), findsOneWidget);
     expect(find.text('Register your kitchen'), findsOneWidget);
     expect(find.text('Other ways to sign in'), findsOneWidget);
     expect((await keystoreContents())['ofk_app_role'], 'vendor');
@@ -97,19 +103,19 @@ void main() {
     await tester.pumpWidget(_vendorApp(files));
     expect(await tester.until(find.text('Welcome back')), isTrue);
 
-    // 1. empty phone
+    // 1. empty field
     await tester.tap(find.text('Send code'));
     await tester.pump();
-    expect(find.text('Enter your phone number.'), findsOneWidget);
+    expect(find.text('Enter your phone number or email address.'), findsOneWidget);
 
-    // 2. not a Rwandan MTN/Airtel number
-    await tester.enterText(_field('Kitchen phone number'), '0712345678');
+    // 2. not a Rwandan MTN/Airtel number, and not an email either
+    await tester.enterText(_field(_signInField), '0712345678');
     await tester.tap(find.text('Send code'));
     await tester.pump();
-    expect(find.textContaining('valid Rwandan'), findsOneWidget);
+    expect(find.textContaining('Enter a valid phone number'), findsOneWidget);
 
     // 3. a well-formed number nobody registered: the backend's own message is shown
-    await tester.enterText(_field('Kitchen phone number'), '0788999111');
+    await tester.enterText(_field(_signInField), '0788999111');
     await tester.tap(find.text('Send code'));
     expect(await tester.until(find.text('No vendor account is registered with this phone number.')), isTrue);
     expect(find.text('Enter your code'), findsNothing, reason: 'must stay on the phone step');
@@ -117,7 +123,7 @@ void main() {
     // 4. a registered number: code step, wrong code is rejected by the backend
     final phone = _uniquePhone();
     await tester.runAsync(() => registerVendorFixture(backend, files, phone, name: 'Login Form Kitchen'));
-    await tester.enterText(_field('Kitchen phone number'), phone);
+    await tester.enterText(_field(_signInField), phone);
     await tester.tap(find.text('Send code'));
     expect(await tester.until(find.text('Enter your code')), isTrue);
     await tester.enterText(_field('6-digit code'), '12');
@@ -195,16 +201,12 @@ void main() {
     await _tapNext(tester, 'Continue');
     await tester.settle(rounds: 2);
 
-    // --- step 4: food & hours ---
+    // --- step 4: food & hours. Food categories come from the kitchen type (nothing to pick). ---
     expect(find.text('Step 4 of 6'), findsOneWidget);
-    await _tapNext(tester, 'Continue');
-    await tester.pump();
-    expect(find.text('Choose at least one food category.'), findsWidgets); // shown as a snackbar
-    await tester.pump(const Duration(seconds: 5)); // let the snackbar (it covers the Continue button) leave
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(await tester.until(find.byType(FilterChip)), isTrue, reason: 'food categories load from the backend');
-    await tester.tap(find.byType(FilterChip).first);
-    await tester.pump();
+    // The kitchen types load again for this step.
+    expect(await tester.until(find.textContaining('Assigned automatically for a restaurant')), isTrue);
+    expect(find.text('Prepared Meals'), findsOneWidget, reason: "the type's default categories are listed");
+    expect(find.byType(FilterChip), findsNothing, reason: 'the kitchen does not choose its categories');
     await _tapNext(tester, 'Continue');
     await tester.settle(rounds: 2);
 
@@ -242,7 +244,7 @@ void main() {
     await tester.tap(find.text('Sign in'));
     await tester.settle(rounds: 3);
     expect(find.text('Welcome back'), findsOneWidget);
-    await tester.enterText(_field('Kitchen phone number'), phone);
+    await tester.enterText(_field(_signInField), phone);
     await tester.tap(find.text('Send code'));
     // The code was already requested a moment ago by the check above, so the backend answers
     // "wait before requesting another"; the app must then still let the vendor type the code.

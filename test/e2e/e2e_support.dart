@@ -8,7 +8,10 @@
 //   - the file picker (it hands back real files created on disk).
 //
 // Run them against a SCRATCH backend (never a database that matters):
-//   cd KitchenLink-backend && PORT=4101 MONGODB_URI=mongodb://127.0.0.1:27017/kl_scratch node src/server.js
+//   cd KitchenLink-backend && NODE_ENV=development PORT=4101 PUBLIC_BASE_URL=http://127.0.0.1:4101 \
+//     MONGODB_URI=mongodb://127.0.0.1:27017/kl_scratch SMS_ENABLED=false node src/server.js
+//   (PUBLIC_BASE_URL: uploaded photos are served from it; SMS off: codes come back as dev_otp.)
+//   MONGODB_URI=mongodb://127.0.0.1:27017/kl_scratch npm run seed:categories
 //   flutter test test/e2e \
 //     --dart-define=API_BASE_URL=http://127.0.0.1:4101/api/v1 \
 //     --dart-define=E2E_ADMIN_PASSWORD=<the scratch admin's changed password>
@@ -18,7 +21,7 @@ import 'dart:typed_data' show BytesBuilder;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show SizedBox;
-import 'package:flutter/services.dart' show ByteData, FontLoader, rootBundle;
+import 'package:flutter/services.dart' show ByteData, FontLoader, MethodChannel, rootBundle;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kitchenlink_mobile/core/utils/uploads.dart';
@@ -34,6 +37,14 @@ bool get e2eEnabled => kE2eApi.isNotEmpty && kE2eAdminPassword.isNotEmpty;
 /// unchanged. It survives "app restarts" inside one test (the widget tree is
 /// rebuilt, the storage is kept), like the real keystore does.
 void freshKeystore([Map<String, String> initial = const {}]) => FlutterSecureStorage.setMockInitialValues({...initial});
+
+/// The map's tile cache asks the phone for its cache folder (path_provider);
+/// a test has no phone, so answer with a temp folder.
+void fakeAppDirectories() {
+  final dir = Directory.systemTemp.createTempSync('kl_e2e_dirs_').path;
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'), (_) async => dir);
+}
 
 /// What is stored on the "phone" right now.
 Future<Map<String, String>> keystoreContents() => const FlutterSecureStorage().readAll();
@@ -216,20 +227,18 @@ Future<void> loadAppFonts() async {
 }
 
 /// Registers a kitchen straight on the backend (fixture for tests that are not about registration).
-Future<(int, dynamic)> registerVendorRaw(Backend backend, E2eFiles files, String phone, {required String name}) async {
+Future<(int, dynamic)> registerVendorRaw(Backend backend, E2eFiles files, String phone, {required String name, String vendorType = 'restaurant'}) async {
   final request = await HttpClient().postUrl(Uri.parse('${backend.base}/vendor/auth/register'));
   final boundary = 'e2eboundary${DateTime.now().microsecondsSinceEpoch}';
   request.headers.contentType = ContentType('multipart', 'form-data', parameters: {'boundary': boundary});
-  final categories = await backend.ok('GET', '/home/categories');
-  final categoryId = ((categories['categories'] as List).first as Map)['id'];
   final fields = {
     'name': name,
     'owner_name': 'Fixture Owner',
-    'vendor_type': 'restaurant',
+    'vendor_type': vendorType,
     'phone': phone,
     'description': 'A fixture kitchen created by the e2e test.',
     'location': '{"latitude":-1.95,"longitude":30.09,"address":"KG 7 Ave","neighborhood":"Kimihurura"}',
-    'food_categories': '["$categoryId"]',
+    // No food_categories: the backend assigns them from the kitchen type.
     'operating_hours': '[{"day":"monday","open_time":"08:00","close_time":"20:00","is_closed":false}]',
     'payment_information': '{"payout_method":"mobile_money","account_name":"Fixture Owner","mobile_money_number":"$phone"}',
   };
@@ -246,8 +255,8 @@ Future<(int, dynamic)> registerVendorRaw(Backend backend, E2eFiles files, String
 }
 
 
-Future<Map<String, dynamic>> registerVendorFixture(Backend backend, E2eFiles files, String phone, {required String name}) async {
-  final (status, json) = await registerVendorRaw(backend, files, phone, name: name);
+Future<Map<String, dynamic>> registerVendorFixture(Backend backend, E2eFiles files, String phone, {required String name, String vendorType = 'restaurant'}) async {
+  final (status, json) = await registerVendorRaw(backend, files, phone, name: name, vendorType: vendorType);
   if (status != 201) throw StateError('fixture registration failed: $status $json');
   return (json as Map).cast<String, dynamic>();
 }

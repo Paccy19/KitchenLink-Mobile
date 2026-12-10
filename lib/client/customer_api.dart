@@ -109,6 +109,9 @@ class CustomerApi {
   Future<DeliveryQuote> deliveryQuote(String vendorId, double lat, double lng) async =>
       DeliveryQuote.fromJson(await client.request('/vendors/${_id(vendorId)}/delivery-quote${ApiClient.qs({'lat': lat, 'lng': lng})}'));
 
+  /// GET /home/services — Food, Groceries and Taxi, with whether each is open.
+  Future<List<Json>> services() async => pickList(await client.request('/home/services'), ['services']);
+
   /// GET /home/vendors — one page of every kitchen (or of the Big Event ones).
   Future<Json> vendorsPage(
     ClientLocation location, {
@@ -119,9 +122,12 @@ class CustomerApi {
     int limit = 9,
     bool events = false,
     int? guests,
+    // 'food' kitchens (the default) or 'grocery' shops.
+    String service = 'food',
   }) =>
       _json('/home/vendors${ApiClient.qs({
         ..._where(location),
+        'service': service == 'food' ? null : service,
         'category_id': categoryId,
         'vendor_type': _types(vendorTypes),
         'events': events ? 1 : null,
@@ -154,14 +160,23 @@ class CustomerApi {
       _json('/geo/route${ApiClient.qs({'from_lat': fromLat, 'from_lng': fromLng, 'to_lat': toLat, 'to_lng': toLng})}');
 
   // Basket.
-  Future<Json> cart() => _json('/cart');
+  /// One basket: 'food' (the default) or 'grocery'; `services` in the reply counts both.
+  Future<Json> cart({String service = 'food'}) => _json('/cart${ApiClient.qs({'service': service})}');
   Future<Json> addToCart(String dishId, int quantity) => _json('/cart', method: 'POST', body: {'menu_item_id': dishId, 'quantity': quantity});
   /// A product from a kitchen's store, into the same cart as its dishes.
-  Future<Json> addProductToCart(String productId, String? variantId, int quantity) =>
-      _json('/cart', method: 'POST', body: {'product_id': productId, 'variant_id': ?variantId, 'quantity': quantity});
-  Future<Json> setCartQuantity(String dishId, int quantity) => _json('/cart/${_id(dishId)}', method: 'PATCH', body: {'quantity': quantity});
+  /// `substitution` (groceries): 'similar' lets the shop replace it if it runs out, 'none' takes it off.
+  Future<Json> addProductToCart(String productId, String? variantId, int quantity, {String? substitution}) =>
+      _json('/cart', method: 'POST', body: {'product_id': productId, 'variant_id': ?variantId, 'quantity': quantity, 'substitution': ?substitution});
+  Future<Json> setCartQuantity(String dishId, int quantity, {String? substitution}) =>
+      _json('/cart/${_id(dishId)}', method: 'PATCH', body: {'quantity': quantity, 'substitution': ?substitution});
+  /// GROCERIES: products of every grocery shop matching a search, cheapest per unit first.
+  Future<List<Json>> groceryProducts(String q, {int limit = 20}) async =>
+      pickList(await client.request('/grocery/products${ApiClient.qs({'q': q, 'limit': limit})}'), ['products']);
+  /// A star rating (1–5) and comment for a delivered order (rates the kitchen or shop).
+  Future<Json> reviewOrder(String id, int rating, String comment) =>
+      _json('/orders/${_id(id)}/review', method: 'POST', body: {'rating': rating, if (comment.trim().isNotEmpty) 'comment': comment.trim()});
   Future<Json> removeFromCart(String dishId) => _json('/cart/${_id(dishId)}', method: 'DELETE');
-  Future<Json> clearCart() => _json('/cart', method: 'DELETE');
+  Future<Json> clearCart({String service = 'food'}) => _json('/cart${ApiClient.qs({'service': service})}', method: 'DELETE');
   Future<Json> replaceCart(List<Json> items) => _json('/cart', method: 'PUT', body: {'items': items});
 
   // Wishlist.

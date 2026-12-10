@@ -78,8 +78,9 @@ class AuthRepository {
   }
 
   /// Kitchen types with their descriptions (public).
+  /// Every seller type, food kitchens and grocery shops (each with its `service`).
   Future<List<VendorType>> vendorTypes() async =>
-      VendorType.listFromPayload(await _api.get('/vendors/types', auth: false));
+      VendorType.listFromPayload(await _api.get('/vendors/types', query: {'service': 'all'}, auth: false));
 
   /// Food categories (public), used at registration and in the menu.
   Future<List<MenuCategory>> foodCategories() async => [

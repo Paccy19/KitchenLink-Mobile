@@ -65,6 +65,26 @@ class AdminApi {
 
   Future<dynamic> listVendors([Map<String, Object?>? params]) => _get('/admin/vendors', params);
   Future<dynamic> vendorCounts() => _get('/admin/vendors/counts');
+  // GROCERIES: products of every grocery shop; hide one (with a reason the shop sees) or show it again.
+  Future<dynamic> groceryProducts([Map<String, Object?>? params]) => _get('/admin/grocery/products', params);
+  Future<dynamic> setGroceryProductStatus(String id, Json body) => _patch('/admin/grocery/products/${ApiClient.id(id)}', body);
+
+  // TAXI: the website's `adminTaxiApi` (src/api/taxiApi.js), one for one.
+  Future<dynamic> taxiDrivers([Map<String, Object?>? params]) => _get('/admin/taxi/drivers', params);
+  Future<dynamic> taxiDriver(String id) => _get('/admin/taxi/drivers/${ApiClient.id(id)}');
+  Future<dynamic> reviewTaxiDriver(String id, String decision, [String reason = '']) =>
+      _post('/admin/taxi/drivers/${ApiClient.id(id)}/review', {'decision': decision, 'reason': reason});
+  /// The private document file (licence, ID, registration): fetch with [ApiClient.file].
+  String taxiDriverDocumentPath(String id, int index) => '/admin/taxi/drivers/${ApiClient.id(id)}/documents/$index';
+  Future<dynamic> taxiOverview() => _get('/admin/taxi/overview');
+  Future<dynamic> taxiJourneys([Map<String, Object?>? params]) => _get('/admin/taxi/journeys', params);
+  Future<dynamic> taxiBookings([Map<String, Object?>? params]) => _get('/admin/taxi/bookings', params);
+  Future<dynamic> resolveTaxiBooking(String id, Json body) => _post('/admin/taxi/bookings/${ApiClient.id(id)}/resolve', body);
+  Future<dynamic> taxiReports([Map<String, Object?>? params]) => _get('/admin/taxi/reports', params);
+  Future<dynamic> updateTaxiReport(String id, Json body) => _post('/admin/taxi/reports/${ApiClient.id(id)}', body);
+  Future<dynamic> taxiPayouts([Map<String, Object?>? params]) => _get('/admin/taxi/payouts', params);
+  Future<dynamic> completeTaxiPayout(String id, String reference) => _post('/admin/taxi/payouts/${ApiClient.id(id)}/complete', {'reference': reference});
+  Future<dynamic> failTaxiPayout(String id, String reason) => _post('/admin/taxi/payouts/${ApiClient.id(id)}/fail', {'reason': reason});
   Future<dynamic> getVendor(String id) => _get('/admin/vendors/${_id(id)}');
   Future<dynamic> reviewVendorDocuments(String id) => _post('/admin/vendors/${_id(id)}/documents/review');
   Future<dynamic> setVendorStatus(String id, Json body) => _patch('/admin/vendors/${_id(id)}/status', body);

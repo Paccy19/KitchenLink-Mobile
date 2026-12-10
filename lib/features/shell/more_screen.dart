@@ -12,6 +12,7 @@ import '../../core/widgets/components.dart';
 import '../../core/widgets/feedback.dart';
 import '../../preview/preview_mode.dart';
 import '../../root/role_switcher.dart';
+import '../../ui/vendor_types.dart' show serviceOfType;
 import '../auth/application/session.dart';
 import '../chat/application/chat_providers.dart';
 import '../notifications/application/notifications_providers.dart';
@@ -108,7 +109,9 @@ class MoreScreen extends ConsumerWidget {
                   tile(Icons.delivery_dining_outlined, ws.coordinatesDeliveries ? 'Deliveries' : 'My deliveries', '/deliveries',
                       badge: ws.deliveriesBadge, subtitle: 'Your own couriers and KitchenLink workers'),
                 if (on.contains('store') && ws.seesStore)
-                  tile(Icons.shopping_bag_outlined, 'Store', '/store', badge: ws.storeBadge, subtitle: 'Products you sell next to your food'),
+                  serviceOfType(vendor.vendorType) == 'grocery'
+                      ? tile(Icons.shopping_basket_outlined, 'Shop', '/store', badge: ws.storeBadge, subtitle: 'Your products, their stock and your orders')
+                      : tile(Icons.shopping_bag_outlined, 'Store', '/store', badge: ws.storeBadge, subtitle: 'Products you sell next to your food'),
                 if (on.contains('programmes') && ws.seesProgrammes)
                   tile(Icons.school_outlined, 'Programmes', '/programmes', badge: ws.programmesBadge, subtitle: 'Training, classes and applications'),
                 if (on.contains('advanced_reports') && ws.seesReports)

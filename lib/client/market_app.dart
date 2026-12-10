@@ -7,6 +7,7 @@ import '../api/api_client.dart';
 import '../core/config/app_config.dart';
 import 'client_theme.dart';
 import 'customer_api.dart';
+import 'taxi_api.dart';
 import 'customer_session.dart';
 import 'location.dart';
 import 'market_state.dart';
@@ -29,6 +30,8 @@ List<SingleChildWidget> marketProviders(ApiClient client) => [
       // Requests always go through the session's own connection, so they
       // carry its sign-in token (checkout, basket, orders, chats…).
       Provider(create: (c) => CustomerApi(c.read<CustomerSession>().client)),
+      // TAXI: the same connection and sign-in (a driver is a customer account).
+      Provider(create: (c) => TaxiApi(c.read<CustomerSession>().client)),
       ChangeNotifierProvider(create: (_) => ClientLocation()..restore()),
       ChangeNotifierProvider(create: (_) => RecentSearches()..restore()),
       ChangeNotifierProvider(create: (c) => Cart(c.read<CustomerApi>(), c.read<CustomerSession>(), c.read<ClientLocation>())..restore()),

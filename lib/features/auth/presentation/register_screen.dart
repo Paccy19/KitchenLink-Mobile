@@ -47,6 +47,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _name = TextEditingController();
   final _description = TextEditingController();
   String? _vendorType;
+  // What the seller sells: 'food' (a kitchen) or 'grocery' (a shop).
+  String _service = 'food';
   PickedUpload? _banner;
 
   // Step 2
@@ -126,6 +128,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         name: _name.text,
         ownerName: _owner.text,
         vendorType: _vendorType!,
+        service: _service,
         phone: _phone.text,
         email: _email.text,
         description: _description.text,
@@ -284,15 +287,33 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   // ----------------------------------------------------------------- step 1
 
   Widget _kitchenStep() {
-    final types = ref.watch(vendorTypesProvider);
+    final allTypes = ref.watch(vendorTypesProvider);
+    final grocery = _service == 'grocery';
+    // Only the chosen service's types: kitchens or grocery shops.
+    final types = allTypes.whenData((list) => list.where((t) => t.service == _service).toList());
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('What do you sell?', style: Theme.of(context).textTheme.titleSmall),
+      const SizedBox(height: 8),
+      SegmentedButton<String>(
+        showSelectedIcon: false,
+        segments: const [
+          ButtonSegment(value: 'food', icon: Icon(Icons.restaurant_rounded), label: Text('Food (a kitchen)')),
+          ButtonSegment(value: 'grocery', icon: Icon(Icons.shopping_basket_outlined), label: Text('Groceries (a shop)')),
+        ],
+        selected: {_service},
+        onSelectionChanged: (value) => setState(() {
+          if (_service != value.first) _vendorType = null;
+          _service = value.first;
+        }),
+      ),
+      const SizedBox(height: 16),
       AppTextField(
-        label: 'Kitchen name',
+        label: grocery ? 'Shop name' : 'Kitchen name',
         controller: _name,
         textCapitalization: TextCapitalization.words,
         textInputAction: TextInputAction.next,
         maxLength: Validators.nameMaxLength,
-        validator: (value) => Validators.name(value, 'Kitchen name'),
+        validator: (value) => Validators.name(value, grocery ? 'Shop name' : 'Kitchen name'),
       ),
       const SizedBox(height: 16),
       types.when(
@@ -305,18 +326,19 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         data: (list) => DropdownButtonFormField<String>(
           initialValue: _vendorType,
           isExpanded: true,
-          decoration:  InputDecoration(labelText: trn('Kitchen type')),
+          decoration:  InputDecoration(labelText: trn(grocery ? 'Shop type' : 'Kitchen type')),
           items: [
             for (final type in list) DropdownMenuItem(value: type.code, child: Text(type.label)),
           ],
           onChanged: (value) => setState(() => _vendorType = value),
-          validator: (value) => value == null ? 'Choose your kitchen type.' : null,
+          validator: (value) => value == null ? (grocery ? 'Choose your shop type.' : 'Choose your kitchen type.') : null,
         ),
       ),
       if (_vendorType != null)
         types.maybeWhen(
           data: (list) {
-            final type = list.firstWhere((entry) => entry.code == _vendorType, orElse: () => list.first);
+            final type = list.where((entry) => entry.code == _vendorType).firstOrNull;
+            if (type == null) return const SizedBox.shrink();
             return Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(type.description, style: Theme.of(context).textTheme.bodySmall),

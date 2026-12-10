@@ -237,9 +237,11 @@ class OutlineAction extends StatelessWidget {
 
 /// − 2 + quantity buttons.
 class QuantityStepper extends StatelessWidget {
-  const QuantityStepper({super.key, required this.value, required this.onChanged, this.min = 0, this.label = ''});
+  const QuantityStepper({super.key, required this.value, required this.onChanged, this.min = 0, this.label = '', this.display});
 
   final int value;
+  /// Shown instead of the number (groceries: "1.5 kg").
+  final String? display;
   final ValueChanged<int> onChanged;
   final int min;
   final String label;
@@ -260,7 +262,13 @@ class QuantityStepper extends StatelessWidget {
         );
     return Row(mainAxisSize: MainAxisSize.min, children: [
       button(Icons.remove, 'One less $label', value > min ? () => onChanged(value - 1) : null),
-      SizedBox(width: 30, child: Text('$value', textAlign: TextAlign.center, style: kText(14, weight: w900))),
+      ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 30),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: display == null ? 0 : 4),
+          child: Text(display ?? '$value', textAlign: TextAlign.center, style: kText(14, weight: w900)),
+        ),
+      ),
       button(Icons.add, 'One more $label', value < 99 ? () => onChanged(value + 1) : null),
     ]);
   }

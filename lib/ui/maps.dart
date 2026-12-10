@@ -26,13 +26,14 @@ Widget _attribution() => const Positioned(
       child: MapCreditsText(style: TextStyle(fontSize: 9, color: Colors.black54)),
     );
 
-MapOptions _framing(List<LatLng> points, {double zoom = 13}) {
+MapOptions _framing(List<LatLng> points, {double zoom = 13, TapCallback? onTap}) {
   if (points.length >= 2) {
     return MapOptions(
       initialCameraFit: CameraFit.coordinates(coordinates: points, padding: const EdgeInsets.all(48), maxZoom: 15),
+      onTap: onTap,
     );
   }
-  return MapOptions(initialCenter: points.isEmpty ? const LatLng(kKigaliLat, kKigaliLng) : points.first, initialZoom: points.isEmpty ? 12 : zoom);
+  return MapOptions(initialCenter: points.isEmpty ? const LatLng(kKigaliLat, kKigaliLng) : points.first, initialZoom: points.isEmpty ? 12 : zoom, onTap: onTap);
 }
 
 Widget _pin(String emoji, Color background) => Container(
@@ -54,6 +55,50 @@ Widget _dot(Color color) => Container(
         boxShadow: [BoxShadow(color: color.withValues(alpha: 0.35), spreadRadius: 3), const BoxShadow(color: Colors.black26, blurRadius: 6)],
       ),
     );
+
+/// A point drawn on [TaxiRouteMap]: a short label ('A', 'B', '●', '🚗') on a colour.
+typedef TaxiMapPoint = ({double lat, double lng, String emoji, Color color});
+
+/// TAXI: a journey's road route ([lng, lat] pairs, as the API sends it) and its
+/// stops (the website's TaxiRouteMap). Tapping the map calls [onTap] when given.
+class TaxiRouteMap extends StatelessWidget {
+  const TaxiRouteMap({super.key, this.route, this.points = const [], this.height = 240, this.onTap});
+
+  final List<dynamic>? route;
+  final List<TaxiMapPoint> points;
+  final double height;
+  final void Function(LatLng point)? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = <LatLng>[
+      for (final pair in route ?? const [])
+        if (pair is List && pair.length >= 2 && pair[0] is num && pair[1] is num) LatLng((pair[1] as num).toDouble(), (pair[0] as num).toDouble()),
+    ];
+    final marks = [for (final p in points) LatLng(p.lat, p.lng)];
+    return SizedBox(
+      height: height,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Stack(children: [
+          FlutterMap(
+            key: ValueKey('${line.length}_${marks.length}_${marks.firstOrNull}'),
+            options: _framing([...marks, ...line], zoom: 13, onTap: onTap == null ? null : (_, point) => onTap!(point)),
+            children: [
+              _tiles(),
+              const MapStyleButton(),
+              if (line.length > 1) PolylineLayer(polylines: [Polyline(points: line, color: const Color(0xFFB5652B), strokeWidth: 4.5)]),
+              MarkerLayer(markers: [
+                for (final p in points) Marker(point: LatLng(p.lat, p.lng), width: 28, height: 28, child: _pin(p.emoji, p.color)),
+              ]),
+            ],
+          ),
+          _attribution(),
+        ]),
+      ),
+    );
+  }
+}
 
 /// A rider moving along the road route to the kitchen, then the customer
 /// (the website's LiveRouteMap). [geometry] is the route as [lng, lat] pairs.

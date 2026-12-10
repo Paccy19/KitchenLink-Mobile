@@ -373,6 +373,9 @@ class KitchenRef {
   final String neighborhood;
   final OrderingRules? ordering;
 
+  /// 'food' (a kitchen) or 'grocery' (a shop), from its type.
+  String get service => serviceOfType(typeCode);
+
   Json toJson() => {
     'id': id,
     'name': name,
@@ -485,6 +488,10 @@ class CartLine {
     required this.vendorId,
     required this.vendorName,
     this.isAvailable = true,
+    this.isProduct = false,
+    this.unit = 'piece',
+    this.unitAmount = 1,
+    this.substitution,
   });
 
   final String dishId;
@@ -495,6 +502,14 @@ class CartLine {
   final String vendorId;
   final String vendorName;
   final bool isAvailable;
+  // Groceries: sold in steps (0.5 kg…), and what the shop does if it runs out.
+  final bool isProduct;
+  final String unit;
+  final num unitAmount;
+  String? substitution;
+
+  /// "1.5 kg" for things sold by weight or volume, else "3×" (wording only).
+  String get amountLabel => quantityText(quantity, unit, unitAmount);
 
   Json toJson() => {
     'id': dishId,
@@ -527,7 +542,21 @@ class CartLine {
     vendorId: _str(raw['vendor_id']),
     vendorName: _str(raw['vendor_name'], vendorName),
     isAvailable: raw['is_available'] != false,
+    isProduct: raw['item_type'] == 'product',
+    unit: _str(raw['unit'], 'piece'),
+    unitAmount: _num(raw['unit_amount'], 1),
+    substitution: raw['substitution'] is String ? raw['substitution'] as String : null,
   );
+}
+
+/// Units sold by weight or volume (shown as "1.5 kg" rather than "3×").
+const measureUnits = ['kg', 'g', 'litre', 'ml'];
+
+/// The amount a number of steps buys: "1.5 kg", or "3×" for pieces, packs….
+String quantityText(int quantity, String unit, num unitAmount) {
+  if (!measureUnits.contains(unit)) return '$quantity×';
+  final amount = (quantity * unitAmount * 1000).round() / 1000;
+  return '${amount == amount.roundToDouble() ? amount.toInt() : amount} $unit';
 }
 
 /// GET /vendors/{id}/delivery-quote.
@@ -854,6 +883,10 @@ class OrderLine {
     required this.price,
     required this.quantity,
     required this.image,
+    this.unit = 'piece',
+    this.unitAmount = 1,
+    this.substitutedFor = '',
+    this.cancelled = false,
   });
 
   final String dishId;
@@ -861,6 +894,14 @@ class OrderLine {
   final num price;
   final int quantity;
   final String image;
+  // Groceries: sold by weight or volume, a replacement, or taken off the order.
+  final String unit;
+  final num unitAmount;
+  final String substitutedFor;
+  final bool cancelled;
+
+  /// "1.5 kg Tomatoes" or "2x Brochette".
+  String get label => '${measureUnits.contains(unit) ? quantityText(quantity, unit, unitAmount) : '${quantity}x'} $name';
 }
 
 class CustomerOrder {
@@ -937,8 +978,18 @@ class CustomerOrder {
         price: _num(item['price_rwf'] ?? item['price']),
         quantity: _num(item['quantity'], 1).toInt(),
         image: _str(item['image_url']),
+        unit: _str(item['unit'], 'piece'),
+        unitAmount: _num(item['unit_amount'], 1),
+        substitutedFor: _str(item['substituted_for']),
+        cancelled: item['service_status'] == 'cancelled',
       ),
   ];
+
+  /// 'food' or 'grocery'.
+  String get service => _str(raw['service'], 'food');
+
+  /// The customer's own rating of this delivered order, once given.
+  Json? get myReview => raw['my_review'] is Map ? _map(raw['my_review']) : null;
 
   List<OrderStep> get steps => wordSteps(
     isPickup

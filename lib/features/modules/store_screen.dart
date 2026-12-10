@@ -11,8 +11,19 @@ import '../../core/utils/uploads.dart';
 import '../../core/widgets/components.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/pickers.dart';
+import '../../ui/vendor_types.dart' show serviceOfType;
+import '../auth/application/session.dart';
 import '../workspace/workspace.dart';
 import 'module_common.dart';
+
+// GROCERIES: products are sold in steps (one quantity = unit_amount unit).
+const _units = ['piece', 'kg', 'g', 'litre', 'ml', 'pack', 'tray', 'bunch', 'dozen'];
+const _measures = ['kg', 'g', 'litre', 'ml'];
+num _num(Object? v, [num fallback = 0]) => v is num ? v : num.tryParse('$v') ?? fallback;
+/// "0.5 kg" (wording only; prices come from the server).
+String _stepText(String unit, num amount) => '${amount == amount.roundToDouble() ? amount.toInt() : amount} $unit';
+/// The stock or quantity in words: the server's label for anything not sold by the piece.
+String _amount(Json j, String labelKey, Object? count) => str(j['unit'], 'piece') != 'piece' && str(j[labelKey]).isNotEmpty ? str(j[labelKey]) : '${intOf(count)}';
 
 /// Product store (module): the kitchen's products, their stock, and the store
 /// part of orders (confirm, pack, ready). Customers buy them in the same cart
@@ -32,12 +43,16 @@ class _StoreScreenState extends ConsumerState<StoreScreen> {
   Widget build(BuildContext context) {
     final ws = ref.watch(workspaceProvider).value;
     final tab = _tab ?? widget.initialTab ?? ((ws?.can('store.products') ?? true) ? 'products' : 'orders');
+    final grocery = serviceOfType(ref.watch(vendorProvider).vendorType) == 'grocery';
     return Scaffold(
-      appBar: AppBar(title: const Text('Store')),
+      appBar: AppBar(title: Text(grocery ? 'Shop' : 'Store')),
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-          child: Text('Things you sell next to your food. Customers buy them with the food, on one bill.', style: Theme.of(context).textTheme.bodySmall),
+          child: Text(
+            grocery ? 'Your products, their stock and your orders. Sell by the piece, the kg or the litre.' : 'Things you sell next to your food. Customers buy them with the food, on one bill.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ),
         PillTabs(
           tabs: const [('products', 'Products'), ('categories', 'Categories'), ('orders', 'Orders')],
@@ -80,6 +95,20 @@ class _OrdersTabState extends ConsumerState<_OrdersTab> {
     setState(() => _busy = null);
     ref.invalidate(moduleGetProvider(_key));
     ref.read(workspaceProvider.notifier).reload();
+  }
+
+  /// An item ran out: replace it (if the customer allowed it) or take it off.
+  Future<void> _unavailable(Json order, Json line) async {
+    final result = await Navigator.of(context).push<Json>(MaterialPageRoute(builder: (_) => _UnavailableScreen(order: order, line: line)));
+    if (result == null || !mounted) return;
+    final refund = intOf(result['refund_rwf']);
+    showSuccess(
+      context,
+      boolOf(result['cancelled'])
+          ? 'Nothing was left in the order, so it was cancelled.'
+          : '${refund > 0 ? '${formatRwf(refund)} goes back to the customer. ' : ''}The customer has been told.',
+    );
+    ref.invalidate(moduleGetProvider(_key));
   }
 
   @override
@@ -158,14 +187,36 @@ class _OrdersTabState extends ConsumerState<_OrdersTab> {
         ]),
         const SizedBox(height: 10),
         for (final l in asJsonList(o['lines']))
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(children: [
-              AppImage(url: str(l['image_url']), width: 36, height: 36, radius: 8),
-              const SizedBox(width: 10),
-              Expanded(child: Text('${intOf(l['quantity'])}× ${str(l['name'])}${str(l['sku']).isNotEmpty ? ' · ${str(l['sku'])}' : ''}')),
-              Text(formatRwf(intOf(l['subtotal_rwf'])), style: const TextStyle(fontWeight: FontWeight.w700)),
-            ]),
+          Opacity(
+            opacity: boolOf(l['cancelled']) ? 0.5 : 1,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(children: [
+                AppImage(url: str(l['image_url']), width: 36, height: 36, radius: 8),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(
+                      '${str(l['unit'], 'piece') != 'piece' && str(l['quantity_label']).isNotEmpty ? str(l['quantity_label']) : '${intOf(l['quantity'])}×'} ${str(l['name'])}${str(l['sku']).isNotEmpty ? ' · ${str(l['sku'])}' : ''}',
+                      style: boolOf(l['cancelled']) ? const TextStyle(decoration: TextDecoration.lineThrough) : null,
+                    ),
+                    if (str(l['substituted_for']).isNotEmpty)
+                      Text('Replaces ${str(l['substituted_for'])}', style: theme.textTheme.bodySmall?.copyWith(color: Colors.blue.shade700))
+                    else if (boolOf(l['cancelled']))
+                      Text('Not available: taken off the order', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error))
+                    else if (str(l['substitution']).isNotEmpty)
+                      Text(l['substitution'] == 'similar' ? 'If out: replace with something similar' : 'If out: do not replace', style: theme.textTheme.bodySmall),
+                  ]),
+                ),
+                Text(formatRwf(intOf(l['subtotal_rwf'])), style: const TextStyle(fontWeight: FontWeight.w700)),
+                if (!boolOf(l['cancelled']) && str(l['substituted_for']).isEmpty && ['pending', 'accepted', 'preparing'].contains(status) && (ref.watch(workspaceProvider).value?.can('store.orders') ?? true))
+                  IconButton(
+                    tooltip: trn('${str(l['name'])} is not available'),
+                    icon: const Icon(Icons.remove_shopping_cart_outlined, size: 20),
+                    onPressed: () => _unavailable(o, l),
+                  ),
+              ]),
+            ),
           ),
         if (others.isNotEmpty)
           Text('Same order, from the kitchen: ${others.map((i) => '${intOf(i['quantity'])}× ${str(i['name'])}').join(', ')}', style: theme.textTheme.bodySmall),
@@ -269,7 +320,12 @@ class _ProductsTabState extends ConsumerState<_ProductsTab> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(str(p['name']), style: theme.textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
               Text(meta.isEmpty ? 'Uncategorised' : meta, style: theme.textTheme.bodySmall),
-              Text(from == to ? formatRwf(from) : '${formatRwf(from)} – ${formatRwf(to)}', style: const TextStyle(fontWeight: FontWeight.w800)),
+              Text(
+                '${from == to ? formatRwf(from) : '${formatRwf(from)} – ${formatRwf(to)}'}${str(p['unit'], 'piece') != 'piece' ? ' / ${str(p['step_label'])}' : ''}',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+              if (boolOf(p['sold_by_measure']) && _num(p['unit_amount'], 1) != 1)
+                Text('${formatRwf(intOf(p['unit_price_rwf']))} per ${str(p['unit'])}', style: theme.textTheme.bodySmall),
             ]),
           ),
         ]),
@@ -281,7 +337,7 @@ class _ProductsTabState extends ConsumerState<_ProductsTab> {
             dense: true,
           ),
           boolOf(p['track_stock'])
-              ? StatusChip(label: '${intOf(p['stock'])} in stock', tone: !boolOf(p['in_stock'], true) ? Tone.danger : boolOf(p['low_stock']) ? Tone.warning : Tone.neutral, dense: true)
+              ? StatusChip(label: '${_amount(p, 'stock_label', p['stock'])} in stock', tone: !boolOf(p['in_stock'], true) ? Tone.danger : boolOf(p['low_stock']) ? Tone.warning : Tone.neutral, dense: true)
               : const StatusChip(label: 'Stock not counted', dense: true),
           if (boolOf(p['has_variants'])) StatusChip(label: '${asJsonList(p['variants']).length} options', tone: Tone.info, dense: true),
           if (boolOf(p['is_featured'])) const StatusChip(label: 'Featured', dense: true),
@@ -294,6 +350,14 @@ class _ProductsTabState extends ConsumerState<_ProductsTab> {
             if (boolOf(p['track_stock'])) ...[
               const SizedBox(width: 8),
               OutlinedButton.icon(onPressed: () => _adjust(p), icon: const Icon(Icons.inventory_outlined, size: 18), label: const Text('Stock')),
+              IconButton(
+                tooltip: trn('Stock history of ${str(p['name'])}'),
+                icon: const Icon(Icons.history_rounded),
+                onPressed: () {
+                  ref.invalidate(moduleGetProvider('/vendor/store/products/${p['id']}/stock-history'));
+                  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _StockHistoryScreen(product: p)));
+                },
+              ),
             ],
             IconButton(
               tooltip: trn('Remove ${str(p['name'])}'),
@@ -339,6 +403,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   late final _brand = TextEditingController(text: str(p['brand']));
   late final _sku = TextEditingController(text: str(p['sku']));
   late final _price = TextEditingController(text: p['price_rwf'] == null ? '' : '${p['price_rwf']}');
+  late String _unit = str(p['unit'], 'piece');
+  late final _step = TextEditingController(text: _stepText('', _num(p['unit_amount'], 1)).trim());
+  late final _unitPrice = TextEditingController(text: p['unit_price_rwf'] == null ? '' : '${p['unit_price_rwf']}');
+  bool get _byMeasure => _measures.contains(_unit) && _variants.isEmpty;
   final _stock = TextEditingController(text: '0');
   late final _low = TextEditingController(text: '${intOf(p['low_stock_threshold'])}');
   late String _category = str(p['category_id']);
@@ -397,6 +465,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       'brand': _brand.text.trim(),
       'sku': _sku.text.trim(),
       'price_rwf': numOrNull(_price.text) ?? 0,
+      'unit': _unit,
+      'unit_amount': numOrNull(_step.text) ?? 1,
+      // By kg / litre the shop gives the price per unit; the server works out the step's price.
+      if (_byMeasure) 'unit_price_rwf': numOrNull(_unitPrice.text) ?? 0,
       'track_stock': _track,
       'low_stock_threshold': numOrNull(_low.text) ?? 0,
       'is_featured': _featured,
@@ -465,11 +537,47 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
           TextButton.icon(onPressed: _newCategory, icon: const Icon(Icons.add), label: const Text('New')),
         ]),
         const SizedBox(height: 12),
-        TextField(
-          controller: _price,
-          keyboardType: TextInputType.number,
-          decoration: label('Price (RWF)', _variants.isNotEmpty ? 'Each option below has its own price.' : 'Needed before it shows in the store; a draft can wait.'),
+        // How it is sold: a step (0.5) of a unit (kg); stock and quantities count steps.
+        Row(children: [
+          SizedBox(
+            width: 96,
+            child: TextField(
+              controller: _step,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: label('Step'),
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: DropdownButtonFormField<String>(
+              initialValue: _units.contains(_unit) ? _unit : 'piece',
+              decoration: label('Sold by'),
+              items: [for (final u in _units) DropdownMenuItem(value: u, child: Text(u))],
+              onChanged: (v) => setState(() => _unit = v ?? 'piece'),
+            ),
+          ),
+        ]),
+        Padding(
+          padding: const EdgeInsets.only(top: 4, left: 4),
+          child: Text('Customers buy it in steps of ${_stepText(_unit, numOrNull(_step.text) ?? 1)}.', style: theme.textTheme.bodySmall),
         ),
+        const SizedBox(height: 12),
+        if (_byMeasure)
+          TextField(
+            controller: _unitPrice,
+            keyboardType: TextInputType.number,
+            decoration: label('Price per $_unit (RWF)', 'The price of each step is worked out from this.'),
+          )
+        else
+          TextField(
+            controller: _price,
+            keyboardType: TextInputType.number,
+            decoration: label(
+              _unit == 'piece' && (numOrNull(_step.text) ?? 1) == 1 ? 'Price (RWF)' : 'Price per ${_stepText(_unit, numOrNull(_step.text) ?? 1)} (RWF)',
+              _variants.isNotEmpty ? 'Each option below has its own price.' : 'Needed before it shows in the store; a draft can wait.',
+            ),
+          ),
         const SizedBox(height: 12),
         TextField(controller: _brand, decoration: label('Brand (optional)')),
         const SizedBox(height: 12),
@@ -601,12 +709,18 @@ class _StockDialogState extends ConsumerState<_StockDialog> {
               onChanged: (v) => setState(() => _variant = v ?? ''),
             )
           else
-            Align(alignment: Alignment.centerLeft, child: Text('${intOf(p['stock'])} in stock now.')),
+            Align(alignment: Alignment.centerLeft, child: Text('${_amount(p, 'stock_label', p['stock'])} in stock now.')),
           const SizedBox(height: 10),
           TextField(
             controller: _delta,
             keyboardType: const TextInputType.numberWithOptions(signed: true),
-            decoration:  InputDecoration(labelText: trn('Change'), helperText: trn('Positive adds stock (e.g. 5), negative removes it (e.g. -2).')),
+            decoration: InputDecoration(
+              labelText: trn('Change'),
+              helperMaxLines: 3,
+              helperText: trn(str(p['unit'], 'piece') != 'piece'
+                  ? 'Counted in steps of ${str(p['step_label'])}: 4 adds ${_stepText(str(p['unit']), 4 * _num(p['unit_amount'], 1))}, -2 removes two steps.'
+                  : 'Positive adds stock (e.g. 5), negative removes it (e.g. -2).'),
+            ),
           ),
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
@@ -643,6 +757,180 @@ class _StockDialogState extends ConsumerState<_StockDialog> {
           child: const Text('Save'),
         ),
       ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------- groceries
+
+/// Every stock change of a product: sales, deliveries, corrections, substitutions.
+class _StockHistoryScreen extends ConsumerWidget {
+  const _StockHistoryScreen({required this.product});
+  final Json product;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final key = '/vendor/store/products/${product['id']}/stock-history';
+    final data = ref.watch(moduleGetProvider(key));
+    return Scaffold(
+      appBar: AppBar(title: Text('Stock history: ${str(product['name'])}')),
+      body: data.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('$e'))),
+        data: (json) {
+          final rows = asJsonList(json['movements']);
+          if (rows.isEmpty) return const Center(child: Text('No stock changes yet'));
+          return RefreshIndicator(
+            onRefresh: () async => ref.invalidate(moduleGetProvider(key)),
+            child: ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: rows.length,
+              separatorBuilder: (_, _) => const Divider(height: 1),
+              itemBuilder: (_, i) {
+                final m = rows[i];
+                final up = _num(m['delta']) > 0;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    SizedBox(
+                      width: 84,
+                      child: Text(str(m['delta_label']), style: TextStyle(fontWeight: FontWeight.w900, color: up ? Colors.green.shade700 : theme.colorScheme.error)),
+                    ),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(
+                          [str(m['reason_label']), str(m['variant_name']), str(m['order_number'])].where((x) => x.isNotEmpty).join(' · '),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        if (str(m['note']).isNotEmpty) Text(str(m['note']), style: theme.textTheme.bodySmall),
+                        Text(
+                          '${formatDateTime(dateOrNull(m['at']))}${str(m['by']).isNotEmpty ? ' · ${str(m['by'])}' : ''}',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ]),
+                    ),
+                  ]),
+                );
+              },
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// An item ran out: replace it with a similar product (only when the customer
+/// allowed it; the server never charges more) or take it off (refunded if paid).
+/// Pops with the server's answer.
+class _UnavailableScreen extends ConsumerStatefulWidget {
+  const _UnavailableScreen({required this.order, required this.line});
+  final Json order;
+  final Json line;
+
+  @override
+  ConsumerState<_UnavailableScreen> createState() => _UnavailableScreenState();
+}
+
+class _UnavailableScreenState extends ConsumerState<_UnavailableScreen> {
+  String _search = '';
+  String? _product;
+  String? _variant;
+  bool _busy = false;
+
+  bool get _allowed => widget.line['substitution'] == 'similar';
+
+  Future<void> _send(Map<String, dynamic> body) async {
+    setState(() => _busy = true);
+    final res = await runAction(
+      context,
+      () async => asJson(await ref.read(apiClientProvider).post('/vendor/store/orders/${widget.order['id']}/items/${widget.line['id']}/unavailable', data: body)),
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (res != null) Navigator.pop(context, res);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l = widget.line;
+    final key = withQuery('/vendor/store/products', {'search': _search, 'limit': 30});
+    final products = _allowed ? ref.watch(moduleGetProvider(key)) : null;
+    final choices = asJsonList(products?.value?['products'])
+        .where((p) => str(p['id']) != str(l['product_id']) && str(p['status']) == 'published' && boolOf(p['in_stock'], true))
+        .toList();
+    return Scaffold(
+      appBar: AppBar(title: Text('${str(l['name'])} is not available')),
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
+        Text(
+          '${str(widget.order['order_number'])} · ${str(l['quantity_label'], '${intOf(l['quantity'])}×')} · ${formatRwf(intOf(l['subtotal_rwf']))}',
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 10),
+        if (_allowed) ...[
+          const Text('The customer said: replace it with something similar. Pick a replacement, or take it off. They never pay more than they ordered: a cheaper one refunds the difference.'),
+          const SizedBox(height: 10),
+          TextField(
+            decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: trn('Find a similar product')),
+            onSubmitted: (v) => setState(() => _search = v.trim()),
+          ),
+          const SizedBox(height: 8),
+          if (products == null || products.isLoading && !products.hasValue)
+            const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+          else if (choices.isEmpty)
+            Padding(padding: const EdgeInsets.all(12), child: Text('No other products in stock${_search.isNotEmpty ? ' for this search' : ''}.'))
+          else
+            for (final p in choices)
+              Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(str(p['name']), style: const TextStyle(fontWeight: FontWeight.w800)),
+                    Text('${formatRwf(intOf(p['price_rwf']))} / ${str(p['step_label'], '1 piece')}', style: theme.textTheme.bodySmall),
+                    const SizedBox(height: 6),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      if (asJsonList(p['variants']).isEmpty)
+                        ChoiceChip(
+                          label: Text(_product == str(p['id']) ? 'Picked' : 'Pick'),
+                          selected: _product == str(p['id']),
+                          onSelected: (_) => setState(() {
+                            _product = str(p['id']);
+                            _variant = null;
+                          }),
+                        )
+                      else
+                        for (final v in asJsonList(p['variants']).where((v) => boolOf(v['in_stock'], true)))
+                          ChoiceChip(
+                            label: Text(str(v['name'])),
+                            selected: _variant == str(v['id']),
+                            onSelected: (_) => setState(() {
+                              _product = str(p['id']);
+                              _variant = str(v['id']);
+                            }),
+                          ),
+                    ]),
+                  ]),
+                ),
+              ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: _product == null || _busy ? null : () => _send({'substitute_product_id': _product, 'substitute_variant_id': ?_variant}),
+            icon: const Icon(Icons.swap_horiz_rounded),
+            label: const Text('Replace'),
+          ),
+        ] else
+          Text("The customer said: do not replace it. It will be taken off the order${widget.order['payment_status'] == 'paid' ? ' and refunded' : ''}."),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(foregroundColor: theme.colorScheme.error),
+          onPressed: _busy ? null : () => _send({}),
+          icon: const Icon(Icons.remove_shopping_cart_outlined),
+          label: const Text('Take it off the order'),
+        ),
+      ]),
     );
   }
 }

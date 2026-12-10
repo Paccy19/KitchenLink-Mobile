@@ -115,6 +115,47 @@ class ApiClient {
     return data;
   }
 
+  /// A multipart form (fields plus files: field name -> (file name, bytes)),
+  /// answered like [request]. Used for uploads such as a taxi driver's documents.
+  Future<dynamic> multipart(String path, {String method = 'POST', Map<String, String> fields = const {}, Map<String, (String, Uint8List)> files = const {}}) async {
+    final request = http.MultipartRequest(method, _uri(path))
+      ..headers.addAll(_headers())
+      ..fields.addAll(fields);
+    for (final e in files.entries) {
+      request.files.add(http.MultipartFile.fromBytes(e.key, e.value.$2, filename: e.value.$1));
+    }
+    http.Response response;
+    try {
+      response = await http.Response.fromStream(await request.send().timeout(const Duration(seconds: 120)));
+    } on TimeoutException {
+      throw ApiException('The upload took too long. Check your connection.', path: path);
+    } catch (_) {
+      throw ApiException('Cannot reach the KitchenLink API.', path: path);
+    }
+    dynamic data;
+    try {
+      data = response.body.isEmpty ? null : jsonDecode(utf8.decode(response.bodyBytes));
+    } catch (_) {
+      data = null;
+    }
+    final error = data is Map ? data['error'] : null;
+    if (response.statusCode == 401) {
+      token = null;
+      onUnauthorized?.call(error is Map ? error['message']?.toString() : null);
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException(
+        (error is Map ? error['message']?.toString() : null) ?? 'Upload failed (${response.statusCode}).',
+        status: response.statusCode,
+        path: path,
+        code: error is Map ? '${error['code'] ?? ''}' : '',
+        details: error is Map && error['details'] is Map ? (error['details'] as Map).cast<String, dynamic>() : const {},
+      );
+    }
+    _changes.add(null);
+    return data;
+  }
+
   /// A private file (e.g. a vendor's verification document) fetched with the
   /// admin's sign-in. Returns the bytes and the content type.
   Future<(Uint8List, String)> file(String path) async {

@@ -13,7 +13,9 @@ import 'screens/kitchens_map_screen.dart';
 import 'screens/kitchens_screen.dart';
 import 'screens/module_screens.dart';
 import 'screens/order_screen.dart';
+import 'screens/service_screens.dart';
 import 'screens/support_screens.dart';
+import 'screens/taxi_screens.dart';
 import 'screens/special_delivery_screens.dart';
 import 'widgets/customer_auth_sheet.dart';
 import 'widgets/market_ui.dart';
@@ -39,7 +41,15 @@ class MarketNav {
   static Future<void> cart(BuildContext context) => showCartSheet(context);
 
   /// A kitchen's product store, its programmes, and my applications.
-  static Future<void> store(BuildContext context, String vendorId) => _push(context, StorefrontScreen(vendorId: vendorId));
+  static Future<void> store(BuildContext context, String vendorId, {String vendorName = '', String search = ''}) =>
+      _push(context, StorefrontScreen(vendorId: vendorId, vendorName: vendorName, initialSearch: search));
+
+  /// Groceries or Taxi (Food is the home screen). [replace]: switching from one to the other.
+  static Future<void> service(BuildContext context, String code, {bool replace = false}) {
+    final page = code == 'grocery' ? const GroceriesScreen() : const TaxiScreen();
+    final route = MaterialPageRoute<void>(builder: (_) => page);
+    return replace ? Navigator.of(context).pushReplacement(route) : Navigator.of(context).push(route);
+  }
   static Future<void> programmes(BuildContext context, String vendorId) => _push(context, ProgrammesScreen(vendorId: vendorId));
   static Future<void> myApplications(BuildContext context) => _push(context, const MyApplicationsScreen());
 

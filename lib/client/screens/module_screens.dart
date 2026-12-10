@@ -83,6 +83,13 @@ class _KitchenModuleLinksState extends State<KitchenModuleLinks> {
   }
 }
 
+/// " / 0.5 kg" after a price, for anything not sold by the single piece.
+String _perStep(Json p) {
+  final amount = p['unit_amount'] == null ? 1 : _n(p['unit_amount']);
+  return _s(p['unit'], 'piece') != 'piece' || amount != 1 ? ' / ${_s(p['step_label'])}' : '';
+}
+num _n(Object? v) => v is num ? v : num.tryParse('$v') ?? 0;
+
 String _priceText(Json p) {
   final r = _map(p['price_range']);
   final from = _i(r['from']);
@@ -92,16 +99,19 @@ String _priceText(Json p) {
 
 /// A kitchen's product store: browse, search, pick options, add to the basket.
 class StorefrontScreen extends StatefulWidget {
-  const StorefrontScreen({super.key, required this.vendorId, this.vendorName = ''});
+  const StorefrontScreen({super.key, required this.vendorId, this.vendorName = '', this.initialSearch = ''});
   final String vendorId;
   final String vendorName;
+  /// From a product search on the Groceries screen.
+  final String initialSearch;
 
   @override
   State<StorefrontScreen> createState() => _StorefrontScreenState();
 }
 
 class _StorefrontScreenState extends State<StorefrontScreen> {
-  String _search = '';
+  late String _search = widget.initialSearch;
+  late final _searchField = TextEditingController(text: widget.initialSearch);
   String _category = '';
   Json? _data;
   Object? _error;
@@ -110,6 +120,12 @@ class _StorefrontScreenState extends State<StorefrontScreen> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _searchField.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -150,6 +166,7 @@ class _StorefrontScreenState extends State<StorefrontScreen> {
                   onRefresh: _load,
                   child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
                     TextField(
+                      controller: _searchField,
                       decoration:  InputDecoration(prefixIcon: Icon(Icons.search), hintText: trn('Search products')),
                       textInputAction: TextInputAction.search,
                       onSubmitted: (v) {
@@ -195,7 +212,8 @@ class _StorefrontScreenState extends State<StorefrontScreen> {
                         physics: const NeverScrollableScrollPhysics(),
                         mainAxisSpacing: 12,
                         crossAxisSpacing: 12,
-                        childAspectRatio: 0.66,
+                        // Taller when a card also shows its price per kg / litre.
+                        childAspectRatio: products.any((p) => p['sold_by_measure'] == true && _n(p['unit_amount']) != 1) ? 0.58 : 0.66,
                         children: [
                           for (final p in products)
                             InkWell(
@@ -204,7 +222,7 @@ class _StorefrontScreenState extends State<StorefrontScreen> {
                                 context: context,
                                 isScrollControlled: true,
                                 useSafeArea: true,
-                                builder: (_) => _ProductSheet(vendorId: widget.vendorId, vendorName: name, product: p),
+                                builder: (_) => _ProductSheet(vendorId: widget.vendorId, vendorName: name, vendorType: _s(_map(data['vendor'])['vendor_type']), product: p),
                               ),
                               child: Panel(
                                 padding: EdgeInsets.zero,
@@ -223,7 +241,9 @@ class _StorefrontScreenState extends State<StorefrontScreen> {
                                       Text([_s(p['brand']), _s(p['category_name'])].where((s) => s.isNotEmpty).join(' · '),
                                           maxLines: 1, overflow: TextOverflow.ellipsis, style: kText(11, color: K.stone500)),
                                       const SizedBox(height: 4),
-                                      Text(_priceText(p), style: kText(13, weight: w900, color: K.brown700)),
+                                      Text('${_priceText(p)}${_perStep(p)}', style: kText(13, weight: w900, color: K.brown700)),
+                                      if (p['sold_by_measure'] == true && _n(p['unit_amount']) != 1)
+                                        Text('${formatRwf(_i(p['unit_price_rwf']))} per ${_s(p['unit'])}', style: kText(11, color: K.stone500)),
                                     ]),
                                   ),
                                 ]),
@@ -238,7 +258,9 @@ class _StorefrontScreenState extends State<StorefrontScreen> {
 }
 
 class _ProductSheet extends StatefulWidget {
-  const _ProductSheet({required this.vendorId, required this.vendorName, required this.product});
+  const _ProductSheet({required this.vendorId, required this.vendorName, this.vendorType = '', required this.product});
+  // The seller's type: a grocery shop's products go in the grocery basket.
+  final String vendorType;
   final String vendorId;
   final String vendorName;
   final Json product;
@@ -253,6 +275,9 @@ class _ProductSheetState extends State<_ProductSheet> {
   int _quantity = 1;
   int _image = 0;
   bool _busy = false;
+  // Groceries: what the shop does if it runs out.
+  String _substitution = 'similar';
+  bool get _grocery => KitchenRef(id: widget.vendorId, name: widget.vendorName, typeCode: widget.vendorType.isEmpty ? 'other' : widget.vendorType).service == 'grocery';
 
   @override
   void initState() {
@@ -296,7 +321,8 @@ class _ProductSheetState extends State<_ProductSheet> {
             productId: _s(p['id']),
             variantId: _variant,
             quantity: _quantity,
-            kitchen: KitchenRef(id: widget.vendorId, name: widget.vendorName),
+            kitchen: KitchenRef(id: widget.vendorId, name: widget.vendorName, typeCode: widget.vendorType.isEmpty ? 'other' : widget.vendorType),
+            substitution: _grocery ? _substitution : null,
           );
       if (!context.mounted) return;
       setState(() => _busy = false);
@@ -334,7 +360,9 @@ class _ProductSheetState extends State<_ProductSheet> {
         Text([_s(p['brand']), _s(p['category_name'])].where((s) => s.isNotEmpty).join(' · '), style: kText(11, weight: FontWeight.w700, color: K.stone500)),
         Text(_s(p['name']), style: kText(20, weight: w900)),
         const SizedBox(height: 6),
-        Text(formatRwf(price), style: kText(22, weight: w900, color: K.brown700)),
+        Text('${formatRwf(price)}${_perStep(p)}', style: kText(22, weight: w900, color: K.brown700)),
+        if (p['sold_by_measure'] == true && _n(p['unit_amount']) != 1)
+          Text('${formatRwf(_i(p['unit_price_rwf']))} per ${_s(p['unit'])}', style: kText(12, color: K.stone500)),
         if (_s(p['description']).isNotEmpty) ...[const SizedBox(height: 8), Text(_s(p['description']), style: kText(13, color: K.stone600, height: 1.5))],
         if (variants.isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -351,11 +379,21 @@ class _ProductSheetState extends State<_ProductSheet> {
         ],
         if (left != null && !soldOut && left <= 5) ...[
           const SizedBox(height: 8),
-          Text('Only $left left', style: kText(12, weight: FontWeight.w700, color: Colors.amber.shade800)),
+          Text('Only ${p['sold_by_measure'] == true ? quantityText(left, _s(p['unit']), _n(p['unit_amount'])) : left} left', style: kText(12, weight: FontWeight.w700, color: Colors.amber.shade800)),
+        ],
+        if (_grocery) ...[
+          const SizedBox(height: 12),
+          Text('If the shop runs out', style: kText(12, weight: FontWeight.w700, color: K.stone500)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            ChoiceChip(label: const Text('Replace with something similar'), selected: _substitution == 'similar', onSelected: (_) => setState(() => _substitution = 'similar')),
+            ChoiceChip(label: const Text("Don't replace, refund me"), selected: _substitution == 'none', onSelected: (_) => setState(() => _substitution = 'none')),
+          ]),
+          if (_substitution == 'similar') Padding(padding: const EdgeInsets.only(top: 4), child: Text('You never pay more than this item.', style: kText(11, color: K.stone400))),
         ],
         const SizedBox(height: 14),
         Row(children: [
-          QuantityStepper(value: _quantity, min: 1, label: 'item', onChanged: (v) => setState(() => _quantity = left == null ? v : v.clamp(1, left < 1 ? 1 : left))),
+          QuantityStepper(value: _quantity, min: 1, label: 'item', display: p['sold_by_measure'] == true ? quantityText(_quantity, _s(p['unit']), _n(p['unit_amount'])) : null, onChanged: (v) => setState(() => _quantity = left == null ? v : v.clamp(1, left < 1 ? 1 : left))),
           const SizedBox(width: 12),
           Expanded(
             child: FilledButton(

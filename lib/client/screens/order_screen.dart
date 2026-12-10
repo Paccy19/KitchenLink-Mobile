@@ -253,6 +253,7 @@ class _OrderScreenState extends State<OrderScreen> {
                 ),
               ]),
             ),
+          if (done) ...[const SizedBox(height: 14), _ReviewCard(order: order)],
           const SizedBox(height: 14),
           _receipt(order),
           const SizedBox(height: 24),
@@ -290,7 +291,17 @@ class _OrderScreenState extends State<OrderScreen> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text('Order Receipt', style: kText(16, weight: w900)),
         const SizedBox(height: 10),
-        for (final item in order.items) MoneyRow('${item.quantity}x ${item.name}', rwf(item.price * item.quantity)),
+        for (final item in order.items) ...[
+          MoneyRow(
+            item.cancelled ? '${item.label} (${order.service == 'grocery' ? 'not available, refunded' : 'removed'})' : item.label,
+            item.cancelled ? rwf(0) : rwf(item.price * item.quantity),
+          ),
+          if (item.substitutedFor.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text('Replaces ${item.substitutedFor} (out of stock)', style: kText(11, color: K.brown700)),
+            ),
+        ],
         Divider(height: 20, color: K.stone100),
         MoneyRow('Subtotal', rwf(order.subtotal)),
         MoneyRow(order.kitchenDelivers ? "Kitchen's travel fee" : 'Delivery Fee${order.isPickup ? ' (you pick up)' : ''}', order.isPickup ? 'Free' : rwf(order.deliveryFee)),
@@ -311,6 +322,80 @@ extension on String {
 }
 
 /// The step-by-step progress (a vertical list on a phone).
+/// After a delivered order: rate the kitchen or shop (1–5 stars, a comment), once.
+class _ReviewCard extends StatefulWidget {
+  const _ReviewCard({required this.order});
+  final CustomerOrder order;
+
+  @override
+  State<_ReviewCard> createState() => _ReviewCardState();
+}
+
+class _ReviewCardState extends State<_ReviewCard> {
+  int _rating = 0;
+  final _comment = TextEditingController();
+  bool _busy = false;
+  String? _error;
+  Json? _sent;
+
+  @override
+  void dispose() {
+    _comment.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await context.read<CustomerApi>().reviewOrder(widget.order.id, _rating, _comment.text);
+      if (mounted) setState(() => _sent = {'rating': _rating, 'comment': _comment.text.trim()});
+    } catch (e) {
+      if (mounted) setState(() => _error = e is ApiException ? e.message : '$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final given = _sent ?? widget.order.myReview;
+    if (given != null) {
+      final comment = '${given['comment'] ?? ''}';
+      return Panel(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.star_rounded, color: Colors.amber, size: 20),
+            const SizedBox(width: 6),
+            Flexible(child: Text('You rated this order ${given['rating']} / 5', style: kText(14, weight: w900))),
+          ]),
+          if (comment.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text('"$comment"', style: kText(13, color: K.stone600))),
+        ]),
+      );
+    }
+    return Panel(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(widget.order.service == 'grocery' ? 'How was it? Rate the shop.' : 'How was it? Rate the kitchen.', style: kText(15, weight: w900)),
+        const SizedBox(height: 6),
+        Wrap(children: [
+          for (var n = 1; n <= 5; n++)
+            IconButton(
+              tooltip: trn('$n star${n == 1 ? '' : 's'}'),
+              onPressed: () => setState(() => _rating = n),
+              icon: Icon(n <= _rating ? Icons.star_rounded : Icons.star_outline_rounded, color: n <= _rating ? Colors.amber : K.stone300, size: 30),
+            ),
+        ]),
+        TextField(controller: _comment, maxLength: 1000, maxLines: 2, decoration: InputDecoration(hintText: trn('A few words (optional)'), counterText: '')),
+        if (_error != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(_error!, style: kText(12, weight: FontWeight.w700, color: K.red500))),
+        const SizedBox(height: 8),
+        FilledButton(onPressed: _rating == 0 || _busy ? null : _send, child: Text(_busy ? 'Sending…' : 'Send')),
+      ]),
+    );
+  }
+}
+
 class _Progress extends StatelessWidget {
   const _Progress({required this.steps, required this.index});
 
@@ -1172,7 +1257,7 @@ class _OrderCard extends StatelessWidget {
               ),
           ]),
           const SizedBox(height: 10),
-          for (final item in order.items) MoneyRow('${item.quantity}x ${item.name}', rwf(item.price * item.quantity)),
+          for (final item in order.items) MoneyRow(item.label, rwf(item.cancelled ? 0 : item.price * item.quantity)),
           Divider(height: 18, color: K.stone100),
           Text('Total: ${rwf(order.total)} via ${order.paymentMethod}', style: kText(12.5, weight: FontWeight.w700, color: K.stone700)),
           const SizedBox(height: 10),

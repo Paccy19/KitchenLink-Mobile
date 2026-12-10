@@ -33,6 +33,8 @@ class Pages {
   static const users = AdminPage('users', 'Customers', Icons.people_outline, permission: 'users:read');
   static const categories = AdminPage('categories', 'Categories', Icons.sell_outlined, permission: 'categories:read');
   static const modules = AdminPage('modules', 'Kitchen modules', Icons.extension_outlined, permission: 'vendors:read');
+  static const groceryProducts = AdminPage('grocery-products', 'Grocery products', Icons.shopping_basket_outlined, permission: 'vendors:read');
+  static const taxi = AdminPage('taxi', 'Taxi', Icons.local_taxi_outlined, permission: 'drivers:read');
   static const complaints = AdminPage('complaints', 'Support & Complaints', Icons.report_outlined, permission: 'complaints:read');
   static const chats = AdminPage('chats', 'Customer–Kitchen Chats', Icons.forum_outlined, permission: 'chats:read');
   static const payments = AdminPage('payments', 'Payments', Icons.credit_card_outlined, permission: 'payments:read');
@@ -55,7 +57,7 @@ class Pages {
 
   static const sections = [
     AdminSection('overview', 'Overview', [overview]),
-    AdminSection('operations', 'Operations', [orders, deliveries, vendors, drivers, users, categories, modules]),
+    AdminSection('operations', 'Operations', [orders, deliveries, vendors, groceryProducts, drivers, taxi, users, categories, modules]),
     AdminSection('support', 'Support', [complaints, chats]),
     AdminSection('finance', 'Finance', [payments, payouts, refunds, books]),
     AdminSection('reports', 'Reports', [analytics]),
@@ -84,6 +86,8 @@ class AdminRoute {
   /// carried by notifications, into the matching page.
   static const _grouped = {
     'people/kitchens': 'vendors',
+    'people/grocery-products': 'grocery-products',
+    'people/taxi-drivers': 'taxi',
     'people/delivery-workers': 'drivers',
     'people/customers': 'users',
     'kitchen-setup': 'categories',
@@ -109,6 +113,11 @@ class AdminRoute {
     if (path.isEmpty) return AdminRoute(Pages.overview, uri.queryParameters);
     if (path == 'settings') path = Pages.settingsProfile.id;
     // The website's grouped pages (`/people/kitchens`, `/money/payments`…).
+    // Taxi tabs (`/taxi/bookings`…) open that tab; the drivers tab sits in People too.
+    if (path.startsWith('taxi/') || path == 'people/taxi-drivers') {
+      final tab = path == 'people/taxi-drivers' ? 'drivers' : path.substring(5);
+      return AdminRoute(Pages.taxi, {...uri.queryParameters, 'tab': tab});
+    }
     path = _grouped[path] ?? (path.startsWith('deliveries/') ? 'deliveries' : path);
     return AdminRoute(Pages.byId(path) ?? Pages.overview, uri.queryParameters);
   }

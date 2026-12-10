@@ -30,6 +30,22 @@ const vendorTypes = [
   VendorType('other', 'Other', Icons.storefront_outlined, Color(0xFFF5F5F4), Color(0xFF44403C), Color(0xFFE7E5E4)),
 ];
 
+/// Grocery shop types (service 'grocery'); [vendorTypes] are the food kitchens.
+const groceryTypes = [
+  VendorType('supermarket', 'Supermarket', Icons.shopping_cart_outlined, Color(0xFFCCFBF1), Color(0xFF115E59), Color(0xFF99F6E4)),
+  VendorType('grocery_shop', 'Grocery Shop', Icons.storefront_outlined, Color(0xFFCFFAFE), Color(0xFF155E75), Color(0xFFA5F3FC)),
+  VendorType('fresh_produce', 'Fruits & Vegetables', Icons.eco_outlined, Color(0xFFDCFCE7), Color(0xFF166534), Color(0xFFBBF7D0)),
+  VendorType('butchery', 'Butchery', Icons.set_meal_outlined, Color(0xFFFEE2E2), Color(0xFF991B1B), Color(0xFFFECACA)),
+  VendorType('dairy_shop', 'Dairy Shop', Icons.water_drop_outlined, Color(0xFFDBEAFE), Color(0xFF1E40AF), Color(0xFFBFDBFE)),
+  VendorType('other_grocery', 'Other', Icons.shopping_basket_outlined, Color(0xFFF5F5F4), Color(0xFF44403C), Color(0xFFE7E5E4)),
+];
+
+/// Every seller type, food and grocery.
+const allSellerTypes = [...vendorTypes, ...groceryTypes];
+
+/// 'food' (a kitchen) or 'grocery' (a shop) for a type code.
+String serviceOfType(dynamic code) => groceryTypes.any((t) => t.code == '$code') ? 'grocery' : 'food';
+
 // Labels the API returned before types became codes.
 const _legacy = {
   'home cook': 'home_cook',
@@ -48,12 +64,12 @@ const _legacy = {
 VendorType vendorTypeOf(dynamic value) {
   final raw = (value ?? '').toString().trim();
   final lower = raw.toLowerCase();
-  final code = vendorTypes.any((t) => t.code == raw)
+  final code = allSellerTypes.any((t) => t.code == raw)
       ? raw
-      : vendorTypes.any((t) => t.code == lower)
+      : allSellerTypes.any((t) => t.code == lower)
       ? lower
       : _legacy[lower] ?? vendorTypes.where((t) => t.label.toLowerCase() == lower).firstOrNull?.code ?? 'other';
-  return vendorTypes.firstWhere((t) => t.code == code);
+  return allSellerTypes.firstWhere((t) => t.code == code);
 }
 
 /// The website's VendorTypeBadge: `rounded-full border font-black`, `xs` is

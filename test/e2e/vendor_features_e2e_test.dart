@@ -44,6 +44,7 @@ void main() {
     HttpOverrides.global = null;
     TestWidgetsFlutterBinding.ensureInitialized();
     await loadAppFonts();
+    fakeAppDirectories();
     files = E2eFiles.create();
 
     // A real kitchen: registered, approved by an admin, signed in through the backend's own login.
@@ -132,9 +133,12 @@ void main() {
 
   test('MENU + IMAGE UPLOAD (real multipart): create with photo, edit, hide, delete', () async {
     final menu = _container(w.vendorToken).read(menuRepositoryProvider);
-    final categories = await menu.categories();
+    // The public list only has categories with dishes on sale (empty on a fresh
+    // server), so name one: the backend reuses the existing "Restaurant".
+    final category = await menu.createCategory('Restaurant');
+    expect(category.name, 'Restaurant');
     final created = await menu.create(
-      MenuItemDraft(name: 'Uploaded Dish', priceRwf: 4500, description: 'With a photo.', preparationMinutes: 15, categoryId: categories.first.id),
+      MenuItemDraft(name: 'Uploaded Dish', priceRwf: 4500, description: 'With a photo.', preparationMinutes: 15, categoryId: category.id),
       image: files.png,
     );
     expect(created.name, 'Uploaded Dish');
@@ -145,7 +149,7 @@ void main() {
     await image.drain<void>();
     client.close(force: true);
 
-    final edited = await menu.update(created.id, MenuItemDraft(name: 'Uploaded Dish', priceRwf: 5000, categoryId: categories.first.id));
+    final edited = await menu.update(created.id, MenuItemDraft(name: 'Uploaded Dish', priceRwf: 5000, categoryId: category.id));
     expect(edited.priceRwf, 5000);
     expect((await menu.setAvailability(created.id, false)).isAvailable, isFalse);
     expect((await menu.list()).items.map((i) => i.name), containsAll(['Fixture Dish', 'Uploaded Dish']));

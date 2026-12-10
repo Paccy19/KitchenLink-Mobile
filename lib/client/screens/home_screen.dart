@@ -28,6 +28,7 @@ import '../widgets/notifications_sheet.dart';
 import 'kitchen_screen.dart';
 import 'kitchens_screen.dart';
 import 'order_screen.dart';
+import 'service_screens.dart';
 
 import '../../root/role_switcher.dart';
 
@@ -360,7 +361,7 @@ class _HomeScreenState extends State<HomeScreen> {
         extendBody: true,
         floatingActionButton: visiting ? const ReturnToRoleButton() : null,
         bottomNavigationBar: MarketBottomBar(
-          cartCount: context.watch<Cart>().itemCount,
+          cartCount: context.watch<Cart>().allItemCount,
           onHome: _toTop,
           onKitchens: () => MarketNav.kitchens(context, vendorTypes: _vendorTypes),
           onCart: () => MarketNav.cart(context),
@@ -388,7 +389,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            // Food, Groceries, Taxi: this screen is the Food marketplace.
                             if (_query.isEmpty) ...[
+                              const ServiceSwitcher(active: 'food'),
+                              const SizedBox(height: 16),
                               Reveal(
                                 key: const ValueKey('greeting'),
                                 child: HomeGreeting(firstName: signedIn ? customerSession.firstName : null),

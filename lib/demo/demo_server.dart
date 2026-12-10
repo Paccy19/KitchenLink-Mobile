@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../api/api_client.dart';
+import '../ui/vendor_types.dart' show serviceOfType;
 
 /// Every SMS / action code in demo mode.
 const demoCode = '123456';
@@ -45,6 +46,8 @@ class DemoServer {
       _vendor('v6', 'Fresh Juice Corner', 'juice_drinks', 'Gikondo', -1.9720, 30.0750, 'pending', false, 0, 0),
       _vendor('v7', 'Chef Eric Signature', 'chef', 'Kiyovu', -1.9530, 30.0600, 'pending', false, 0, 0),
       _vendor('v8', 'Street Brochette Truck', 'food_truck', 'Nyabugogo', -1.9380, 30.0450, 'suspended', false, 4.1, 230000),
+      // GROCERIES: a shop (service 'grocery').
+      _vendor('v9', 'Kigali Fresh Market', 'supermarket', 'Kimironko', -1.9500, 30.1250, 'approved', true, 4.6, 380000),
     ];
     vendors[1]['vendor_type_request'] = {
       'vendor_type': 'caterer',
@@ -803,11 +806,12 @@ class DemoServer {
         int c(String status) => _list('vendors').where((v) => v['status'] == status).length;
         return {'total': _list('vendors').length, 'pending': c('pending'), 'approved': c('approved'), 'rejected': c('rejected'), 'suspended': c('suspended')};
       case 'GET /admin/vendors':
+        final service = _q(uri, 'service');
         final status = _q(uri, 'status');
         final q = _q(uri, 'search').toLowerCase();
         final types = _q(uri, 'vendor_type').split(',').where((t) => t.isNotEmpty).toSet();
         final byStatus = _list('vendors').where((v) => status.isEmpty || v['status'] == status).toList();
-        final list = byStatus.where((v) => (q.isEmpty || _match(v['name'], q) || _match(v['phone'], q)) && (types.isEmpty || types.contains(v['vendor_type']))).map(_adminVendor).toList();
+        final list = byStatus.where((v) => (q.isEmpty || _match(v['name'], q) || _match(v['phone'], q)) && (types.isEmpty || types.contains(v['vendor_type'])) && (service.isEmpty || serviceOfType(v['vendor_type']) == service)).map(_adminVendor).toList();
         final typeCounts = <String, int>{};
         for (final v in byStatus) {
           typeCounts.update(v['vendor_type'], (n) => n + 1, ifAbsent: () => 1);
@@ -1572,6 +1576,69 @@ class DemoServer {
             return {'ok': true};
         }
       }
+    }
+    // ---- Groceries: the grocery shops' products ----
+    if (seg(1) == 'grocery' && seg(2) == 'products') {
+      final shops = _list('vendors').where((v) => serviceOfType(v['vendor_type']) == 'grocery').toList();
+      final products = s.putIfAbsent('grocery_products', () => <Json>[
+            for (final (i, row) in const [
+              ('Tomatoes', 600, '0.5 kg', '20 kg'),
+              ('Fresh milk', 1000, '1 litre', '30 litre'),
+              ('Eggs (30)', 5500, '1 tray', '10 trays'),
+              ('Rice (loose)', 1500, '1 kg', '100 kg'),
+            ].indexed)
+              {
+                'id': 'gp${i + 1}',
+                'name': row.$1,
+                'brand': '',
+                'shop': {'id': shops.isEmpty ? '' : shops.first['id'], 'name': shops.isEmpty ? '' : shops.first['name']},
+                'status': 'published',
+                'price_rwf': row.$2,
+                'step_label': row.$3,
+                'stock_label': row.$4,
+                'image_url': '',
+                'updated_at': _now,
+              },
+          ]) as List<Json>;
+      if (method == 'GET' && p.length == 3) {
+        final q = _q(uri, 'search').toLowerCase();
+        final status = _q(uri, 'status');
+        final shop = _q(uri, 'shop_id');
+        return {
+          'shops': [for (final v in shops) {'id': v['id'], 'name': v['name']}],
+          'items': products.where((x) => (q.isEmpty || _match(x['name'], q)) && (status.isEmpty || x['status'] == status) && (shop.isEmpty || (x['shop'] as Map)['id'] == shop)).toList(),
+        };
+      }
+      if (method == 'PATCH' && p.length == 4) {
+        final next = jstr(body['status']);
+        if (next != 'archived' && next != 'published') _fail(400, 'status must be archived or published.', 'VALIDATION_ERROR');
+        if (next == 'archived' && jstr(body['reason']).trim().isEmpty) _fail(400, 'Say why the product is hidden (the shop sees it).', 'VALIDATION_ERROR');
+        final product = products.firstWhere((x) => x['id'] == seg(3), orElse: () => _fail(404, 'Product not found.', 'PRODUCT_NOT_FOUND'));
+        product['status'] = next;
+        product['updated_at'] = _now;
+        _log('product.${next == 'archived' ? 'hidden' : 'shown'}', 'vendor', product['name']);
+        return {'id': product['id'], 'status': next};
+      }
+    }
+    // ---- Taxi: closed in the demo (like the website's demo) ----
+    if (seg(1) == 'taxi') {
+      if (method == 'GET') {
+        return switch (seg(2)) {
+          'overview' => {
+              'open': false,
+              'drivers': {'pending': 0},
+              'journeys': {'in_progress': 0},
+              'bookings': {'disputed': 0},
+              'open_reports': 0,
+              'urgent_reports': 0,
+              'money': {'held_rwf': 0, 'drivers_owed_rwf': 0, 'platform_fees_rwf': 0, 'collected_rwf': 0, 'paid_out_rwf': 0},
+              'policy': {'platform_fee_percent': 10, 'free_cancel_minutes': 60, 'late_cancel_fee_percent': 50, 'no_show_fee_percent': 100, 'dispute_window_hours': 48, 'min_payout_rwf': 1000},
+            },
+          'drivers' => {'items': const <Json>[], 'counts': {'pending': 0, 'approved': 0, 'rejected': 0, 'suspended': 0}},
+          _ => {'items': const <Json>[]},
+        };
+      }
+      _fail(403, 'KitchenLink Taxi is not open yet.', 'TAXI_NOT_OPEN');
     }
     // ---- Kitchen modules ----
     if (seg(1) == 'modules') {

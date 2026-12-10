@@ -108,6 +108,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         'payment_method': _method,
         'payment_details': payment.details,
         'order_type': cart.orderType,
+        // Which basket: food or grocery.
+        'service': cart.service,
         'fulfillment': cart.fulfillment,
         'scheduled_for': scheduled?.toUtc().toIso8601String(),
         'special_text': cart.orderType == 'preorder' ? cart.preorder?.text ?? '' : '',
@@ -288,7 +290,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           Text('Order Summary', style: kText(16, weight: w900)),
           if (cart.vendor != null) Text(cart.vendor!.name, style: kText(12, color: K.stone500)),
           const SizedBox(height: 10),
-          for (final line in cart.lines) MoneyRow('${line.quantity}x ${line.name}', rwf(line.price * line.quantity)),
+          for (final line in cart.lines) MoneyRow('${measureUnits.contains(line.unit) ? line.amountLabel : '${line.quantity}x'} ${line.name}', rwf(line.price * line.quantity)),
           Divider(height: 20, color: K.stone100),
           MoneyRow('Subtotal', rwf(cart.subtotal)),
           MoneyRow(cart.feeLabel, cart.feeValue),

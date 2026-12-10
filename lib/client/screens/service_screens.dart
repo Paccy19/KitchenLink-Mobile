@@ -1,0 +1,278 @@
+import '../../i18n/language.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../i18n/kl_text.dart';
+import 'dart:async';
+
+import 'package:provider/provider.dart';
+
+import '../../api/api_client.dart' show Json;
+import '../../ui/vendor_types.dart';
+
+import '../client_theme.dart';
+import '../customer_api.dart';
+import '../location.dart';
+import '../market_models.dart' show rwf;
+import '../market_nav.dart';
+import '../widgets/cards.dart';
+
+/// KitchenLink's three services (the website's ServiceSwitcher, GroceriesPage
+/// and TaxiPage): Food is the home screen, Groceries lists the grocery shops
+/// (each opens on its store, into the grocery basket), Taxi says plainly that
+/// it is not open yet.
+
+String _s(Object? v, [String fallback = '']) => v == null || '$v'.isEmpty ? fallback : '$v';
+num _n(Object? v) => v is num ? v : num.tryParse('$v') ?? 0;
+
+const _services = [
+  (code: 'food', label: 'Food', icon: Icons.restaurant_rounded),
+  (code: 'grocery', label: 'Groceries', icon: Icons.shopping_basket_outlined),
+  (code: 'taxi', label: 'Taxi', icon: Icons.local_taxi_outlined),
+];
+
+/// Food, Groceries, Taxi. [active] is the service on screen.
+class ServiceSwitcher extends StatelessWidget {
+  const ServiceSwitcher({super.key, this.active = 'food'});
+  final String active;
+
+  void _open(BuildContext context, String code) {
+    if (code == active) return;
+    if (code == 'food') {
+      // Food is the home screen: go back to it.
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    } else if (active == 'food') {
+      MarketNav.service(context, code);
+    } else {
+      MarketNav.service(context, code, replace: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          for (final (i, s) in _services.indexed) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: s.code == active,
+                child: Material(
+                  color: s.code == active ? K.strong : K.surface,
+                  borderRadius: BorderRadius.circular(18),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: () => _open(context, s.code),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(s.icon, size: 24, color: s.code == active ? K.onStrong : K.brown700),
+                        const SizedBox(height: 4),
+                        Text(s.label, style: kText(13, weight: FontWeight.w800, color: s.code == active ? K.onStrong : K.gray900)),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      );
+}
+
+/// GROCERIES: the grocery shops, nearest first when the location is known.
+class GroceriesScreen extends StatefulWidget {
+  const GroceriesScreen({super.key});
+
+  @override
+  State<GroceriesScreen> createState() => _GroceriesScreenState();
+}
+
+class _GroceriesScreenState extends State<GroceriesScreen> {
+  List<Json>? _shops;
+  Object? _error;
+  String _search = '';
+  // Products of every shop matching the search (GET /grocery/products), once typing pauses.
+  List<Json> _products = const [];
+  Timer? _debounce;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  void _searchChanged(String value) {
+    setState(() => _search = value);
+    _debounce?.cancel();
+    final q = value.trim();
+    if (q.length < 2) {
+      setState(() => _products = const []);
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 350), () async {
+      try {
+        final found = await context.read<CustomerApi>().groceryProducts(q, limit: 12);
+        if (mounted && _search.trim() == q) setState(() => _products = found);
+      } catch (_) {
+        // The shop list below still works.
+      }
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _error = null);
+    try {
+      final page = await context.read<CustomerApi>().vendorsPage(context.read<ClientLocation>(), service: 'grocery', limit: 50);
+      final list = page['vendors'];
+      if (!mounted) return;
+      setState(() => _shops = list is List ? list.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList() : []);
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _search.trim().toLowerCase();
+    final shown = (_shops ?? const <Json>[])
+        .where((s) => q.isEmpty || [s['name'], s['neighborhood'], s['vendor_type_label']].any((v) => _s(v).toLowerCase().contains(q)))
+        .toList();
+    return Scaffold(
+      backgroundColor: K.page,
+      appBar: AppBar(title: const Text('Groceries')),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
+          const ServiceSwitcher(active: 'grocery'),
+          const SizedBox(height: 16),
+          Text('Groceries near you', style: kDisplay(26)),
+          const SizedBox(height: 4),
+          Text('Fresh food and everyday groceries from shops around you.', style: kText(13, color: K.stone500)),
+          const SizedBox(height: 12),
+          TextField(
+            decoration: InputDecoration(hintText: trn('Search products or shops: rice, milk, tomatoes…'), prefixIcon: const Icon(Icons.search_rounded)),
+            onChanged: _searchChanged,
+          ),
+          const SizedBox(height: 16),
+          if (_products.isNotEmpty) ...[
+            Text('Products · cheapest per kg, litre or piece first', style: kText(13, weight: FontWeight.w800, color: K.stone500)),
+            const SizedBox(height: 8),
+            for (final p in _products) _ProductTile(product: p),
+            const SizedBox(height: 12),
+            Text('Shops', style: kText(13, weight: FontWeight.w800, color: K.stone500)),
+            const SizedBox(height: 8),
+          ],
+          if (_error != null && _shops == null)
+            EmptyCard(icon: Icons.wifi_off_rounded, title: 'Grocery shops could not load', message: '$_error', actionLabel: 'Try again', onAction: _load)
+          else if (_shops == null)
+            const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
+          else if (shown.isEmpty && _products.isNotEmpty)
+            const SizedBox.shrink()
+          else if (shown.isEmpty)
+            EmptyCard(
+              icon: Icons.shopping_basket_outlined,
+              title: q.isEmpty ? 'No grocery shops yet' : 'No shop matches your search',
+              message: q.isEmpty ? 'Grocery shops are joining KitchenLink. Check back soon, or order food in the meantime.' : 'Try another name or area.',
+            )
+          else
+            for (final shop in shown) _ShopTile(shop: shop),
+        ]),
+      ),
+    );
+  }
+}
+
+/// One product found across shops: price per step, its shop; opens the shop at it.
+class _ProductTile extends StatelessWidget {
+  const _ProductTile({required this.product});
+  final Json product;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = product;
+    final shop = p['shop'] is Map ? (p['shop'] as Map).cast<String, dynamic>() : const <String, dynamic>{};
+    final perStep = _s(p['unit'], 'piece') != 'piece' || _n(p['unit_amount']) != 1 ? ' / ${_s(p['step_label'])}' : '';
+    final inStock = p['in_stock'] != false;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: K.surface,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => MarketNav.store(context, _s(shop['id']), vendorName: _s(shop['name']), search: _s(p['name'])),
+          child: Opacity(
+            opacity: inStock ? 1 : 0.55,
+            child: Row(children: [
+              SizedBox(width: 64, height: 64, child: NetImage(url: context.read<CustomerApi>().media(_s(p['image_url'])), aspect: 1, fallback: Icon(Icons.inventory_2_outlined, color: K.stone300))),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_s(p['name']), maxLines: 1, overflow: TextOverflow.ellipsis, style: kText(14, weight: FontWeight.w800, color: K.gray900)),
+                  Text('${_s(shop['name'])}${shop['is_open'] == false ? ' · closed' : ''}${inStock ? '' : ' · sold out'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: kText(11, color: K.stone500)),
+                  Text('${rwf(_n(p['price_rwf']))}$perStep', style: kText(13, weight: FontWeight.w900, color: K.brown700)),
+                ]),
+              ),
+              Icon(Icons.chevron_right_rounded, color: K.stone400),
+              const SizedBox(width: 8),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ShopTile extends StatelessWidget {
+  const _ShopTile({required this.shop});
+  final Json shop;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = context.read<CustomerApi>().media;
+    final open = shop['is_open'] != false;
+    final km = _n(shop['distance_km']);
+    final banner = media(_s(shop['banner_image_url'], _s(shop['avatar_url'])));
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: K.surface,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => MarketNav.store(context, _s(shop['id']), vendorName: _s(shop['name'])),
+          child: Row(children: [
+            SizedBox(
+              width: 96,
+              height: 96,
+              child: NetImage(url: banner, aspect: 1, fallback: Icon(Icons.shopping_basket_outlined, size: 30, color: K.stone300)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_s(shop['name'], 'Grocery shop'), style: kText(15, weight: FontWeight.w800, color: K.gray900), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 2),
+                  Text(vendorTypeOf(shop['vendor_type']).label, style: kText(12, color: K.stone500)),
+                  const SizedBox(height: 6),
+                  Text(
+                    [open ? 'Open' : 'Closed', if (_s(shop['neighborhood']).isNotEmpty) _s(shop['neighborhood']), if (km > 0) '${km.toStringAsFixed(1)} km'].join(' · '),
+                    style: kText(12, weight: FontWeight.w600, color: open ? K.brown700 : K.stone500),
+                  ),
+                ]),
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: K.stone400),
+            const SizedBox(width: 8),
+          ]),
+        ),
+      ),
+    );
+  }
+}

@@ -108,7 +108,11 @@ class _VendorTypeScreenState extends ConsumerState<VendorTypeScreen> {
                 isExpanded: true,
                 decoration:  InputDecoration(labelText: trn('Request a new type')),
                 items: [
-                  for (final type in list.where((t) => t.code != vendor.vendorType)) DropdownMenuItem(value: type.code, child: Text(type.label)),
+                  // Only types of the same service: a kitchen can't become a grocery shop.
+                  for (final type in list.where((t) =>
+                      t.code != vendor.vendorType &&
+                      t.service == (list.where((c) => c.code == vendor.vendorType).firstOrNull?.service ?? 'food')))
+                    DropdownMenuItem(value: type.code, child: Text(type.label)),
                 ],
                 onChanged: (v) => setState(() => _selected = v),
               ),

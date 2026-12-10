@@ -9,6 +9,7 @@ class VendorType {
     this.strengths = const [],
     this.note = '',
     this.defaultCategories = const [],
+    this.service = 'food',
   });
 
   factory VendorType.fromJson(Json json) => VendorType(
@@ -17,6 +18,7 @@ class VendorType {
         description: str(json['description']),
         strengths: stringList(json['strengths']),
         note: str(json['note']),
+        service: str(json['service']) == 'grocery' ? 'grocery' : 'food',
         defaultCategories: [
           for (final item in (json['default_categories'] is List ? json['default_categories'] as List : const []))
             if (item is Map && str(item['name']).isNotEmpty) str(item['name']),
@@ -28,6 +30,9 @@ class VendorType {
   final String description;
   final List<String> strengths;
   final String note;
+
+  /// 'food' (a kitchen) or 'grocery' (a shop).
+  final String service;
 
   /// The food categories every kitchen of this type gets automatically.
   final List<String> defaultCategories;

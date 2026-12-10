@@ -134,6 +134,13 @@ The EN / RW switch (marketplace header, "How do you want to sign in?", kitchen M
 - **Bookings** (`lib/features/bookings/`, More → Bookings): `GET /vendor/bookings`, tables in use now, table bookings and big events with their exact times.
 - **Team inbox** (`lib/features/inbox/`, More → Team inbox): `/vendor/inbox`, the alerts for the person's role (a new big event, an event tomorrow, a table booking an hour away…) and team messages. `teamAlertProvider` polls it every 15 s and the shell rings for a new one; `appRouteFor` maps the website link in an alert to an app route.
 
+## Groceries and Taxi (the marketplace's other two services)
+
+- **Groceries.** A grocery shop is a seller whose type is a grocery type (`serviceOfType` in `lib/ui/vendor_types.dart`); its products go in the grocery basket. Products are sold in steps (`unit` + `unit_amount`, e.g. 0.5 kg); quantities stay whole numbers and the server prices each step. Customers choose what happens if an item runs out (`substitution`: `similar` / `none`) on the product sheet and in the basket. The Groceries screen searches products across shops (`GET /grocery/products`). A delivered order can be rated once (`POST /orders/:id/review`, `my_review` on the order).
+- **The shop's side** is the kitchen half's Store screen (`lib/features/modules/store_screen.dart`, titled "Shop" for grocery shops): step and price per kg in the product form, stock history per product, and "not available" on an order line (replace with a similar product, never for more, or take it off and refund).
+- **Taxi** (`lib/client/screens/taxi_screens.dart`, `lib/client/taxi_api.dart`, one for one with the website's `taxiApi`): "Coming soon" until `/home/services` says taxi is available, then Find a ride / My rides / Drive. A driver is a customer account that applied (documents through `ApiClient.multipart`) and was approved. The server's `allowed_actions` decide every button. The driver's position is sent every 15 s while their journey screen is open and the trip is on.
+- **Admin:** Operations → Grocery products and Taxi (`lib/screens/pages/grocery_products_page.dart`, `taxi_page.dart`); Vendors filters by service. The demo server answers them (taxi closed, like the website's demo).
+
 ## Maps
 
 Every map draws `BaseMapTiles` (`lib/design/base_map.dart`): CARTO's street map, or satellite photos (Esri World Imagery) with CARTO's names on top. `MapStyleButton` switches it for every map at once (`mapSatellite`), and `MapCreditsText` shows the credits the shown map needs. The big-event venue (`VenueSearchField` in `event_order_screen.dart`) suggests places as the customer types and pins the best match by itself until they tap the map.

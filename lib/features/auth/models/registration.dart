@@ -23,8 +23,11 @@ class RegistrationData {
     this.neighborhood = '',
     this.email = '',
     this.banner,
+    this.service = 'food',
   });
 
+  /// What the seller sells: 'food' (a kitchen) or 'grocery' (a shop).
+  final String service;
   final String name;
   final String ownerName;
   final String vendorType;
@@ -56,6 +59,7 @@ class RegistrationData {
       'name': name.trim(),
       'owner_name': ownerName.trim(),
       'vendor_type': vendorType,
+      'service': service,
       'phone': localPhone,
       if (email.trim().isNotEmpty) 'email': email.trim().toLowerCase(),
       'description': description.trim(),
