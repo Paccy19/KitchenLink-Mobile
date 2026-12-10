@@ -253,6 +253,11 @@ class _OrderScreenState extends State<OrderScreen> {
                 ),
               ]),
             ),
+          // Groceries ("ask me first"): a replacement the shop offers, waiting for a yes or no.
+          for (final item in order.items.where((i) => !i.cancelled && i.proposedSubstitute != null)) ...[
+            const SizedBox(height: 14),
+            _SubstitutionCard(order: order, item: item, onAnswered: () => _refresh(order.id)),
+          ],
           if (done) ...[const SizedBox(height: 14), _ReviewCard(order: order)],
           const SizedBox(height: 14),
           _receipt(order),
@@ -294,8 +299,10 @@ class _OrderScreenState extends State<OrderScreen> {
         for (final item in order.items) ...[
           MoneyRow(
             item.cancelled ? '${item.label} (${order.service == 'grocery' ? 'not available, refunded' : 'removed'})' : item.label,
-            item.cancelled ? rwf(0) : rwf(item.price * item.quantity),
+            item.cancelled ? rwf(0) : rwf(item.total),
           ),
+          if (item.actualLabel.isNotEmpty && !item.cancelled)
+            Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('Weighed: ${item.actualLabel}', style: kText(11, color: K.stone500))),
           if (item.substitutedFor.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
@@ -323,6 +330,67 @@ extension on String {
 
 /// The step-by-step progress (a vertical list on a phone).
 /// After a delivered order: rate the kitchen or shop (1–5 stars, a comment), once.
+/// "Ask me first": an item ran out and the shop offers another. Yes packs it (never for more), no takes the item off and refunds it.
+class _SubstitutionCard extends StatefulWidget {
+  const _SubstitutionCard({required this.order, required this.item, required this.onAnswered});
+  final CustomerOrder order;
+  final OrderLine item;
+  final VoidCallback onAnswered;
+
+  @override
+  State<_SubstitutionCard> createState() => _SubstitutionCardState();
+}
+
+class _SubstitutionCardState extends State<_SubstitutionCard> {
+  bool? _busy;
+  String? _error;
+
+  Future<void> _answer(bool accept) async {
+    setState(() {
+      _busy = accept;
+      _error = null;
+    });
+    try {
+      await context.read<CustomerApi>().answerSubstitution(widget.order.id, widget.item.lineId, accept);
+      widget.onAnswered();
+    } catch (e) {
+      if (mounted) setState(() => _error = e is ApiException ? e.message : '$e');
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final offer = item.proposedSubstitute!;
+    final offerTotal = (offer['subtotal_rwf'] as num?) ?? item.total;
+    final less = item.total - (offerTotal < item.total ? offerTotal : item.total);
+    final paid = widget.order.paymentStatus == 'paid';
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: Colors.amber.shade50, borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.amber.shade300, width: 2)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [Icon(Icons.swap_horiz_rounded, color: K.brown700), const SizedBox(width: 6), Expanded(child: Text('Can we replace an item?', style: kText(15, weight: w900)))]),
+        const SizedBox(height: 6),
+        Text('${item.label} ran out. The shop can pack ${offer['quantity_label'] ?? ''} ${offer['name'] ?? ''} instead.', style: kText(13)),
+        const SizedBox(height: 4),
+        Text(
+          less > 0 ? 'It costs ${rwf(less)} less${paid ? ': we refund you the difference' : ''}.' : 'You pay the same as before, never more.',
+          style: kText(12.5, color: K.stone600),
+        ),
+        if (_error != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(_error!, style: kText(12, weight: FontWeight.w700, color: K.red500))),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(child: FilledButton(onPressed: _busy != null ? null : () => _answer(true), child: Text(_busy == true ? 'Sending…' : 'Yes, replace it'))),
+          const SizedBox(width: 8),
+          Expanded(child: OutlinedButton(onPressed: _busy != null ? null : () => _answer(false), child: Text(_busy == false ? 'Sending…' : 'No, refund me'))),
+        ]),
+      ]),
+    );
+  }
+}
+
 class _ReviewCard extends StatefulWidget {
   const _ReviewCard({required this.order});
   final CustomerOrder order;

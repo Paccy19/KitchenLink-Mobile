@@ -21,6 +21,7 @@ class FakeBackend {
   final bodies = <String, Map<String, dynamic>>{};
   String bookingStatus = 'accepted';
   Map<String, dynamic>? review;
+  bool substitutionAnswered = false;
 
   http.Response _json(Object body, [int status = 200]) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
 
@@ -163,6 +164,43 @@ class FakeBackend {
           'my_review': review,
           'created_at': '2026-12-10T05:00:00.000Z',
         });
+      case ('GET', '/orders/o2'):
+        // An open order: beef weighed lighter, and the shop asks about a replacement ("ask me first").
+        return _json({
+          'id': 'o2',
+          'order_number': 'KL-2002',
+          'status': 'confirmed',
+          'service': 'grocery',
+          'fulfillment': 'pickup',
+          'vendor': {'id': 'g1', 'name': 'Kigali Fresh Market', 'vendor_type': 'supermarket'},
+          'items': [
+            {'id': 'i3', 'name': 'Beef', 'price_rwf': 2480, 'subtotal_rwf': 7440, 'quantity': 3, 'unit': 'kg', 'unit_amount': 0.5, 'quantity_label': '1.5 kg', 'weighed': true, 'actual_label': '0.93 kg'},
+            if (!substitutionAnswered)
+              {
+                'id': 'i4',
+                'name': 'Strawberry yogurt',
+                'price_rwf': 1200,
+                'subtotal_rwf': 2400,
+                'quantity': 2,
+                'unit': 'piece',
+                'unit_amount': 1,
+                'quantity_label': '2 pieces',
+                'substitution': 'ask',
+                'proposed_substitute': {'name': 'Vanilla yogurt', 'subtotal_rwf': 2000, 'price_rwf': 1000, 'quantity_label': '2 pieces'},
+              }
+            else
+              {'id': 'i4', 'name': 'Vanilla yogurt', 'price_rwf': 1000, 'subtotal_rwf': 2000, 'quantity': 2, 'unit': 'piece', 'unit_amount': 1, 'quantity_label': '2 pieces', 'substituted_for': 'Strawberry yogurt'},
+          ],
+          'subtotal_rwf': substitutionAnswered ? 9440 : 9840,
+          'delivery_fee_rwf': 0,
+          'total_rwf': substitutionAnswered ? 9440 : 9840,
+          'payment_status': 'paid',
+          'payment': {'method': 'mobile_money', 'status': 'paid'},
+          'created_at': '2026-12-10T05:00:00.000Z',
+        });
+      case ('POST', '/orders/o2/items/i4/substitution'):
+        substitutionAnswered = true;
+        return _json({'order_id': 'o2', 'cancelled': false, 'refund_rwf': 400, 'total_rwf': 9440});
       case ('POST', '/orders/o1/review'):
         review = {'rating': body['rating'], 'comment': body['comment'] ?? ''};
         return _json({'id': 'f1', ...review!}, 201);
@@ -263,6 +301,20 @@ void main() {
       await tapText(tester, 'Send');
       expect(backend.bodies['POST /orders/o1/review'], {'rating': 4, 'comment': 'Fresh, thank you'});
       expect(find.text('You rated this order 4 / 5'), findsOneWidget);
+    });
+  });
+
+  testWidgets('"ask me first": the customer sees the offer and the weighed beef, and says yes', (tester) async {
+    final backend = FakeBackend();
+    await run(tester, backend, const OrderScreen(orderId: 'o2'), () async {
+      expect(find.text('Can we replace an item?'), findsOneWidget);
+      expect(find.text('Weighed: 0.93 kg'), findsOneWidget);
+      expect(find.text('7,440 RWF'), findsOneWidget, reason: 'the receipt shows what was weighed');
+      expect(find.textContaining('less: we refund you the difference'), findsOneWidget);
+      await tapText(tester, 'Yes, replace it');
+      expect(backend.bodies['POST /orders/o2/items/i4/substitution'], {'accept': true});
+      expect(find.text('Can we replace an item?'), findsNothing);
+      expect(find.text('Replaces Strawberry yogurt (out of stock)'), findsOneWidget);
     });
   });
 }

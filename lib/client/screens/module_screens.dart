@@ -387,9 +387,11 @@ class _ProductSheetState extends State<_ProductSheet> {
           const SizedBox(height: 6),
           Wrap(spacing: 8, runSpacing: 8, children: [
             ChoiceChip(label: const Text('Replace with something similar'), selected: _substitution == 'similar', onSelected: (_) => setState(() => _substitution = 'similar')),
+            ChoiceChip(label: const Text('Ask me first'), selected: _substitution == 'ask', onSelected: (_) => setState(() => _substitution = 'ask')),
             ChoiceChip(label: const Text("Don't replace, refund me"), selected: _substitution == 'none', onSelected: (_) => setState(() => _substitution = 'none')),
           ]),
           if (_substitution == 'similar') Padding(padding: const EdgeInsets.only(top: 4), child: Text('You never pay more than this item.', style: kText(11, color: K.stone400))),
+          if (_substitution == 'ask') Padding(padding: const EdgeInsets.only(top: 4), child: Text('The shop tells you what it can give instead and waits for your yes or no. Never more than this item.', style: kText(11, color: K.stone400))),
         ],
         const SizedBox(height: 14),
         Row(children: [

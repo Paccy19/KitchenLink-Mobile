@@ -164,7 +164,7 @@ class CustomerApi {
   Future<Json> cart({String service = 'food'}) => _json('/cart${ApiClient.qs({'service': service})}');
   Future<Json> addToCart(String dishId, int quantity) => _json('/cart', method: 'POST', body: {'menu_item_id': dishId, 'quantity': quantity});
   /// A product from a kitchen's store, into the same cart as its dishes.
-  /// `substitution` (groceries): 'similar' lets the shop replace it if it runs out, 'none' takes it off.
+  /// `substitution` (groceries): 'similar' lets the shop replace it if it runs out, 'ask' asks first, 'none' takes it off.
   Future<Json> addProductToCart(String productId, String? variantId, int quantity, {String? substitution}) =>
       _json('/cart', method: 'POST', body: {'product_id': productId, 'variant_id': ?variantId, 'quantity': quantity, 'substitution': ?substitution});
   Future<Json> setCartQuantity(String dishId, int quantity, {String? substitution}) =>
@@ -175,6 +175,9 @@ class CustomerApi {
   /// A star rating (1–5) and comment for a delivered order (rates the kitchen or shop).
   Future<Json> reviewOrder(String id, int rating, String comment) =>
       _json('/orders/${_id(id)}/review', method: 'POST', body: {'rating': rating, if (comment.trim().isNotEmpty) 'comment': comment.trim()});
+  /// GROCERIES ("ask me first"): yes or no to the replacement the shop offered.
+  Future<Json> answerSubstitution(String orderId, String itemId, bool accept) =>
+      _json('/orders/${_id(orderId)}/items/${_id(itemId)}/substitution', method: 'POST', body: {'accept': accept});
   Future<Json> removeFromCart(String dishId) => _json('/cart/${_id(dishId)}', method: 'DELETE');
   Future<Json> clearCart({String service = 'food'}) => _json('/cart${ApiClient.qs({'service': service})}', method: 'DELETE');
   Future<Json> replaceCart(List<Json> items) => _json('/cart', method: 'PUT', body: {'items': items});

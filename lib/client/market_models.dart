@@ -900,6 +900,10 @@ class OrderLine {
     this.unitAmount = 1,
     this.substitutedFor = '',
     this.cancelled = false,
+    this.lineId = '',
+    this.subtotal,
+    this.proposedSubstitute,
+    this.actualLabel = '',
   });
 
   final String dishId;
@@ -912,6 +916,16 @@ class OrderLine {
   final num unitAmount;
   final String substitutedFor;
   final bool cancelled;
+  /// The order line's own id (for answering about a replacement).
+  final String lineId;
+  /// What the line costs now (after weighing or a replacement); null on old orders.
+  final num? subtotal;
+  /// "Ask me first": what the shop offers instead (`name`, `subtotal_rwf`, `quantity_label`), waiting for a yes or no.
+  final Map<String, dynamic>? proposedSubstitute;
+  /// Weighed by the shop: "0.93 kg".
+  final String actualLabel;
+
+  num get total => subtotal ?? price * quantity;
 
   /// "1.5 kg Tomatoes" or "2x Brochette".
   String get label => '${measureUnits.contains(unit) ? quantityText(quantity, unit, unitAmount) : '${quantity}x'} $name';
@@ -995,6 +1009,10 @@ class CustomerOrder {
         unitAmount: _num(item['unit_amount'], 1),
         substitutedFor: _str(item['substituted_for']),
         cancelled: item['service_status'] == 'cancelled',
+        lineId: _str(item['id']),
+        subtotal: item['subtotal_rwf'] is num ? item['subtotal_rwf'] as num : null,
+        proposedSubstitute: item['proposed_substitute'] is Map ? Map<String, dynamic>.from(item['proposed_substitute'] as Map) : null,
+        actualLabel: _str(item['actual_label']),
       ),
   ];
 

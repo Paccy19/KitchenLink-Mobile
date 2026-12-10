@@ -42,7 +42,7 @@ class _StoreScreenState extends ConsumerState<StoreScreen> {
   @override
   Widget build(BuildContext context) {
     final ws = ref.watch(workspaceProvider).value;
-    final tab = _tab ?? widget.initialTab ?? ((ws?.can('store.products') ?? true) ? 'products' : 'orders');
+    final tab = _tab ?? widget.initialTab ?? ((ws?.can('products.view') ?? true) ? 'products' : 'orders');
     final grocery = serviceOfType(ref.watch(vendorProvider).vendorType) == 'grocery';
     return Scaffold(
       appBar: AppBar(title: Text(grocery ? 'Shop' : 'Store')),
@@ -98,6 +98,23 @@ class _OrdersTabState extends ConsumerState<_OrdersTab> {
   }
 
   /// An item ran out: replace it (if the customer allowed it) or take it off.
+  /// Sold by weight or volume: what the scale shows. The customer pays for that, never more.
+  Future<void> _weigh(Json order, Json line) async {
+    final text = await askText(
+      context,
+      title: 'Weigh ${str(line['name'])}',
+      hint: 'Ordered ${str(line['quantity_label'])}: what the scale shows, in ${str(line['unit'])}',
+      okLabel: 'Confirm weight',
+    );
+    final amount = num.tryParse((text ?? '').replaceAll(',', '.'));
+    if (amount == null || amount <= 0 || !mounted) return;
+    final res = await runAction(context, () async => asJson(await ref.read(apiClientProvider).post('/vendor/store/orders/${order['id']}/items/${line['id']}/weight', data: {'actual_amount': amount})));
+    if (res == null || !mounted) return;
+    final refund = intOf(res['refund_rwf']);
+    showSuccess(context, refund > 0 ? 'Weighed ${str(res['actual_label'])}: ${formatRwf(refund)} goes back to the customer.' : 'Weighed ${str(res['actual_label'])}. The price stays what the customer agreed to.');
+    ref.invalidate(moduleGetProvider(_key));
+  }
+
   Future<void> _unavailable(Json order, Json line) async {
     final result = await Navigator.of(context).push<Json>(MaterialPageRoute(builder: (_) => _UnavailableScreen(order: order, line: line)));
     if (result == null || !mounted) return;
@@ -106,6 +123,8 @@ class _OrdersTabState extends ConsumerState<_OrdersTab> {
       context,
       boolOf(result['cancelled'])
           ? 'Nothing was left in the order, so it was cancelled.'
+          : boolOf(result['proposed'])
+          ? 'Offered to the customer. Mark the order ready once they answer; if they don’t, take the item off.'
           : '${refund > 0 ? '${formatRwf(refund)} goes back to the customer. ' : ''}The customer has been told.',
     );
     ref.invalidate(moduleGetProvider(_key));
@@ -204,12 +223,22 @@ class _OrdersTabState extends ConsumerState<_OrdersTab> {
                       Text('Replaces ${str(l['substituted_for'])}', style: theme.textTheme.bodySmall?.copyWith(color: Colors.blue.shade700))
                     else if (boolOf(l['cancelled']))
                       Text('Not available: taken off the order', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error))
+                    else if (l['proposed_substitute'] is Map)
+                      Text('Offered ${str((l['proposed_substitute'] as Map)['name'])}: waiting for the customer’s answer', style: theme.textTheme.bodySmall?.copyWith(color: Colors.amber.shade800, fontWeight: FontWeight.w700))
                     else if (str(l['substitution']).isNotEmpty)
-                      Text(l['substitution'] == 'similar' ? 'If out: replace with something similar' : 'If out: do not replace', style: theme.textTheme.bodySmall),
+                      Text(_substitutionText[str(l['substitution'])] ?? '', style: theme.textTheme.bodySmall),
+                    if (boolOf(l['weighed']) && !boolOf(l['cancelled']))
+                      Text('Weighed: ${str(l['actual_label'])}', style: theme.textTheme.bodySmall?.copyWith(color: Colors.green.shade700)),
                   ]),
                 ),
                 Text(formatRwf(intOf(l['subtotal_rwf'])), style: const TextStyle(fontWeight: FontWeight.w700)),
-                if (!boolOf(l['cancelled']) && str(l['substituted_for']).isEmpty && ['pending', 'accepted', 'preparing'].contains(status) && (ref.watch(workspaceProvider).value?.can('store.orders') ?? true))
+                if (!boolOf(l['cancelled']) && _weighedUnits.contains(str(l['unit'])) && !boolOf(l['weighed']) && l['proposed_substitute'] == null && ['pending', 'accepted', 'preparing'].contains(status) && (ref.watch(workspaceProvider).value?.can('picking.confirm_items') ?? true))
+                  IconButton(
+                    tooltip: trn('Weigh ${str(l['name'])}'),
+                    icon: const Icon(Icons.scale_outlined, size: 20),
+                    onPressed: () => _weigh(o, l),
+                  ),
+                if (!boolOf(l['cancelled']) && str(l['substituted_for']).isEmpty && ['pending', 'accepted', 'preparing'].contains(status) && (ref.watch(workspaceProvider).value?.can('picking.report_unavailable') ?? true))
                   IconButton(
                     tooltip: trn('${str(l['name'])} is not available'),
                     icon: const Icon(Icons.remove_shopping_cart_outlined, size: 20),
@@ -261,7 +290,9 @@ class _ProductsTabState extends ConsumerState<_ProductsTab> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final canEdit = ref.watch(workspaceProvider).value?.can('store.products') ?? false;
+    final ws = ref.watch(workspaceProvider).value;
+    final canEdit = ws?.can('products.create') ?? false;
+    _perms = ws;
     final data = ref.watch(moduleGetProvider(_key));
     return Scaffold(
       floatingActionButton: canEdit
@@ -305,7 +336,15 @@ class _ProductsTabState extends ConsumerState<_ProductsTab> {
     );
   }
 
-  Widget _product(ThemeData theme, Json p, bool canEdit) {
+  // Who may do what on a product card (the server checks each change again).
+  KitchenWorkspace? _perms;
+  bool _can(String permission) => _perms?.can(permission) ?? false;
+  static const _editPermissions = ['products.update', 'products.publish', 'products.manage_selling_price', 'products.manage_availability', 'products.manage_variants', 'stock.thresholds'];
+  static const _stockPermissions = ['stock.add', 'stock.remove', 'stock.adjust', 'stock.write_off'];
+
+  Widget _product(ThemeData theme, Json p, bool canCreate) {
+    final canEdit = _editPermissions.any(_can);
+    final canStock = _stockPermissions.any(_can);
     final range = asJson(p['price_range']);
     final from = intOf(range['from']);
     final to = intOf(range['to']);
@@ -343,14 +382,14 @@ class _ProductsTabState extends ConsumerState<_ProductsTab> {
           if (boolOf(p['is_featured'])) const StatusChip(label: 'Featured', dense: true),
           StatusChip(label: '${intOf(p['sold_count'])} sold', dense: true),
         ]),
-        if (canEdit) ...[
+        if (canEdit || canStock || _can('stock.movements') || _can('products.delete')) ...[
           const SizedBox(height: 10),
           Row(children: [
-            Expanded(child: OutlinedButton.icon(onPressed: () => _edit(p), icon: const Icon(Icons.edit_outlined, size: 18), label: const Text('Edit'))),
+            if (canEdit) Expanded(child: OutlinedButton.icon(onPressed: () => _edit(p), icon: const Icon(Icons.edit_outlined, size: 18), label: const Text('Edit'))) else const Spacer(),
             if (boolOf(p['track_stock'])) ...[
               const SizedBox(width: 8),
-              OutlinedButton.icon(onPressed: () => _adjust(p), icon: const Icon(Icons.inventory_outlined, size: 18), label: const Text('Stock')),
-              IconButton(
+              if (canStock) OutlinedButton.icon(onPressed: () => _adjust(p), icon: const Icon(Icons.inventory_outlined, size: 18), label: const Text('Stock')),
+              if (_can('stock.movements')) IconButton(
                 tooltip: trn('Stock history of ${str(p['name'])}'),
                 icon: const Icon(Icons.history_rounded),
                 onPressed: () {
@@ -359,7 +398,7 @@ class _ProductsTabState extends ConsumerState<_ProductsTab> {
                 },
               ),
             ],
-            IconButton(
+            if (_can('products.delete')) IconButton(
               tooltip: trn('Remove ${str(p['name'])}'),
               icon: Icon(Icons.delete_outline, color: theme.colorScheme.error),
               onPressed: () async {
@@ -839,7 +878,9 @@ class _UnavailableScreenState extends ConsumerState<_UnavailableScreen> {
   String? _variant;
   bool _busy = false;
 
-  bool get _allowed => widget.line['substitution'] == 'similar';
+  // 'similar': replace now; 'ask': offer it and the customer decides.
+  bool get _allowed => const ['similar', 'ask'].contains(widget.line['substitution']);
+  bool get _ask => widget.line['substitution'] == 'ask';
 
   Future<void> _send(Map<String, dynamic> body) async {
     setState(() => _busy = true);
@@ -870,7 +911,9 @@ class _UnavailableScreenState extends ConsumerState<_UnavailableScreen> {
         ),
         const SizedBox(height: 10),
         if (_allowed) ...[
-          const Text('The customer said: replace it with something similar. Pick a replacement, or take it off. They never pay more than they ordered: a cheaper one refunds the difference.'),
+          Text(_ask
+              ? 'The customer said: ask me first. Pick a replacement to offer them, or take it off. They answer yes or no; they never pay more than they ordered.'
+              : 'The customer said: replace it with something similar. Pick a replacement, or take it off. They never pay more than they ordered: a cheaper one refunds the difference.'),
           const SizedBox(height: 10),
           TextField(
             decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: trn('Find a similar product')),
@@ -919,7 +962,7 @@ class _UnavailableScreenState extends ConsumerState<_UnavailableScreen> {
           FilledButton.icon(
             onPressed: _product == null || _busy ? null : () => _send({'substitute_product_id': _product, 'substitute_variant_id': ?_variant}),
             icon: const Icon(Icons.swap_horiz_rounded),
-            label: const Text('Replace'),
+            label: Text(_ask ? 'Offer to the customer' : 'Replace'),
           ),
         ] else
           Text("The customer said: do not replace it. It will be taken off the order${widget.order['payment_status'] == 'paid' ? ' and refunded' : ''}."),
@@ -944,14 +987,16 @@ class _CategoriesTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final canEdit = ref.watch(workspaceProvider).value?.can('store.products') ?? false;
+    final ws = ref.watch(workspaceProvider).value;
+    final canAdd = ws?.can('categories.create') ?? false;
+    final canEdit = (ws?.can('categories.update') ?? false) || (ws?.can('categories.delete') ?? false);
     final data = ref.watch(moduleGetProvider(_key));
     final api = ref.read(apiClientProvider);
     void reload() => ref.invalidate(moduleGetProvider(_key));
     return RefreshIndicator(
       onRefresh: () async => reload(),
       child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
-        if (canEdit)
+        if (canAdd)
           FilledButton.icon(
             onPressed: () async {
               final name = await askText(context, title: 'New category', hint: 'e.g. Coffee beans', okLabel: 'Add');
@@ -1011,3 +1056,13 @@ class _CategoriesTab extends ConsumerWidget {
     );
   }
 }
+
+/// What the customer chose if an item runs out.
+const _substitutionText = {
+  'similar': 'If out: replace with something similar',
+  'ask': 'If out: ask the customer first',
+  'none': 'If out: do not replace',
+};
+
+/// Sold by weight or volume: weighed while picking.
+const _weighedUnits = ['kg', 'g', 'litre', 'ml'];

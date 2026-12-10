@@ -28,7 +28,7 @@ class KitchenWorkspace {
   bool get seesDeliveries => canAny([...deliveryCoordinator, 'delivery.drive']);
   bool get coordinatesDeliveries => canAny(deliveryCoordinator);
   bool get assignsCouriers => canAny(['delivery.assign_workers', 'delivery.create_assignments', 'delivery.change_assignments']);
-  bool get seesStore => canAny(['store.view', 'store.products', 'store.orders']);
+  bool get seesStore => canAny(['products.view', 'stock.view', 'picking.view_tasks']);
   bool get seesProgrammes => isAdmin || permissions.any((p) => p.startsWith('programmes.'));
   bool get seesBookings => canAny(['reservations.view', 'tables.sessions_view', 'reservations.active_sessions', 'tables.seat', 'events.view', 'events.orders']);
   /// The report builder (`GET /vendor/reports/preview`): the same list the
@@ -36,7 +36,7 @@ class KitchenWorkspace {
   bool get seesReports => canAny(const [
         'reports.sales', 'reports.orders', 'reports.financial', 'finance.revenue', 'finance.transactions',
         'reports.payments', 'invoices.cashier_reports', 'reports.inventory', 'inventory.reports',
-        'reports.employees', 'staff.view_performance', 'reservations.view', 'programmes.view', 'store.view',
+        'reports.employees', 'staff.view_performance', 'reservations.view', 'programmes.view', 'products.view',
         'reports.products', 'reports.customers', 'customers.view', 'orders.history',
       ]);
 

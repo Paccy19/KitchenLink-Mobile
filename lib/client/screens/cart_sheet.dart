@@ -307,14 +307,18 @@ class _LineTile extends StatelessWidget {
               Text(rwf(line.price * line.quantity), style: kText(14, weight: w900, color: K.brown750).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
               // Groceries: what the shop does if it runs out.
               if (line.isProduct && line.substitution != null)
-                InkWell(
-                  onTap: () => cart.setSubstitution(line.dishId, line.substitution == 'none' ? 'similar' : 'none'),
+                PopupMenuButton<String>(
+                  tooltip: trn('If ${line.name} runs out'),
+                  initialValue: line.substitution,
+                  onSelected: (value) => cart.setSubstitution(line.dishId, value),
+                  itemBuilder: (_) => [
+                    for (final entry in _substitutionText.entries) PopupMenuItem(value: entry.key, child: Text(entry.value)),
+                  ],
                   child: Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(line.substitution == 'none' ? Icons.check_box_outline_blank_rounded : Icons.check_box_rounded, size: 16, color: K.brown700),
-                      const SizedBox(width: 4),
-                      Flexible(child: Text('If out, replace with something similar', style: kText(11, color: K.stone500))),
+                      Flexible(child: Text('If out: ${_substitutionText[line.substitution] ?? _substitutionText['similar']}', style: kText(11, color: K.stone500))),
+                      Icon(Icons.arrow_drop_down_rounded, size: 18, color: K.brown700),
                     ]),
                   ),
                 ),
@@ -331,3 +335,10 @@ class _LineTile extends StatelessWidget {
     );
   }
 }
+
+/// What the shop does if a grocery runs out (the customer picks one).
+const _substitutionText = {
+  'similar': 'replace with something similar',
+  'ask': 'ask me first',
+  'none': "don't replace, refund me",
+};
