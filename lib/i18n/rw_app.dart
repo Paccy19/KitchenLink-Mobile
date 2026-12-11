@@ -2,6 +2,16 @@
 /// rw_phrases.dart). Same rule: the English exactly as it shows, then its
 /// Kinyarwanda. Names, numbers and amounts stay as they are.
 const Map<String, String> rwAppPhrases = {
+  'Stocktake': 'Ibarura',
+  'Show': 'Erekana',
+  'Each difference is applied to the stock now.': 'Buri kinyuranyo gishyirwa mu bubiko ubu.',
+  'Nothing changes in the stock.': 'Nta gihinduka mu bubiko.',
+  'Cancel it': 'Rihagarike',
+  'Record return': 'Andika ibyagaruwe',
+  'What should be counted again?': 'Ni iki cyongera kubarwa?',
+  'Why is the return refused?': 'Kuki ibyagaruwe byanzwe?',
+  'Pick what came back and say why.': 'Hitamo ibyagaruwe kandi uvuge impamvu.',
+  'e.g. Sour milk, unopened tray': 'urugero: Amata yashwanyutse, igikoresho kidafunguye',
   'Cost price (RWF, optional)': 'Igiciro waguzeho (RWF, si ngombwa)',
   'On promotion': 'Biri kuri poromosiyo',
   "Bookings": "Ibyafashwe",
@@ -1793,6 +1803,23 @@ typedef RwPattern = (RegExp, String Function(RegExpMatch m, String Function(Stri
 
 /// Phrases with a number or a name inside.
 final List<RwPattern> rwAppPatterns = [
+  // Shop stocktakes and returns.
+  (RegExp(r'^(\d+) of (\d+) counted · (\d+) differ$'), (m, t) => '${m[1]} kuri ${m[2]} byabaruwe · ${m[3]} bitandukanye'),
+  (RegExp(r'^(\d+) of (\d+) counted$'), (m, t) => '${m[1]} kuri ${m[2]} byabaruwe'),
+  (RegExp(r'^(\d+) differ$'), (m, t) => '${m[1]} bitandukanye'),
+  (RegExp(r'^(.+) at cost$'), (m, t) => '${m[1]} ku giciro waguzeho'),
+  (RegExp(r'^System: (.+)$'), (m, t) => 'Sisitemu: ${m[1]}'),
+  (RegExp(r'^Sent back: (.+)$'), (m, t) => 'Byagaruwe: ${m[1]}'),
+  (RegExp(r'^Refused: (.+)$'), (m, t) => 'Byanzwe: ${m[1]}'),
+  (RegExp(r'^Return from (.+)$'), (m, t) => 'Ibyagaruwe kuri ${m[1]}'),
+  (RegExp(r'^Approve (.+)\?$'), (m, t) => 'Emeza ${m[1]}?'),
+  (RegExp(r'^Refuse (RT-\d+)$'), (m, t) => 'Yanga ${m[1]}'),
+  (RegExp(r'^Cancel (ST-\d+)\?$'), (m, t) => 'Hagarika ${m[1]}?'),
+  (RegExp(r'^(.+) goes back to the customer\.$'), (m, t) => '${m[1]} asubizwa umukiriya.'),
+  (RegExp(r'^Bought (.+) · (.+) each · up to (\d+) can come back$'), (m, t) => 'Byaguzwe ${m[1]} · ${m[2]} kimwe · ${m[3]} ni byo byagaruka'),
+  (RegExp(r'^Return (RT-\d+) recorded: (.+)\. Someone allowed to approve returns approves it\.$'), (m, t) => 'Ibyagaruwe ${m[1]} byanditswe: ${m[2]}. Uwemerewe kwemeza ibyagaruwe ni we ubyemeza.'),
+  (RegExp(r'^(.+) back through KitchenLink$'), (m, t) => '${m[1]} bisubizwa binyuze kuri KitchenLink'),
+  (RegExp(r'^(.+) back at the till$'), (m, t) => '${m[1]} bisubizwa kuri kesi'),
   // Shop products: cost, open orders, expiry and promotions.
   (RegExp(r'^Costs you (.+?)(?: · margin (-?\d+)%)?$'), (m, t) => 'Bigutwara ${m[1]}${m[2] != null ? ' · inyungu ${m[2]}%' : ''}'),
   (RegExp(r'^(\d+) in open orders$'), (m, t) => '${m[1]} biri muri komande zitararangira'),

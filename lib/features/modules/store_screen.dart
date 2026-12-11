@@ -15,6 +15,7 @@ import '../../ui/vendor_types.dart' show serviceOfType;
 import '../auth/application/session.dart';
 import '../workspace/workspace.dart';
 import 'module_common.dart';
+import 'shop_counts_returns.dart';
 
 // GROCERIES: products are sold in steps (one quantity = unit_amount unit).
 const _units = ['piece', 'kg', 'g', 'litre', 'ml', 'pack', 'tray', 'bunch', 'dozen'];
@@ -55,7 +56,13 @@ class _StoreScreenState extends ConsumerState<StoreScreen> {
           ),
         ),
         PillTabs(
-          tabs: const [('products', 'Products'), ('categories', 'Categories'), ('orders', 'Orders')],
+          tabs: [
+            ('products', 'Products'),
+            ('categories', 'Categories'),
+            ('orders', 'Orders'),
+            if ((ws?.can('stock.count') ?? false) || (ws?.can('stock.approve_counts') ?? false)) ('stocktakes', 'Stocktakes'),
+            if (ws?.can('returns.view') ?? false) ('returns', 'Returns'),
+          ],
           selected: tab,
           onSelect: (t) => setState(() => _tab = t),
         ),
@@ -63,6 +70,8 @@ class _StoreScreenState extends ConsumerState<StoreScreen> {
           child: switch (tab) {
             'orders' => const _OrdersTab(),
             'categories' => const _CategoriesTab(),
+            'stocktakes' => const StocktakesTab(),
+            'returns' => const ReturnsTab(),
             _ => const _ProductsTab(),
           },
         ),
@@ -259,6 +268,18 @@ class _OrdersTabState extends ConsumerState<_OrdersTab> {
                   : OutlinedButton(onPressed: _busy != null ? null : () => _advance(o, str(n['id'])), child: Text(str(n['label']))),
           ]),
         ],
+        if (o['status'] == 'delivered' && (ref.watch(workspaceProvider).value?.can('returns.create') ?? false))
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => ReturnScreen(order: o)));
+                if (saved == true) ref.invalidate(moduleGetProvider(_key));
+              },
+              icon: const Icon(Icons.undo_rounded, size: 18),
+              label: const Text('Record a return'),
+            ),
+          ),
         if (status == 'ready')
           Padding(
             padding: const EdgeInsets.only(top: 6),
