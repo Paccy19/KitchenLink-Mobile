@@ -14,6 +14,7 @@ import '../location.dart';
 import '../market_models.dart' show rwf;
 import '../market_nav.dart';
 import '../widgets/cards.dart';
+import '../widgets/service_scene.dart';
 
 /// KitchenLink's three services (the website's ServiceSwitcher, GroceriesPage
 /// and TaxiPage): Food is the home screen, Groceries lists the grocery shops
@@ -29,7 +30,8 @@ const _services = [
   (code: 'taxi', label: 'Taxi', icon: Icons.local_taxi_outlined),
 ];
 
-/// Food, Groceries, Taxi. [active] is the service on screen.
+/// Food, Groceries, Taxi, each with a small drawn scene of what it does
+/// ([ServiceScene], the website's ServiceScene). [active] is the service on screen.
 class ServiceSwitcher extends StatelessWidget {
   const ServiceSwitcher({super.key, this.active = 'food'});
   final String active;
@@ -55,18 +57,27 @@ class ServiceSwitcher extends StatelessWidget {
               child: Semantics(
                 button: true,
                 selected: s.code == active,
+                label: tr(s.label),
+                excludeSemantics: true,
                 child: Material(
-                  color: s.code == active ? K.strong : K.surface,
+                  color: s.code == active ? K.strong : ServiceScene.tint(s.code, Theme.of(context).brightness),
                   borderRadius: BorderRadius.circular(18),
+                  clipBehavior: Clip.antiAlias,
+                  elevation: s.code == active ? 3 : 0,
+                  shadowColor: K.strong.withValues(alpha: 0.4),
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(18),
                     onTap: () => _open(context, s.code),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(s.icon, size: 24, color: s.code == active ? K.onStrong : K.brown700),
-                        const SizedBox(height: 4),
-                        Text(s.label, style: kText(13, weight: FontWeight.w800, color: s.code == active ? K.onStrong : K.gray900)),
+                    child: SizedBox(
+                      height: 96,
+                      child: Stack(children: [
+                        Positioned.fill(child: ServiceScene(code: s.code, selected: s.code == active)),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 10, 8, 0),
+                          child: Text(
+                            s.label,
+                            style: kText(14, weight: FontWeight.w900, color: s.code == active ? K.onStrong : K.gray900),
+                          ),
+                        ),
                       ]),
                     ),
                   ),

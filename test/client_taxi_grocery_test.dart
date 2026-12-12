@@ -19,7 +19,7 @@ import 'package:kitchenlink_mobile/client/screens/taxi_screens.dart';
 class FakeBackend {
   final calls = <String>[];
   final bodies = <String, Map<String, dynamic>>{};
-  String bookingStatus = 'accepted';
+  String bookingStatus = 'pending_payment';
   Map<String, dynamic>? review;
   bool substitutionAnswered = false;
 
@@ -29,18 +29,19 @@ class FakeBackend {
         'id': 'b1',
         'reference': 'TB-000001',
         'status': bookingStatus,
-        'status_label': bookingStatus == 'accepted' ? 'Accepted: confirm your seat' : 'Confirmed',
+        'status_label': bookingStatus == 'pending_payment' ? 'Waiting for your payment' : 'Booked',
         'seats': 1,
-        'contribution_rwf': 1500,
+        'total_rwf': 1500,
+        'distance_m': 9800,
         'pickup': {'latitude': -1.948, 'longitude': 30.017, 'label': 'Nyabugogo'},
         'dropoff': {'latitude': -1.958, 'longitude': 30.119, 'label': 'Remera'},
-        'payment_method': bookingStatus == 'accepted' ? null : 'mobile_money',
-        'payment_status': bookingStatus == 'accepted' ? 'unpaid' : 'paid',
-        'pickup_code': bookingStatus == 'accepted' ? null : '4821',
-        'allowed_actions': bookingStatus == 'accepted' ? ['confirm', 'cancel'] : ['cancel'],
+        'payment_method': 'mobile_money',
+        'payment_status': bookingStatus == 'pending_payment' ? 'failed' : 'paid',
+        'pickup_code': bookingStatus == 'pending_payment' ? null : '4821',
+        'allowed_actions': bookingStatus == 'pending_payment' ? ['pay', 'cancel'] : ['cancel'],
         'can_message': false,
         'history': [
-          {'status': 'requested', 'note': 'Seat requested', 'at': '2026-12-10T05:00:00.000Z'},
+          {'status': 'pending_payment', 'note': 'Booked: waiting for the payment', 'at': '2026-12-10T05:00:00.000Z'},
         ],
         'journey': {
           'id': 'j1',
@@ -56,6 +57,24 @@ class FakeBackend {
           },
         },
       };
+
+  static const ride = {
+    'id': 'j1',
+    'status': 'published',
+    'origin': {'latitude': -1.948, 'longitude': 30.017, 'address': 'Nyabugogo'},
+    'destination': {'latitude': -1.958, 'longitude': 30.119, 'address': 'Remera'},
+    'departure_at': '2026-12-10T07:00:00.000Z',
+    'seats_available': 2,
+    'seats_total': 3,
+    'route_distance_m': 9800,
+    'route_duration_s': 1500,
+    'price_per_seat_rwf': 1500,
+    'route': [
+      [30.017, -1.948],
+      [30.119, -1.958],
+    ],
+    'driver': {'name': 'Eric', 'verified': true, 'vehicle': {'make': 'Toyota', 'model': 'Corolla', 'colour': 'Silver'}},
+  };
 
   static const product = {
     'id': 'p1',
@@ -101,7 +120,15 @@ class FakeBackend {
         });
       case ('GET', '/taxi/bookings/b1'):
         return _json(booking);
-      case ('POST', '/taxi/bookings/b1/confirm'):
+      case ('GET', '/taxi/rides'):
+        return _json({
+          'rides': [ride],
+        });
+      case ('POST', '/taxi/journeys/j1/quote'):
+        return _json({'journey_id': 'j1', 'seats': body['seats'], 'distance_m': 9800, 'price_per_seat_rwf': 1500, 'total_rwf': 1500 * (body['seats'] as int)});
+      case ('POST', '/taxi/journeys/j1/bookings'):
+        return _json(booking);
+      case ('POST', '/taxi/bookings/b1/pay'):
         bookingStatus = 'confirmed';
         return _json(booking);
       case ('GET', '/vendors/g1/store'):
@@ -252,21 +279,36 @@ Future<void> run(WidgetTester tester, FakeBackend backend, Widget home, Future<v
 }
 
 void main() {
-  testWidgets('a rider confirms an accepted seat with mobile money, then sees the pickup code', (tester) async {
+  testWidgets('the Taxi home lists the rides; a rider books a seat priced by distance and pays in the app', (tester) async {
     final backend = FakeBackend();
-    await run(tester, backend, const TaxiBookingScreen(bookingId: 'b1'), () async {
-      expect(find.text('Accepted: confirm your seat'), findsOneWidget);
+    await run(tester, backend, const TaxiScreen(), () async {
+      expect(find.text('Nyabugogo → Remera'), findsOneWidget);
       expect(find.text('Eric'), findsOneWidget);
       expect(find.text('RWF 1,500'), findsOneWidget);
-      await tapText(tester, 'Confirm my seat');
-      expect(find.text('Mobile money now'), findsOneWidget);
+      await tapText(tester, 'Book a seat');
+      expect(backend.bodies['POST /taxi/journeys/j1/quote'], {'seats': 1});
+      expect(find.text('You pay'), findsOneWidget);
       // The account's number is filled in, like food checkout.
       expect(find.widgetWithText(TextField, '+250788123456'), findsOneWidget);
-      await tapText(tester, 'Confirm and pay');
+      await tapText(tester, 'Pay RWF 1,500');
       await settle(tester);
-      expect(backend.bodies['POST /taxi/bookings/b1/confirm'], {'payment_method': 'mobile_money', 'phone': '+250788123456'});
-      expect(find.text('4821'), findsOneWidget, reason: 'the pickup code shows once the seat is confirmed');
-      expect(find.text('Paid by mobile money (held until the ride ends)'), findsOneWidget);
+      expect(backend.bodies['POST /taxi/journeys/j1/bookings'], {'seats': 1, 'phone': '+250788123456'});
+      expect(find.text('Waiting for your payment'), findsOneWidget, reason: 'the booking opens, waiting for the payment');
+    });
+  });
+
+  testWidgets('an unpaid booking can be paid again; once paid the pickup code shows', (tester) async {
+    final backend = FakeBackend();
+    await run(tester, backend, const TaxiBookingScreen(bookingId: 'b1'), () async {
+      expect(find.text('Waiting for your payment'), findsOneWidget);
+      expect(find.text('Pay to keep your seat: unpaid seats are freed after 15 minutes.'), findsOneWidget);
+      await tapText(tester, 'Pay RWF 1,500');
+      expect(find.widgetWithText(TextField, '+250788123456'), findsOneWidget);
+      await tapText(tester, 'Pay RWF 1,500');
+      await settle(tester);
+      expect(backend.bodies['POST /taxi/bookings/b1/pay'], {'phone': '+250788123456'});
+      expect(find.text('4821'), findsOneWidget, reason: 'the pickup code shows once the seat is paid');
+      expect(find.text('Your seat is booked.'), findsOneWidget);
     });
   });
 

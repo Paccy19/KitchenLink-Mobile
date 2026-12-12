@@ -205,7 +205,8 @@ class _OverviewState extends State<_Overview> {
               title: 'Rules (server settings)',
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 for (final line in [
-                  'Platform fee: ${policy['platform_fee_percent']}% of each contribution.',
+                  'Fares: by road distance, with the delivery fee prices (Settings → Delivery fee). Paid in the app.',
+                  'Platform fee: ${policy['platform_fee_percent']}% of each fare.',
                   'Free cancellation until ${policy['free_cancel_minutes']} minutes before departure; later, ${policy['late_cancel_fee_percent']}% goes to the driver.',
                   'No-show: ${policy['no_show_fee_percent']}% goes to the driver.',
                   'Disputes can be opened up to ${policy['dispute_window_hours']} hours after a ride.',
@@ -258,7 +259,7 @@ class _JourneysState extends _ListTabState<_Journeys> {
               ]),
               Text(
                 '${jstr(jmap(j['driver'])['name'])} (${jstr(jmap(j['driver'])['phone'])}) · ${jstr(jmap(j['vehicle'])['plate_number'])} · leaves ${formatDate(j['departure_at'])} · '
-                '${jint(j['seats_available'])}/${jint(j['seats_total'])} seats free · ${formatRwf(j['contribution_rwf'])} a seat',
+                '${jint(j['seats_available'])}/${jint(j['seats_total'])} seats free${j['price_per_seat_rwf'] != null ? ' · ${formatRwf(j['price_per_seat_rwf'])} a seat the whole way' : ''}',
                 style: TextStyle(fontSize: 12, color: p.muted),
               ),
               if (j['driver_location'] is Map)
@@ -312,7 +313,7 @@ class _BookingsState extends _ListTabState<_Bookings> {
                   ToneBadge(jstr(b['status_label'], jstr(b['status'])), tone: b['status'] == 'disputed' ? Tone.red : Tone.slate),
                 ]),
                 Text(
-                  '${formatRwf(b['contribution_rwf'])} · ${jstr(b['payment_method'], 'not chosen')} · ${jstr(b['payment_status'])}'
+                  '${formatRwf(b['total_rwf'])}${jint(b['distance_m']) > 0 ? ' · ${(jint(b['distance_m']) / 1000).toStringAsFixed(1)} km' : ''} · ${jstr(b['payment_method'], 'not chosen')} · ${jstr(b['payment_status'])}'
                   '${jint(b['paid_rwf']) > 0 ? ' · paid ${formatRwf(b['paid_rwf'])}' : ''}${jint(b['refunded_rwf']) > 0 ? ' · refunded ${formatRwf(b['refunded_rwf'])}' : ''}',
                   style: TextStyle(fontSize: 12, color: p.muted),
                 ),
@@ -373,7 +374,7 @@ class _BookingScreenState extends State<_BookingScreen> {
       appBar: AppBar(title: Text(jstr(b['reference']))),
       body: ListView(padding: const EdgeInsets.all(16), children: spaced([
         Text('Passenger: ${jstr(passenger['name'])} (${jstr(passenger['phone'])}) · Driver: ${jstr(driver['name'])} (${jstr(driver['phone'])})', style: small()),
-        Text('${jstr(jmap(b['pickup'])['label'], 'Pickup')} → ${jstr(jmap(b['dropoff'])['label'], 'Drop-off')} · ${jint(b['seats'])} seat(s) · ${formatRwf(b['contribution_rwf'])}', style: small(p.muted)),
+        Text('${jstr(jmap(b['pickup'])['label'], 'Pickup')} → ${jstr(jmap(b['dropoff'])['label'], 'Drop-off')} · ${jint(b['seats'])} seat(s) · ${formatRwf(b['total_rwf'])}', style: small(p.muted)),
         Text(
           'Payment: ${jstr(b['payment_method'], 'not chosen')} · ${jstr(b['payment_status'])} · paid ${formatRwf(b['paid_rwf'])} · fee kept ${formatRwf(b['fee_rwf'])} · '
           'refunded ${formatRwf(b['refunded_rwf'])} · driver got ${formatRwf(b['driver_earning_rwf'])}',

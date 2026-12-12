@@ -2,6 +2,14 @@
 /// rw_phrases.dart). Same rule: the English exactly as it shows, then its
 /// Kinyarwanda. Names, numbers and amounts stay as they are.
 const Map<String, String> rwAppPhrases = {
+  // Taxi, simple version (the phone's own wording).
+  'a seat the whole way': 'umwanya urugendo rwose',
+  'Notes for passengers (luggage, music…)': 'Icyo ubwira abagenzi (imizigo, umuziki…)',
+  'Going somewhere anyway? Post your ride: passengers see it on the Taxi page and book a seat.': 'Hari aho ugiye? Tangaza urugendo rwawe: abagenzi barubona ku rupapuro rwa Tagisi bagafata umwanya.',
+  'No journeys yet. Post a ride you are making: passengers see it on the Taxi page and book a seat.': 'Nta ngendo ziraba. Tangaza urugendo ugiye gukora: abagenzi barubona ku rupapuro rwa Tagisi bagafata umwanya.',
+  'No rides yet. Pick a ride going your way on the Taxi page.': 'Nta ngendo ziraba. Hitamo urugendo rugana iyo ujya ku rupapuro rwa Tagisi.',
+  'KitchenLink prices each passenger by distance, like delivery, and pays you after the ride.': 'KitchenLink igena igiciro cya buri mugenzi ukurikije intera, nk’uko bigenda ku kuzana ibiryo, ikakwishyura nyuma y’urugendo.',
+  'not paid yet': 'ntirarishyurwa',
   'Selling…': 'Biragurishwa…',
   'Stocktake': 'Ibarura',
   'Show': 'Erekana',
@@ -1804,7 +1812,21 @@ typedef RwPattern = (RegExp, String Function(RegExpMatch m, String Function(Stri
 
 /// Phrases with a number or a name inside.
 final List<RwPattern> rwAppPatterns = [
+  // Taxi: rides list and booking.
+  (RegExp(r'^Leaves (.+) · (\d+) seats? left$'), (m, t) => 'Ihaguruka ${m[1]} · hasigaye imyanya ${m[2]}'),
+  (RegExp(r'^Leaves (.+) · (\d+) seats? · (.+)$'), (m, t) => 'Ihaguruka ${m[1]} · imyanya ${m[2]} · ${m[3]}'),
+  (RegExp(r'^No ride going to "(.+)" right now$'), (m, t) => 'Nta rugendo rugana "${m[1]}" ruhari ubu'),
+  (RegExp(r'^Pay (RWF [\d,]+)$'), (m, t) => 'Ishyura ${m[1]}'),
+  (RegExp(r'^(\d+) seats?$'), (m, t) => 'Imyanya ${m[1]}'),
+  (RegExp(r'^Start: (.+)$'), (m, t) => 'Intangiriro: ${m[1]}'),
+  (RegExp(r'^End: (.+)$'), (m, t) => 'Iherezo: ${m[1]}'),
+  (RegExp(r'^(\d+) booked( · (\d+) paying)?$'), (m, t) => 'Abafashe umwanya ${m[1]}${m[3] != null ? ' · abishyura ${m[3]}' : ''}'),
+  (RegExp(r'^(\d+) ended bookings? \(cancelled or not paid in time\)\.$'), (m, t) => 'Imyanya ${m[1]} yarangiye (yahagaritswe cyangwa ntiyishyuwe ku gihe).'),
   // Selling at the till.
+  // Shop stock & suppliers report.
+  (RegExp(r'^(\d+) products? without a cost price not counted$'), (m, t) => 'Ibicuruzwa ${m[1]} bidafite igiciro waguzeho ntibibarwa'),
+  (RegExp(r'^(\d+) days left$'), (m, t) => 'Hasigaye iminsi ${m[1]}'),
+  (RegExp(r'^(\d+) returned item\(s\) were damaged and did not go back on the shelf\.$'), (m, t) => 'Ibyagaruwe ${m[1]} byari byangiritse ntibyasubijwe mu bubiko.'),
   (RegExp(r'^Sold · (.+)$'), (m, t) => 'Byagurishijwe · ${m[1]}'),
   (RegExp(r'^Change: (.+)$'), (m, t) => 'Amafaranga asagutse: ${m[1]}'),
   (RegExp(r'^Complete sale · (.+)$'), (m, t) => 'Soza igurisha · ${m[1]}'),

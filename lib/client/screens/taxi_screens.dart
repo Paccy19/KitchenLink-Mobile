@@ -24,8 +24,10 @@ import 'service_screens.dart' show ServiceSwitcher;
 /// TAXI on the phone: the website's TaxiPage, TaxiBookingsPage,
 /// TaxiBookingPage, TaxiDrivePage, TaxiJourneyFormPage,
 /// TaxiDriverJourneyPage and TaxiEarningsPage. Until the service opens it
-/// says so; then "Find a ride", "My rides" and "Drive". The server decides
-/// prices, matches and which actions are allowed (`allowed_actions`).
+/// says so; then "Find a ride" (every ride going somewhere), "My rides" and
+/// "Drive". Booking is instant and paid in the app by mobile money; the
+/// server prices each seat by distance, like delivery, and decides which
+/// actions are allowed (`allowed_actions`).
 
 String _s(Object? v, [String fallback = '']) => v == null || '$v'.isEmpty ? fallback : '$v';
 num _n(Object? v) => v is num ? v : num.tryParse('$v') ?? 0;
@@ -134,7 +136,7 @@ class _TaxiScreenState extends State<TaxiScreen> {
     if (_open == false) return const _ComingSoon();
     final signedIn = context.watch<CustomerSession>().isSignedIn;
     final body = switch (_tab) {
-      'rides' => signedIn ? const _MyRides() : const _SignInFirst(message: 'Your seat requests and rides are kept in your account.'),
+      'rides' => signedIn ? const _MyRides() : const _SignInFirst(message: 'Your rides are kept in your account.'),
       'drive' => signedIn ? const _Drive() : const _SignInFirst(message: 'Driving uses your KitchenLink account.'),
       _ => const _FindRide(),
     };
@@ -191,9 +193,9 @@ class _ComingSoon extends StatelessWidget {
   const _ComingSoon();
 
   static const _steps = [
-    (icon: Icons.route_outlined, title: 'Drivers share their trips', text: 'People already driving from one place to another offer their free seats.'),
-    (icon: Icons.place_outlined, title: 'Find a ride going your way', text: 'Enter where you are and where you are going. We match you with drivers on your route.'),
-    (icon: Icons.event_seat_outlined, title: 'Request a seat', text: 'See the driver, the car, the pickup point and the price before you ask for a seat.'),
+    (icon: Icons.route_outlined, title: 'Drivers post their rides', text: 'People already driving somewhere offer their free seats.'),
+    (icon: Icons.place_outlined, title: 'Pick a ride going your way', text: 'Every upcoming ride is listed: where it goes, when it leaves, the driver and the car.'),
+    (icon: Icons.event_seat_outlined, title: 'Pay in the app', text: 'The price is set by distance, like delivery. Pay by Mobile Money and your seat is booked.'),
     (icon: Icons.verified_user_outlined, title: 'Verified drivers', text: 'Every driver and car is checked by KitchenLink before they can take passengers.'),
   ];
 
@@ -405,8 +407,9 @@ Widget _row(String label, String value, {bool strong = false}) => Padding(
       ]),
     );
 
-// ---------------------------------------------------------------- find a ride
+// ---------------------------------------------------------------- rides (the Taxi home)
 
+/// Every upcoming ride with a free seat, soonest first. "Where are you going?" filters by place.
 class _FindRide extends StatefulWidget {
   const _FindRide();
 
@@ -415,173 +418,118 @@ class _FindRide extends StatefulWidget {
 }
 
 class _FindRideState extends State<_FindRide> {
-  TaxiPlace? _from;
-  TaxiPlace? _to;
-  DateTime _when = DateTime.now();
-  int _seats = 1;
-  int _flex = 60;
-  bool _searching = false;
-  List<Json>? _results;
+  final _q = TextEditingController();
+  Timer? _debounce;
+  List<Json>? _rides;
   String? _error;
-  int _selected = 0;
+  String? _selected;
 
-  Future<void> _pickWhen() async {
-    final now = DateTime.now();
-    final day = await showDatePicker(context: context, firstDate: DateTime(now.year, now.month, now.day), lastDate: now.add(const Duration(days: 60)), initialDate: _when);
-    if (day == null || !mounted) return;
-    final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_when));
-    if (time == null) return;
-    setState(() => _when = DateTime(day.year, day.month, day.day, time.hour, time.minute));
+  @override
+  void initState() {
+    super.initState();
+    _load();
   }
 
-  Future<void> _search() async {
-    if (_from == null || _to == null) return;
-    setState(() {
-      _searching = true;
-      _error = null;
-      _selected = 0;
-    });
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _q.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
     try {
-      final res = await context.read<TaxiApi>().search(from: _from!, to: _to!, at: _when, seats: _seats, timeFlexMinutes: _flex);
-      if (mounted) setState(() => _results = _list(res['results']));
+      final res = await context.read<TaxiApi>().rides(_q.text.trim());
+      if (mounted) {
+        setState(() {
+          _rides = _list(res['rides']);
+          _error = null;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = _message(e));
-    } finally {
-      if (mounted) setState(() => _searching = false);
     }
+  }
+
+  void _typed(String _) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), _load);
+  }
+
+  Future<void> _book(Json ride) async {
+    if (!await MarketNav.requireSignIn(context) || !mounted) return;
+    final bookingId = await showModalBottomSheet<String>(context: context, isScrollControlled: true, useSafeArea: true, builder: (_) => _BookSheet(ride: ride));
+    if (bookingId == null || !mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TaxiBookingScreen(bookingId: bookingId)));
+    _load();
   }
 
   @override
   Widget build(BuildContext context) {
-    final results = _results ?? const <Json>[];
-    final active = results.isEmpty ? null : results[_selected.clamp(0, results.length - 1)];
-    final j = active == null ? null : _map(active['journey']);
-    final suggested = active == null ? null : _map(active['suggested_pickup']);
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 32), children: [
-      Text('Find a ride', style: kDisplay(26)),
-      Text('Drivers already going your way share their free seats. Pick where from, where to and when.', style: kText(13, color: K.stone500)),
-      const SizedBox(height: 12),
-      Panel(
-        padding: const EdgeInsets.all(14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          _PlaceField(label: 'From', hint: 'Where are you?', value: _from, allowMyLocation: true, onChanged: (v) => setState(() => _from = v)),
-          const SizedBox(height: 10),
-          _PlaceField(label: 'To', hint: 'Where are you going?', value: _to, onChanged: (v) => setState(() => _to = v)),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(onPressed: _pickWhen, icon: const Icon(Icons.schedule_rounded), label: Text('Leaving ${_time(_when.toIso8601String())}')),
-          const SizedBox(height: 10),
-          Row(children: [
-            Expanded(
-              child: DropdownButtonFormField<int>(
-                initialValue: _seats,
-                decoration: InputDecoration(labelText: trn('Seats')),
-                items: [for (var n = 1; n <= 4; n++) DropdownMenuItem(value: n, child: Text('$n'))],
-                onChanged: (v) => setState(() => _seats = v ?? 1),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: DropdownButtonFormField<int>(
-                initialValue: _flex,
-                decoration: InputDecoration(labelText: trn('Give or take')),
-                items: const [
-                  DropdownMenuItem(value: 30, child: Text('30 min')),
-                  DropdownMenuItem(value: 60, child: Text('1 hour')),
-                  DropdownMenuItem(value: 120, child: Text('2 hours')),
-                  DropdownMenuItem(value: 240, child: Text('4 hours')),
-                ],
-                onChanged: (v) => setState(() => _flex = v ?? 60),
-              ),
-            ),
-          ]),
-          const SizedBox(height: 12),
-          FilledButton.icon(
-            onPressed: _from == null || _to == null || _searching ? null : _search,
-            icon: const Icon(Icons.search_rounded),
-            label: Text(_searching ? 'Searching…' : 'Find rides'),
-          ),
-        ]),
-      ),
-      if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Notice(_error!, tone: NoticeTone.warning)),
-      if (_results != null && _error == null) ...[
-        const SizedBox(height: 16),
-        if (results.isEmpty)
+    final rides = _rides ?? const <Json>[];
+    final active = rides.where((r) => _s(r['id']) == _selected).firstOrNull ?? rides.firstOrNull;
+    final search = _q.text.trim();
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 32), children: [
+        Text('Rides going somewhere', style: kDisplay(26)),
+        Text('Drivers going somewhere share their free seats. Pick a ride going your way, pay in the app, and you are booked.', style: kText(13, color: K.stone500)),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _q,
+          onChanged: _typed,
+          decoration: InputDecoration(hintText: trn('Where are you going? (e.g. Remera)'), prefixIcon: const Icon(Icons.search_rounded)),
+        ),
+        if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Notice(_error!, tone: NoticeTone.warning)),
+        const SizedBox(height: 12),
+        if (_rides == null && _error == null)
+          const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+        else if (rides.isEmpty && _error == null)
           Panel(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('No driver is going your way yet', style: kText(15, weight: FontWeight.w800, color: K.gray900)),
+              Text(search.isEmpty ? 'No rides right now' : 'No ride going to "$search" right now', style: kText(15, weight: FontWeight.w800, color: K.gray900)),
               const SizedBox(height: 4),
-              Text('Post a ride request: drivers on your route are told and can offer you a seat.', style: kText(13, color: K.stone500)),
-              const SizedBox(height: 10),
-              FilledButton(onPressed: _postRequest, child: const Text('Post a ride request')),
+              Text('New rides appear here as soon as drivers post them. Check again soon.', style: kText(13, color: K.stone500)),
+              if (search.isNotEmpty)
+                TextButton(
+                  onPressed: () {
+                    _q.clear();
+                    _load();
+                  },
+                  child: const Text('Show all rides'),
+                ),
             ]),
           )
-        else ...[
-          if (j != null)
+        else if (rides.isNotEmpty) ...[
+          if (active != null)
             TaxiRouteMap(
-              route: j['route'] is List ? j['route'] as List : null,
+              route: active['route'] is List ? active['route'] as List : null,
               points: [
-                if (_from != null) (lat: _from!.lat, lng: _from!.lng, emoji: 'A', color: const Color(0xFF2B1206)),
-                if (_to != null) (lat: _to!.lat, lng: _to!.lng, emoji: 'B', color: const Color(0xFFB5652B)),
-                if (suggested != null && suggested['latitude'] is num)
-                  (lat: _n(suggested['latitude']).toDouble(), lng: _n(suggested['longitude']).toDouble(), emoji: '●', color: const Color(0xFF15803D)),
+                if (_map(active['origin'])['latitude'] is num)
+                  (lat: _n(_map(active['origin'])['latitude']).toDouble(), lng: _n(_map(active['origin'])['longitude']).toDouble(), emoji: 'A', color: const Color(0xFF2B1206)),
+                if (_map(active['destination'])['latitude'] is num)
+                  (lat: _n(_map(active['destination'])['latitude']).toDouble(), lng: _n(_map(active['destination'])['longitude']).toDouble(), emoji: 'B', color: const Color(0xFFB5652B)),
               ],
             ),
           const SizedBox(height: 12),
-          Text('${results.length} ${results.length == 1 ? 'ride' : 'rides'} on your route', style: kText(13, weight: FontWeight.w800, color: K.stone500)),
-          const SizedBox(height: 8),
-          for (final (i, r) in results.indexed) _ResultCard(result: r, seats: _seats, selected: i == _selected, onSelect: () => setState(() => _selected = i), onBook: () => _request(r)),
-          TextButton(onPressed: _postRequest, child: const Text('None of these? Post a ride request')),
+          for (final r in rides) _RideCard(ride: r, selected: identical(r, active), onSelect: () => setState(() => _selected = _s(r['id'])), onBook: () => _book(r)),
         ],
-      ],
-    ]);
-  }
-
-  Future<void> _request(Json result) async {
-    if (!await MarketNav.requireSignIn(context) || !mounted) return;
-    final bookingId = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => _RequestSeatSheet(result: result, seats: _seats, from: _from!, to: _to!),
-    );
-    if (bookingId != null && mounted) {
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TaxiBookingScreen(bookingId: bookingId)));
-    }
-  }
-
-  Future<void> _postRequest() async {
-    if (_from == null || _to == null) return;
-    if (!await MarketNav.requireSignIn(context) || !mounted) return;
-    final note = await _ask(context, 'Post a ride request', hint: 'A note for drivers (optional)');
-    if (note == null || !mounted) return;
-    final earliest = _when.subtract(Duration(minutes: _flex));
-    await _run(
-      context,
-      () => context.read<TaxiApi>().createRideRequest({
-        'origin': TaxiApi.place(_from!),
-        'destination': TaxiApi.place(_to!),
-        'earliest_at': (earliest.isBefore(DateTime.now()) ? DateTime.now() : earliest).toUtc().toIso8601String(),
-        'latest_at': _when.add(Duration(minutes: _flex)).toUtc().toIso8601String(),
-        'seats': _seats,
-        'note': note,
-      }),
-      done: 'Ride request posted. Drivers going your way will be told.',
+      ]),
     );
   }
 }
 
-class _ResultCard extends StatelessWidget {
-  const _ResultCard({required this.result, required this.seats, required this.selected, required this.onSelect, required this.onBook});
-  final Json result;
-  final int seats;
+class _RideCard extends StatelessWidget {
+  const _RideCard({required this.ride, required this.selected, required this.onSelect, required this.onBook});
+  final Json ride;
   final bool selected;
   final VoidCallback onSelect;
   final VoidCallback onBook;
 
   @override
   Widget build(BuildContext context) {
-    final j = _map(result['journey']);
-    final pickupAt = DateTime.tryParse(_s(result['driver_at_pickup']))?.toLocal();
+    final j = ride;
+    final left = _i(j['seats_available']);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: InkWell(
@@ -591,28 +539,21 @@ class _ResultCard extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           border: selected ? K.brown700 : null,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('${_s(_map(j['origin'])['address'], 'Start')} → ${_s(_map(j['destination'])['address'], 'Destination')}', style: kText(15, weight: FontWeight.w900, color: K.gray900)),
+            const SizedBox(height: 8),
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(child: _DriverBadge(driver: _map(j['driver']))),
-              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Text(_rwf(_n(j['contribution_rwf']) * seats), style: kText(15, weight: FontWeight.w900, color: K.brown750)),
-                Text(seats > 1 ? '${_rwf(j['contribution_rwf'])} a seat' : 'per seat', style: kText(11, color: K.stone500)),
-              ]),
+              if (j['price_per_seat_rwf'] != null)
+                Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Text(_rwf(j['price_per_seat_rwf']), style: kText(15, weight: FontWeight.w900, color: K.brown750)),
+                  Text('a seat the whole way', style: kText(11, color: K.stone500)),
+                ]),
             ]),
             const SizedBox(height: 8),
-            Text('${_s(_map(j['origin'])['address'], 'Start')} → ${_s(_map(j['destination'])['address'], 'Destination')}', style: kText(12, color: K.stone600)),
-            Text(
-              [
-                if (pickupAt != null) 'At your pickup ${_clock(pickupAt)}',
-                '${_i(j['seats_available'])} ${_i(j['seats_available']) == 1 ? 'seat' : 'seats'} left',
-                if (_n(result['walk_to_pickup_m']) > 0) 'Walk ${_meters(result['walk_to_pickup_m'])} to meet',
-              ].join(' · '),
-              style: kText(12, color: K.stone600),
-            ),
+            Text('Leaves ${_time(j['departure_at'])} · $left ${left == 1 ? 'seat' : 'seats'} left', style: kText(12, color: K.stone600)),
+            Text('${_meters(j['route_distance_m'])} · ${_duration(j['route_duration_s'])}', style: kText(11, color: K.stone400)),
             const SizedBox(height: 8),
-            Row(children: [
-              Expanded(child: Text('Leaves ${_time(j['departure_at'])} · ${_duration(j['route_duration_s'])} trip', style: kText(11, color: K.stone400))),
-              FilledButton(onPressed: onBook, child: const Text('Request a seat')),
-            ]),
+            Align(alignment: Alignment.centerRight, child: FilledButton(onPressed: onBook, child: const Text('Book a seat'))),
           ]),
         ),
       ),
@@ -620,73 +561,158 @@ class _ResultCard extends StatelessWidget {
   }
 }
 
-class _RequestSeatSheet extends StatefulWidget {
-  const _RequestSeatSheet({required this.result, required this.seats, required this.from, required this.to});
-  final Json result;
-  final int seats;
-  final TaxiPlace from;
-  final TaxiPlace to;
+/// Book seats on a ride: seats, optionally where you get on and off, the price
+/// by distance (from the server), and the mobile money number. Pops the booking id.
+class _BookSheet extends StatefulWidget {
+  const _BookSheet({required this.ride});
+  final Json ride;
 
   @override
-  State<_RequestSeatSheet> createState() => _RequestSeatSheetState();
+  State<_BookSheet> createState() => _BookSheetState();
 }
 
-class _RequestSeatSheetState extends State<_RequestSeatSheet> {
-  late bool _useSuggested = _n(widget.result['walk_to_pickup_m']) > 0 && widget.result['suggested_pickup'] is Map;
-  final _note = TextEditingController();
+class _BookSheetState extends State<_BookSheet> {
+  int _seats = 1;
+  bool _otherPlaces = false;
+  TaxiPlace? _pickup;
+  TaxiPlace? _dropoff;
+  Json? _quote;
+  String? _quoteError;
+  bool _quoting = false;
   bool _busy = false;
+  int _asked = 0;
+  // Starts with the account's number, like food checkout; the rider can change it.
+  late final _phone = TextEditingController(text: context.read<CustomerSession>().phone);
+
+  @override
+  void initState() {
+    super.initState();
+    _price();
+  }
 
   @override
   void dispose() {
-    _note.dispose();
+    _phone.dispose();
     super.dispose();
+  }
+
+  String get _id => _s(widget.ride['id']);
+  TaxiPlace? get _from => _otherPlaces ? _pickup : null;
+  TaxiPlace? get _to => _otherPlaces ? _dropoff : null;
+
+  Future<void> _price() async {
+    final ask = ++_asked;
+    setState(() {
+      _quoting = true;
+      _quoteError = null;
+    });
+    try {
+      final q = await context.read<TaxiApi>().quote(_id, seats: _seats, pickup: _from, dropoff: _to);
+      if (mounted && ask == _asked) setState(() => _quote = q);
+    } catch (e) {
+      if (mounted && ask == _asked) {
+        setState(() {
+          _quote = null;
+          _quoteError = _message(e);
+        });
+      }
+    } finally {
+      if (mounted && ask == _asked) setState(() => _quoting = false);
+    }
+  }
+
+  Future<void> _book() async {
+    setState(() => _busy = true);
+    try {
+      final booking = await context.read<TaxiApi>().book(_id, seats: _seats, pickup: _from, dropoff: _to, phone: _phone.text.trim());
+      if (!mounted) return;
+      final paymentError = booking['payment_error'];
+      showMarketSnack(context, paymentError != null ? '$paymentError' : 'Approve the payment on your phone. Your seat is booked as soon as it arrives.');
+      Navigator.pop(context, _s(booking['id']));
+    } catch (e) {
+      if (mounted) showMarketSnack(context, _message(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final r = widget.result;
-    final j = _map(r['journey']);
-    final pickup = _useSuggested ? _map(r['suggested_pickup']) : {'latitude': widget.from.lat, 'longitude': widget.from.lng, 'label': widget.from.address};
-    final dropoff = _n(r['walk_from_dropoff_m']) > 0 && r['suggested_dropoff'] is Map
-        ? _map(r['suggested_dropoff'])
-        : {'latitude': widget.to.lat, 'longitude': widget.to.lng, 'label': widget.to.address};
-    Future<void> send() async {
-      setState(() => _busy = true);
-      try {
-        final booking = await context.read<TaxiApi>().requestSeats(_s(j['id']), seats: widget.seats, pickup: pickup, dropoff: dropoff, message: _note.text.trim());
-        if (!context.mounted) return;
-        showMarketSnack(context, 'Seat requested. The driver will answer soon.');
-        Navigator.pop(context, _s(booking['id']));
-      } catch (e) {
-        if (context.mounted) showMarketSnack(context, _message(e));
-      } finally {
-        if (mounted) setState(() => _busy = false);
-      }
-    }
-
+    final j = widget.ride;
+    final q = _quote;
+    final canPay = !_busy && !_quoting && q != null && _phone.text.trim().length >= 10;
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(context).viewInsets.bottom),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-        Text('Request ${widget.seats} ${widget.seats == 1 ? 'seat' : 'seats'}', style: kText(18, weight: FontWeight.w900)),
+        Text('Book a seat', style: kText(18, weight: FontWeight.w900)),
+        Text('${_s(_map(j['origin'])['address'], 'Start')} → ${_s(_map(j['destination'])['address'], 'Destination')}', style: kText(13, color: K.stone600)),
         const SizedBox(height: 10),
         _DriverBadge(driver: _map(j['driver'])),
-        const SizedBox(height: 10),
-        _row('Pickup', _s(pickup['label'], 'Your point')),
-        _row('Drop-off', _s(dropoff['label'], 'Your point')),
-        _row('Driver at your pickup', _time(r['driver_at_pickup'])),
-        const Divider(),
-        _row('You contribute', _rwf(_n(j['contribution_rwf']) * widget.seats), strong: true),
-        if (r['suggested_pickup'] is Map && _n(r['walk_to_pickup_m']) > 0)
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            value: _useSuggested,
-            onChanged: (v) => setState(() => _useSuggested = v ?? false),
-            title: Text('Meet the driver at ${_s(_map(r['suggested_pickup'])['label'])} (${_meters(r['walk_to_pickup_m'])} walk)', style: kText(13)),
-          ),
-        TextField(controller: _note, maxLength: 300, maxLines: 2, decoration: InputDecoration(hintText: trn('A message for the driver (optional)'))),
-        Text('The amount is agreed now. Your seat is kept once the driver accepts and you confirm.', style: kText(12, color: K.stone500)),
         const SizedBox(height: 12),
-        FilledButton(onPressed: _busy ? null : send, child: Text(_busy ? 'Sending…' : 'Send request')),
+        DropdownButtonFormField<int>(
+          initialValue: _seats,
+          decoration: InputDecoration(labelText: trn('Seats')),
+          items: [for (var n = 1; n <= _i(j['seats_available']).clamp(1, 8); n++) DropdownMenuItem(value: n, child: Text('$n ${n == 1 ? 'seat' : 'seats'}'))],
+          onChanged: (v) {
+            setState(() => _seats = v ?? 1);
+            _price();
+          },
+        ),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _otherPlaces,
+          onChanged: (v) {
+            setState(() => _otherPlaces = v ?? false);
+            _price();
+          },
+          title: Text('I get on or off somewhere on the way', style: kText(13)),
+        ),
+        if (_otherPlaces) ...[
+          _PlaceField(
+            label: 'Get on at',
+            hint: 'Start: ${_s(_map(j['origin'])['address'], 'the start')}',
+            value: _pickup,
+            allowMyLocation: true,
+            onChanged: (v) {
+              setState(() => _pickup = v);
+              _price();
+            },
+          ),
+          const SizedBox(height: 10),
+          _PlaceField(
+            label: 'Get off at',
+            hint: 'End: ${_s(_map(j['destination'])['address'], 'the end')}',
+            value: _dropoff,
+            onChanged: (v) {
+              setState(() => _dropoff = v);
+              _price();
+            },
+          ),
+          const SizedBox(height: 6),
+        ],
+        const Divider(),
+        if (_quoting)
+          Text('Working out the price…', style: kText(13, color: K.stone500))
+        else if (_quoteError != null)
+          Notice(_quoteError!, tone: NoticeTone.warning)
+        else if (q != null) ...[
+          if (_n(q['distance_m']) > 0) _row('Distance', _meters(q['distance_m'])),
+          if (q['driver_at_pickup'] != null) _row('Driver at your pickup', _time(q['driver_at_pickup'])),
+          _row('You pay', _rwf(q['total_rwf']), strong: true),
+        ],
+        Text('The price is set by distance, like delivery. Pay by Mobile Money and your seat is booked.', style: kText(12, color: K.stone500)),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _phone,
+          keyboardType: TextInputType.phone,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(labelText: trn('Mobile money number'), hintText: '07XXXXXXXX'),
+        ),
+        const SizedBox(height: 14),
+        FilledButton(
+          onPressed: canPay ? _book : null,
+          child: Text(_busy ? 'Booking…' : q != null ? 'Pay ${_rwf(q['total_rwf'])}' : 'Pay'),
+        ),
       ]),
     );
   }
@@ -704,7 +730,6 @@ class _MyRides extends StatefulWidget {
 class _MyRidesState extends State<_MyRides> {
   Json? _active;
   Json? _past;
-  Json? _requests;
   Object? _error;
   Timer? _poll;
 
@@ -724,12 +749,11 @@ class _MyRidesState extends State<_MyRides> {
   Future<void> _load() async {
     final api = context.read<TaxiApi>();
     try {
-      final results = await Future.wait([api.bookings('active'), api.bookings('past'), api.rideRequests()]);
+      final results = await Future.wait([api.bookings('active'), api.bookings('past')]);
       if (mounted) {
         setState(() {
           _active = results[0];
           _past = results[1];
-          _requests = results[2];
           _error = null;
         });
       }
@@ -745,7 +769,6 @@ class _MyRidesState extends State<_MyRides> {
     }
     final active = _list(_active!['bookings']);
     final past = _list(_past?['bookings']);
-    final open = _list(_requests?['requests']).where((r) => r['status'] == 'open').toList();
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 32), children: [
@@ -754,30 +777,9 @@ class _MyRidesState extends State<_MyRides> {
         Text('Current', style: kText(16, weight: FontWeight.w900)),
         const SizedBox(height: 8),
         if (active.isEmpty)
-          Panel(child: Text('No rides yet. Find a ride going your way, or post a ride request.', style: kText(13, color: K.stone500)))
+          Panel(child: Text('No rides yet. Pick a ride going your way on the Taxi page.', style: kText(13, color: K.stone500)))
         else
           for (final b in active) _BookingRow(booking: b, onBack: _load),
-        if (open.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Text('My ride requests', style: kText(16, weight: FontWeight.w900)),
-          const SizedBox(height: 8),
-          for (final r in open)
-            Panel(
-              padding: const EdgeInsets.all(12),
-              child: Row(children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${_s(_map(r['origin'])['address'], 'From')} → ${_s(_map(r['destination'])['address'], 'To')}', style: kText(13, weight: FontWeight.w800)),
-                    Text('${_i(r['seats'])} ${_i(r['seats']) == 1 ? 'seat' : 'seats'} · ${_time(r['earliest_at'])} · waiting for a driver', style: kText(12, color: K.stone500)),
-                  ]),
-                ),
-                TextButton(
-                  onPressed: () => _run(context, () => context.read<TaxiApi>().cancelRideRequest(_s(r['id'])), done: 'Ride request cancelled.', then: _load),
-                  child: const Text('Cancel'),
-                ),
-              ]),
-            ),
-        ],
         if (past.isNotEmpty) ...[
           const SizedBox(height: 16),
           Text('Past', style: kText(16, weight: FontWeight.w900)),
@@ -816,7 +818,7 @@ class _BookingRow extends StatelessWidget {
             const SizedBox(height: 6),
             Text('${_s(_map(b['pickup'])['label'], 'Pickup')} → ${_s(_map(b['dropoff'])['label'], 'Drop-off')}', style: kText(13, weight: FontWeight.w700)),
             if (j.isNotEmpty)
-              Text('Leaves ${_time(j['departure_at'])} · ${_i(b['seats'])} ${_i(b['seats']) == 1 ? 'seat' : 'seats'} · ${_rwf(b['contribution_rwf'])}', style: kText(12, color: K.stone500)),
+              Text('Leaves ${_time(j['departure_at'])} · ${_i(b['seats'])} ${_i(b['seats']) == 1 ? 'seat' : 'seats'} · ${_rwf(b['total_rwf'])}', style: kText(12, color: K.stone500)),
           ]),
         ),
       ),
@@ -908,7 +910,7 @@ const _paymentLabel = {
   'paid': 'Paid by mobile money (held until the ride ends)',
   'pending': 'Approve the payment on your phone',
   'failed': 'The payment did not go through',
-  'unpaid': 'Pay cash in the car',
+  'unpaid': 'Not paid yet',
   'partly_refunded': 'Partly refunded',
   'refunded': 'Refunded',
 };
@@ -931,7 +933,7 @@ class _TaxiBookingScreenState extends State<TaxiBookingScreen> {
   void initState() {
     super.initState();
     _load();
-    _poll = Timer.periodic(const Duration(seconds: 10), (_) => _load());
+    _schedule();
   }
 
   @override
@@ -940,10 +942,20 @@ class _TaxiBookingScreenState extends State<TaxiBookingScreen> {
     super.dispose();
   }
 
+  /// Every 4 s while the payment is on its way, then every 10 s.
+  void _schedule() {
+    final fast = _b?['status'] == 'pending_payment';
+    _poll?.cancel();
+    _poll = Timer.periodic(Duration(seconds: fast ? 4 : 10), (_) => _load());
+  }
+
   Future<void> _load() async {
     try {
       final b = await context.read<TaxiApi>().booking(widget.bookingId);
-      if (mounted) setState(() => _b = b['booking'] is Map ? _map(b['booking']) : b);
+      if (!mounted) return;
+      final wasPending = _b?['status'] == 'pending_payment';
+      setState(() => _b = b['booking'] is Map ? _map(b['booking']) : b);
+      if (wasPending != (_b?['status'] == 'pending_payment')) _schedule();
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
@@ -951,21 +963,16 @@ class _TaxiBookingScreenState extends State<TaxiBookingScreen> {
 
   TaxiApi get _api => context.read<TaxiApi>();
 
-  Future<void> _pay(bool confirming) async {
+  Future<void> _pay() async {
     final b = _b!;
-    final choice = await showModalBottomSheet<(String, String)>(
+    final phone = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => _PaymentSheet(amount: _i(b['contribution_rwf']), title: confirming ? 'Confirm your seat' : 'Pay for your seat'),
+      builder: (_) => _PaymentSheet(amount: _i(b['total_rwf'])),
     );
-    if (choice == null || !mounted) return;
-    await _run(
-      context,
-      () => confirming ? _api.confirm(_s(b['id']), choice.$1, choice.$2) : _api.pay(_s(b['id']), choice.$1, choice.$2),
-      done: confirming ? 'Seat confirmed.' : 'Payment sent.',
-      then: _load,
-    );
+    if (phone == null || !mounted) return;
+    await _run(context, () => _api.pay(_s(b['id']), phone), done: 'Approve the payment on your phone.', then: _load);
   }
 
   Future<void> _cancel() async {
@@ -1004,12 +1011,11 @@ class _TaxiBookingScreenState extends State<TaxiBookingScreen> {
     final j = _map(b['journey']);
     final vehicle = j['vehicle'] is Map ? _map(j['vehicle']) : _map(_map(j['driver'])['vehicle']);
     final status = _s(b['status']);
-    final live = ['accepted', 'confirmed', 'driver_arriving', 'picked_up'].contains(status);
+    final live = ['confirmed', 'driver_arriving', 'picked_up'].contains(status);
     final actions = [for (final a in (b['allowed_actions'] is List ? b['allowed_actions'] as List : const [])) '$a'];
     bool has(String a) => actions.contains(a);
     final pickup = _map(b['pickup']);
     final dropoff = _map(b['dropoff']);
-    final suggested = b['suggested_pickup'] is Map ? _map(b['suggested_pickup']) : null;
     final driverAt = b['driver_location'] is Map ? _map(b['driver_location']) : null;
     final dispute = b['dispute'] is Map ? _map(b['dispute']) : null;
     return MarketPage(
@@ -1043,8 +1049,9 @@ class _TaxiBookingScreenState extends State<TaxiBookingScreen> {
               if (_s(vehicle['plate_number']).isNotEmpty && ['confirmed', 'driver_arriving', 'picked_up'].contains(status))
                 _row('Car', '${[_s(vehicle['colour']), _s(vehicle['make']), _s(vehicle['model'])].where((x) => x.isNotEmpty).join(' ')} · ${_s(vehicle['plate_number'])}'),
               _row('Seats', '${_i(b['seats'])}'),
+              if (_n(b['distance_m']) > 0) _row('Distance', _meters(b['distance_m'])),
               const Divider(),
-              _row('You contribute', _rwf(b['contribution_rwf']), strong: true),
+              _row('Fare', _rwf(b['total_rwf']), strong: true),
               if (_s(b['payment_method']).isNotEmpty) _row('Payment', _paymentLabel[_s(b['payment_status'])] ?? _s(b['payment_status'])),
               if (_i(b['fee_rwf']) > 0) _row('Fee kept', _rwf(b['fee_rwf'])),
               if (_i(b['refunded_rwf']) > 0) _row('Refund', _rwf(b['refunded_rwf'])),
@@ -1053,7 +1060,17 @@ class _TaxiBookingScreenState extends State<TaxiBookingScreen> {
                   alignment: Alignment.centerLeft,
                   child: TextButton(onPressed: () => _run(context, () => _api.checkPayment(_s(b['id'])), then: _load), child: const Text('I approved it: check again')),
                 ),
-              if (suggested != null) Padding(padding: const EdgeInsets.only(top: 6), child: Notice('The driver suggests meeting at ${_s(suggested['label'])}.', tone: NoticeTone.success)),
+              if (status == 'pending_payment')
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Notice(
+                    b['payment_status'] == 'pending'
+                        ? 'Approve the payment on your phone. Your seat is booked as soon as it arrives.'
+                        : 'Pay to keep your seat: unpaid seats are freed after 15 minutes.',
+                    tone: NoticeTone.info,
+                  ),
+                ),
+              if (status == 'confirmed') Padding(padding: const EdgeInsets.only(top: 6), child: Notice('Your seat is booked.', tone: NoticeTone.success)),
               if (dispute != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -1064,19 +1081,8 @@ class _TaxiBookingScreenState extends State<TaxiBookingScreen> {
               if (_s(j['notes']).isNotEmpty) Text("Driver's notes: ${_s(j['notes'])}", style: kText(12, color: K.stone500)),
               const SizedBox(height: 10),
               Wrap(spacing: 8, runSpacing: 8, children: [
-                if (has('confirm')) FilledButton(onPressed: () => _pay(true), child: const Text('Confirm my seat')),
-                if (has('pay')) FilledButton(onPressed: () => _pay(false), child: const Text('Pay')),
-                if (has('use_suggested_pickup'))
-                  OutlinedButton(
-                    onPressed: () => _run(context, () => _api.bookingAction(_s(b['id']), 'use-suggested-pickup'), done: 'Pickup point changed.', then: _load),
-                    child: const Text('Use the suggested pickup'),
-                  ),
+                if (has('pay')) FilledButton(onPressed: _pay, child: Text('Pay ${_rwf(b['total_rwf'])}')),
                 if (has('rate')) FilledButton(onPressed: () => _rate(b), child: const Text('Rate your driver')),
-                if (has('decline'))
-                  OutlinedButton(
-                    onPressed: () => _run(context, () => _api.bookingAction(_s(b['id']), 'decline', {'reason': ''}), done: 'Offer declined.', then: _load),
-                    child: const Text('Decline this offer'),
-                  ),
                 if (has('cancel'))
                   OutlinedButton(
                     style: OutlinedButton.styleFrom(foregroundColor: K.red500),
@@ -1113,8 +1119,6 @@ class _TaxiBookingScreenState extends State<TaxiBookingScreen> {
             points: [
               if (pickup['latitude'] is num) (lat: _n(pickup['latitude']).toDouble(), lng: _n(pickup['longitude']).toDouble(), emoji: 'A', color: const Color(0xFF2B1206)),
               if (dropoff['latitude'] is num) (lat: _n(dropoff['latitude']).toDouble(), lng: _n(dropoff['longitude']).toDouble(), emoji: 'B', color: const Color(0xFFB5652B)),
-              if (suggested != null && suggested['latitude'] is num)
-                (lat: _n(suggested['latitude']).toDouble(), lng: _n(suggested['longitude']).toDouble(), emoji: '★', color: const Color(0xFF15803D)),
               if (driverAt != null && driverAt['latitude'] is num)
                 (lat: _n(driverAt['latitude']).toDouble(), lng: _n(driverAt['longitude']).toDouble(), emoji: '🚗', color: const Color(0xFF1D4ED8)),
             ],
@@ -1142,18 +1146,16 @@ class _TaxiBookingScreenState extends State<TaxiBookingScreen> {
   }
 }
 
-/// Mobile money now (held until the ride ends) or cash in the car. Pops (method, phone).
+/// Mobile money, held by KitchenLink until the ride ends. Pops the phone number.
 class _PaymentSheet extends StatefulWidget {
-  const _PaymentSheet({required this.amount, required this.title});
+  const _PaymentSheet({required this.amount});
   final int amount;
-  final String title;
 
   @override
   State<_PaymentSheet> createState() => _PaymentSheetState();
 }
 
 class _PaymentSheetState extends State<_PaymentSheet> {
-  String _method = 'mobile_money';
   // Starts with the account's number, like food checkout; the rider can change it.
   late final _phone = TextEditingController(text: context.read<CustomerSession>().phone);
 
@@ -1164,56 +1166,26 @@ class _PaymentSheetState extends State<_PaymentSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    Widget option(String value, IconData icon, String label, String hint) => Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Material(
-            color: _method == value ? const Color(0xFFFAF6F2) : K.surface,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: _method == value ? K.brown700 : K.stone200, width: _method == value ? 2 : 1)),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => setState(() => _method = value),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Icon(icon, color: K.brown700),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(label, style: kText(14, weight: FontWeight.w800)),
-                      Text(hint, style: kText(12, color: K.stone500)),
-                    ]),
-                  ),
-                ]),
-              ),
-            ),
-          ),
-        );
-    final ok = _method == 'cash' || _phone.text.trim().length >= 10;
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(context).viewInsets.bottom),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-        Text(widget.title, style: kText(18, weight: FontWeight.w900)),
-        const SizedBox(height: 4),
-        Text('You contribute ${_rwf(widget.amount)}.', style: kText(13, color: K.stone600)),
-        const SizedBox(height: 12),
-        option('mobile_money', Icons.smartphone_rounded, 'Mobile money now', 'KitchenLink keeps it safe and pays the driver after the ride. Refunded if the driver cancels.'),
-        option('cash', Icons.payments_outlined, 'Cash in the car', 'Pay the driver when you get in.'),
-        if (_method == 'mobile_money')
+  Widget build(BuildContext context) => SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(18, 18, 18, 18 + MediaQuery.of(context).viewInsets.bottom),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Text('Pay for your seat', style: kText(18, weight: FontWeight.w900)),
+          const SizedBox(height: 4),
+          Text('The price is set by distance, like delivery. You pay in the app now; KitchenLink pays the driver after the ride, and refunds you if the driver cancels.', style: kText(13, color: K.stone600)),
+          const SizedBox(height: 12),
           TextField(
             controller: _phone,
             keyboardType: TextInputType.phone,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(labelText: trn('Mobile money number'), hintText: '07XXXXXXXX'),
           ),
-        const SizedBox(height: 14),
-        FilledButton(
-          onPressed: ok ? () => Navigator.pop(context, (_method, _phone.text.trim())) : null,
-          child: Text(_method == 'cash' ? 'Confirm' : 'Confirm and pay'),
-        ),
-      ]),
-    );
-  }
+          const SizedBox(height: 14),
+          FilledButton(
+            onPressed: _phone.text.trim().length >= 10 ? () => Navigator.pop(context, _phone.text.trim()) : null,
+            child: Text('Pay ${_rwf(widget.amount)}'),
+          ),
+        ]),
+      );
 }
 
 /// Stars (1-5) and a comment, once after the ride. Pops (stars, comment).
@@ -1504,7 +1476,7 @@ class _DriveState extends State<_Drive> {
     final status = _s(driver?['status']);
     final intro = [
       Text('Drive', style: kDisplay(26)),
-      Text('Going somewhere anyway? Share your free seats with passengers on your route.', style: kText(13, color: K.stone500)),
+      Text('Going somewhere anyway? Post your ride: passengers see it on the Taxi page and book a seat.', style: kText(13, color: K.stone500)),
       const SizedBox(height: 12),
     ];
     if (driver == null || status == 'rejected') {
@@ -1552,7 +1524,7 @@ class _DriveState extends State<_Drive> {
         Row(children: [
           Expanded(child: OutlinedButton.icon(onPressed: () => _open(const _EarningsScreen()), icon: const Icon(Icons.account_balance_wallet_outlined), label: const Text('My earnings'))),
           const SizedBox(width: 8),
-          Expanded(child: FilledButton.icon(onPressed: () => _open(const _JourneyFormScreen()), icon: const Icon(Icons.add_rounded), label: const Text('Publish a journey'))),
+          Expanded(child: FilledButton.icon(onPressed: () => _open(const _JourneyFormScreen()), icon: const Icon(Icons.add_rounded), label: const Text('Offer a ride'))),
         ]),
         const SizedBox(height: 12),
         SegmentedButton<String>(
@@ -1568,7 +1540,7 @@ class _DriveState extends State<_Drive> {
         if (list.isEmpty)
           Panel(
             child: Text(
-              _scope == 'upcoming' ? 'No journeys yet. Publish a trip you are making and passengers on your route can ask for a seat.' : 'No past journeys.',
+              _scope == 'upcoming' ? 'No journeys yet. Post a ride you are making: passengers see it on the Taxi page and book a seat.' : 'No past journeys.',
               style: kText(13, color: K.stone500),
             ),
           )
@@ -1584,11 +1556,11 @@ class _DriveState extends State<_Drive> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('${_s(_map(j['origin'])['address'], 'Start')} → ${_s(_map(j['destination'])['address'], 'Destination')}', style: kText(14, weight: FontWeight.w800)),
                     Text(
-                      '${_time(j['departure_at'])} · ${_i(j['seats_available'])}/${_i(j['seats_total'])} seats free · ${_rwf(j['contribution_rwf'])} a seat · ${_s(j['status'])}',
+                      '${_time(j['departure_at'])} · ${_i(j['seats_available'])}/${_i(j['seats_total'])} seats free${j['price_per_seat_rwf'] != null ? ' · ${_rwf(j['price_per_seat_rwf'])} a seat the whole way' : ''} · ${_s(j['status'])}',
                       style: kText(12, color: K.stone500),
                     ),
-                    if (_i(j['requests_waiting']) > 0 || _i(j['passengers_confirmed']) > 0)
-                      Text('${_i(j['requests_waiting'])} waiting · ${_i(j['passengers_confirmed'])} confirmed', style: kText(12, weight: FontWeight.w800, color: K.brown700)),
+                    if (_i(j['passengers_booked']) > 0 || _i(j['passengers_paying']) > 0)
+                      Text('${_i(j['passengers_booked'])} booked${_i(j['passengers_paying']) > 0 ? ' · ${_i(j['passengers_paying'])} paying' : ''}', style: kText(12, weight: FontWeight.w800, color: K.brown700)),
                   ]),
                 ),
               ),
@@ -1743,7 +1715,7 @@ class _DriverApplicationScreenState extends State<_DriverApplicationScreen> {
   }
 }
 
-/// Publish a journey: where from and to (the road route is drawn), when, seats, price, detour.
+/// Offer a ride: where from and to (the road route is drawn), when and how many seats. Passengers pay by distance.
 class _JourneyFormScreen extends StatefulWidget {
   const _JourneyFormScreen();
 
@@ -1757,8 +1729,6 @@ class _JourneyFormScreenState extends State<_JourneyFormScreen> {
   bool _leaveNow = false;
   DateTime _when = DateTime.now().add(const Duration(hours: 1));
   int _seats = 3;
-  final _price = TextEditingController(text: '1500');
-  double _detour = 2000;
   final _notes = TextEditingController();
   Json? _route;
   String? _routeError;
@@ -1766,7 +1736,6 @@ class _JourneyFormScreenState extends State<_JourneyFormScreen> {
 
   @override
   void dispose() {
-    _price.dispose();
     _notes.dispose();
     super.dispose();
   }
@@ -1794,13 +1763,11 @@ class _JourneyFormScreenState extends State<_JourneyFormScreen> {
         'destination': TaxiApi.place(_destination!),
         if (_leaveNow) 'leave_now': true else 'departure_at': _when.toUtc().toIso8601String(),
         'seats': _seats,
-        'contribution_rwf': int.tryParse(_price.text.trim()) ?? 0,
-        'max_detour_m': _detour.round(),
         'notes': _notes.text.trim(),
         'publish': publish,
       });
       if (!mounted) return;
-      showMarketSnack(context, publish ? 'Journey published.' : 'Saved as a draft.');
+      showMarketSnack(context, publish ? 'Your ride is on the Taxi page.' : 'Saved as a draft.');
       Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => TaxiDriverJourneyScreen(journeyId: _s(journey['id']))));
     } catch (e) {
       if (mounted) showMarketSnack(context, _message(e));
@@ -1811,9 +1778,9 @@ class _JourneyFormScreenState extends State<_JourneyFormScreen> {
 
   @override
   Widget build(BuildContext context) => MarketPage(
-        title: 'Publish a journey',
+        title: 'Offer a ride',
         body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
-          Text('Passengers on your route see it and can ask for a seat. You decide who rides with you.', style: kText(13, color: K.stone500)),
+          Text('Your ride shows on the Taxi page. Passengers book a seat and pay in the app.', style: kText(13, color: K.stone500)),
           const SizedBox(height: 12),
           _PlaceField(label: 'Starting from', value: _origin, allowMyLocation: true, onChanged: (v) {
             setState(() => _origin = v);
@@ -1857,22 +1824,16 @@ class _JourneyFormScreenState extends State<_JourneyFormScreen> {
               label: Text('Departure ${_time(_when.toIso8601String())}'),
             ),
           const SizedBox(height: 10),
-          Row(children: [
-            Expanded(
-              child: DropdownButtonFormField<int>(
-                initialValue: _seats,
-                decoration: InputDecoration(labelText: trn('Free seats')),
-                items: [for (var n = 1; n <= 8; n++) DropdownMenuItem(value: n, child: Text('$n'))],
-                onChanged: (v) => setState(() => _seats = v ?? 3),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(child: TextField(controller: _price, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: trn('Contribution a seat (RWF)')))),
-          ]),
-          const SizedBox(height: 10),
-          Text('Most extra distance you accept for pickups: ${_meters(_detour)}', style: kText(12, weight: FontWeight.w700)),
-          Slider(value: _detour, min: 0, max: 10000, divisions: 20, onChanged: (v) => setState(() => _detour = v)),
-          TextField(controller: _notes, maxLength: 500, maxLines: 2, decoration: InputDecoration(hintText: trn('Notes for passengers (luggage, music, stops…)'))),
+          DropdownButtonFormField<int>(
+            initialValue: _seats,
+            decoration: InputDecoration(labelText: trn('Free seats')),
+            items: [for (var n = 1; n <= 8; n++) DropdownMenuItem(value: n, child: Text('$n'))],
+            onChanged: (v) => setState(() => _seats = v ?? 3),
+          ),
+          const SizedBox(height: 8),
+          Text("You don't set a price: each passenger pays by distance, like delivery, in the app. KitchenLink pays you after the ride (less the platform fee).", style: kText(12, color: K.stone500)),
+          const SizedBox(height: 8),
+          TextField(controller: _notes, maxLength: 500, maxLines: 2, decoration: InputDecoration(hintText: trn('Notes for passengers (luggage, music…)'))),
           const SizedBox(height: 8),
           FilledButton(onPressed: _busy || _route == null ? null : () => _submit(true), child: Text(_busy ? 'Saving…' : 'Publish')),
           const SizedBox(height: 8),
@@ -1882,10 +1843,7 @@ class _JourneyFormScreenState extends State<_JourneyFormScreen> {
 }
 
 const _actionLabel = {
-  'accept': 'Accept',
-  'decline': 'Decline',
   'cancel': 'Cancel seat',
-  'suggest_pickup': 'Suggest pickup',
   'arriving': "I'm on my way",
   'pick_up': 'Picked up (code)',
   'drop_off': 'Dropped off',
@@ -1897,12 +1855,12 @@ const _paidLabel = {
   'paid': 'paid by mobile money',
   'pending': 'mobile money pending',
   'failed': 'mobile money failed',
-  'unpaid': 'pays cash',
+  'unpaid': 'not paid yet',
   'refunded': 'refunded',
   'partly_refunded': 'partly refunded',
 };
 
-/// The driver's journey: route and stops, seat requests to answer, passengers waiting on the route.
+/// The driver's journey: the route, the passengers who booked, and the trip steps.
 class TaxiDriverJourneyScreen extends StatefulWidget {
   const TaxiDriverJourneyScreen({super.key, required this.journeyId});
   final String journeyId;
@@ -1913,11 +1871,9 @@ class TaxiDriverJourneyScreen extends StatefulWidget {
 
 class _TaxiDriverJourneyScreenState extends State<TaxiDriverJourneyScreen> {
   Json? _j;
-  Json? _waiting;
   Object? _error;
   Timer? _poll;
   Timer? _gps;
-  String? _picking; // a booking waiting for a map tap (suggest pickup)
   String? _chatFor;
 
   @override
@@ -1940,11 +1896,9 @@ class _TaxiDriverJourneyScreenState extends State<TaxiDriverJourneyScreen> {
     try {
       final j = await _api.journey(widget.journeyId);
       final journey = j['journey'] is Map ? _map(j['journey']) : j;
-      final waiting = journey['status'] == 'published' ? await _api.journeyRideRequests(widget.journeyId) : null;
       if (!mounted) return;
       setState(() {
         _j = journey;
-        _waiting = waiting;
         _error = null;
       });
       _trackGps(journey['status'] == 'in_progress');
@@ -1974,10 +1928,6 @@ class _TaxiDriverJourneyScreenState extends State<TaxiDriverJourneyScreen> {
     final id = _s(b['id']);
     final name = _s(_map(b['passenger'])['name'], 'the passenger');
     switch (action) {
-      case 'suggest_pickup':
-        setState(() => _picking = id);
-        showMarketSnack(context, 'Tap the map where you suggest meeting.');
-        return;
       case 'rate':
         final rating = await showModalBottomSheet<(int, String)>(context: context, isScrollControlled: true, useSafeArea: true, builder: (_) => const _RateSheet(who: 'passenger'));
         if (rating == null || !mounted) return;
@@ -1996,30 +1946,11 @@ class _TaxiDriverJourneyScreenState extends State<TaxiDriverJourneyScreen> {
         final path = {'arriving': 'arriving', 'drop_off': 'drop-off', 'no_show': 'no-show'}[action]!;
         return _run(context, () => _api.bookingAction(id, path), done: action == 'drop_off' ? 'Ride complete.' : 'Done.', then: _load);
       default:
-        final needsReason = action == 'decline' || action == 'cancel';
-        final reason = needsReason ? await _ask(context, 'Tell the passenger why (optional)') : '';
+        final needsReason = action == 'cancel';
+        final reason = needsReason ? await _ask(context, 'Tell the passenger why (optional). They get all their money back.') : '';
         if (reason == null || !mounted) return;
-        return _run(
-          context,
-          () => _api.bookingAction(id, action, needsReason ? {'reason': reason} : const {}),
-          done: action == 'accept' ? 'Seat accepted: the passenger confirms next.' : 'Done.',
-          then: _load,
-        );
+        return _run(context, () => _api.bookingAction(id, action, needsReason ? {'reason': reason} : const {}), done: 'Done.', then: _load);
     }
-  }
-
-  Future<void> _suggestAt(double lat, double lng) async {
-    final id = _picking;
-    if (id == null) return;
-    setState(() => _picking = null);
-    final label = await _ask(context, 'Name this meeting point', hint: 'e.g. Petrol station');
-    if (label == null || !mounted) return;
-    await _run(
-      context,
-      () => _api.bookingAction(id, 'suggest-pickup', {'latitude': lat, 'longitude': lng, 'label': label.isEmpty ? 'Suggested pickup point' : label}),
-      done: 'Suggestion sent to the passenger.',
-      then: _load,
-    );
   }
 
   @override
@@ -2031,7 +1962,7 @@ class _TaxiDriverJourneyScreenState extends State<TaxiDriverJourneyScreen> {
     final status = _s(j['status']);
     final actions = [for (final a in (j['allowed_actions'] is List ? j['allowed_actions'] as List : const [])) '$a'];
     final bookings = _list(j['bookings']);
-    final active = bookings.where((b) => ['requested', 'accepted', 'confirmed', 'driver_arriving', 'picked_up'].contains(b['status'])).toList();
+    final active = bookings.where((b) => ['pending_payment', 'requested', 'accepted', 'confirmed', 'driver_arriving', 'picked_up'].contains(b['status'])).toList();
     final ended = bookings.where((b) => !active.contains(b)).toList();
     final origin = _map(j['origin']);
     final destination = _map(j['destination']);
@@ -2049,13 +1980,16 @@ class _TaxiDriverJourneyScreenState extends State<TaxiDriverJourneyScreen> {
               const SizedBox(height: 6),
               Text('${_s(origin['address'], 'Start')} → ${_s(destination['address'], 'Destination')}', style: kText(15, weight: FontWeight.w900)),
               Text(
-                '${_time(j['departure_at'])} · ${_meters(j['route_distance_m'])} · ${_i(j['seats_available'])}/${_i(j['seats_total'])} seats free · ${_rwf(j['contribution_rwf'])} a seat',
+                '${_time(j['departure_at'])} · ${_meters(j['route_distance_m'])} · ${_i(j['seats_available'])}/${_i(j['seats_total'])} seats free',
                 style: kText(12, color: K.stone500),
               ),
-              Text('Detour left for pickups: ${_meters(j['detour_left_m'])}', style: kText(12, color: K.stone500)),
+              Text(
+                '${j['price_per_seat_rwf'] != null ? 'A seat the whole way: ${_rwf(j['price_per_seat_rwf'])}. ' : ''}KitchenLink prices each passenger by distance, like delivery, and pays you after the ride.',
+                style: kText(12, color: K.stone500),
+              ),
               const SizedBox(height: 10),
               Wrap(spacing: 8, runSpacing: 8, children: [
-                if (actions.contains('publish')) FilledButton(onPressed: () => _run(context, () => _api.publishJourney(widget.journeyId), done: 'Journey published.', then: _load), child: const Text('Publish')),
+                if (actions.contains('publish')) FilledButton(onPressed: () => _run(context, () => _api.publishJourney(widget.journeyId), done: 'Your ride is on the Taxi page.', then: _load), child: const Text('Publish')),
                 if (status == 'published')
                   FilledButton.icon(
                     onPressed: () => _run(context, () => _api.startJourney(widget.journeyId), done: 'Journey started: your passengers can follow you.', then: _load),
@@ -2086,10 +2020,8 @@ class _TaxiDriverJourneyScreenState extends State<TaxiDriverJourneyScreen> {
             ]),
           ),
           const SizedBox(height: 12),
-          if (_picking != null) Notice('Tap the map where you suggest meeting.', tone: NoticeTone.info),
           TaxiRouteMap(
             route: j['route'] is List ? j['route'] as List : null,
-            onTap: _picking == null ? null : (p) => _suggestAt(p.latitude, p.longitude),
             points: [
               if (origin['latitude'] is num) (lat: _n(origin['latitude']).toDouble(), lng: _n(origin['longitude']).toDouble(), emoji: 'A', color: const Color(0xFF2B1206)),
               if (destination['latitude'] is num) (lat: _n(destination['latitude']).toDouble(), lng: _n(destination['longitude']).toDouble(), emoji: 'B', color: const Color(0xFFB5652B)),
@@ -2099,41 +2031,17 @@ class _TaxiDriverJourneyScreenState extends State<TaxiDriverJourneyScreen> {
                     lat: _n(_map(b['pickup'])['latitude']).toDouble(),
                     lng: _n(_map(b['pickup'])['longitude']).toDouble(),
                     emoji: '●',
-                    color: b['status'] == 'requested' ? const Color(0xFFD97706) : const Color(0xFF15803D),
+                    color: b['status'] == 'pending_payment' ? const Color(0xFFD97706) : const Color(0xFF15803D),
                   ),
             ],
           ),
           const SizedBox(height: 16),
           Text('Passengers', style: kText(16, weight: FontWeight.w900)),
           const SizedBox(height: 8),
-          if (active.isEmpty) Text('No seat requests yet.', style: kText(13, color: K.stone500)),
+          if (active.isEmpty) Text('Nobody has booked yet. Passengers see your ride on the Taxi page.', style: kText(13, color: K.stone500)),
           for (final b in active) _passenger(b),
           for (final b in ended.where((b) => b['allowed_actions'] is List && (b['allowed_actions'] as List).isNotEmpty)) _passenger(b),
-          if (ended.isNotEmpty) Text('${ended.length} ended request${ended.length == 1 ? '' : 's'} (declined, cancelled or expired).', style: kText(12, color: K.stone400)),
-          if (status == 'published') ...[
-            const SizedBox(height: 16),
-            Text('Passengers waiting on your route', style: kText(16, weight: FontWeight.w900)),
-            const SizedBox(height: 8),
-            if (_list(_waiting?['requests']).isEmpty)
-              Text('Nobody right now. We tell you when someone posts a request that fits.', style: kText(13, color: K.stone500))
-            else
-              for (final r in _list(_waiting?['requests']))
-                Panel(
-                  padding: const EdgeInsets.all(12),
-                  child: Row(children: [
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('${_s(_map(r['passenger'])['name'])}: ${_s(_map(r['origin'])['address'], 'From')} → ${_s(_map(r['destination'])['address'], 'To')}', style: kText(13, weight: FontWeight.w800)),
-                        Text('${_i(r['seats'])} ${_i(r['seats']) == 1 ? 'seat' : 'seats'} · ${_rwf(r['contribution_rwf'])} · you reach them ${_time(r['driver_at_pickup'])}', style: kText(12, color: K.stone500)),
-                      ]),
-                    ),
-                    TextButton(
-                      onPressed: () => _run(context, () => _api.offerSeats(widget.journeyId, _s(r['id'])), done: 'Seat offered: the passenger confirms next.', then: _load),
-                      child: const Text('Offer a seat'),
-                    ),
-                  ]),
-                ),
-          ],
+          if (ended.isNotEmpty) Text('${ended.length} ended booking${ended.length == 1 ? '' : 's'} (cancelled or not paid in time).', style: kText(12, color: K.stone400)),
         ]),
       ),
     );
@@ -2151,17 +2059,16 @@ class _TaxiDriverJourneyScreenState extends State<TaxiDriverJourneyScreen> {
           Row(children: [
             Expanded(
               child: Text(
-                '${_s(p['name'], 'Passenger')}${p['rating'] != null ? ' ★${p['rating']}' : ''} · ${_i(b['seats'])} ${_i(b['seats']) == 1 ? 'seat' : 'seats'} · ${_rwf(b['contribution_rwf'])}',
+                '${_s(p['name'], 'Passenger')}${p['rating'] != null ? ' ★${p['rating']}' : ''} · ${_i(b['seats'])} ${_i(b['seats']) == 1 ? 'seat' : 'seats'} · ${_rwf(b['total_rwf'])}',
                 style: kText(13, weight: FontWeight.w800),
               ),
             ),
             Pill(_s(b['status_label']), background: const Color(0xFFFBEEE0), foreground: K.brown700),
           ]),
           Text(
-            'Pickup: ${_s(_map(b['pickup'])['label'], 'their point')} · Drop-off: ${_s(_map(b['dropoff'])['label'], 'their point')}${_n(b['detour_m']) > 0 ? ' · detour ${_meters(b['detour_m'])}' : ''}',
+            'Pickup: ${_s(_map(b['pickup'])['label'], 'their point')} · Drop-off: ${_s(_map(b['dropoff'])['label'], 'their point')}${_n(b['distance_m']) > 0 ? ' · ${_meters(b['distance_m'])}' : ''}',
             style: kText(12, color: K.stone500),
           ),
-          if (b['suggested_pickup'] is Map) Text('You suggested: ${_s(_map(b['suggested_pickup'])['label'])}', style: kText(12, color: const Color(0xFF15803D))),
           if (_s(b['payment_method']).isNotEmpty)
             Text(
               'Payment: ${_paidLabel[_s(b['payment_status'])] ?? _s(b['payment_status'])}${_i(b['driver_earning_rwf']) > 0 ? ' · you get ${_rwf(b['driver_earning_rwf'])}' : ''}',
@@ -2178,7 +2085,7 @@ class _TaxiDriverJourneyScreenState extends State<TaxiDriverJourneyScreen> {
                 label: const Text('Messages'),
               ),
             for (final a in actions)
-              a == 'accept' || a == 'pick_up' || a == 'drop_off'
+              a == 'pick_up' || a == 'drop_off'
                   ? FilledButton(onPressed: () => _bookingAction(b, a), child: Text(_actionLabel[a] ?? a))
                   : OutlinedButton(onPressed: () => _bookingAction(b, a), child: Text(_actionLabel[a] ?? a)),
           ]),
