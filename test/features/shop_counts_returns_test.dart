@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kitchenlink_mobile/features/modules/module_common.dart';
 import 'package:kitchenlink_mobile/features/modules/shop_counts_returns.dart';
+import 'package:kitchenlink_mobile/features/modules/shop_till.dart';
 
 /// The shop's stocktake and returns screens read what the server sends:
 /// counts and differences, and who may approve (can_count, can_approve, can_decide).
@@ -65,5 +66,27 @@ void main() {
     expect(find.text('Approve'), findsOneWidget);
     expect(find.text('Refuse'), findsOneWidget);
     expect(find.text('Someone allowed to approve returns (not the person who recorded it) decides.'), findsOneWidget);
+  });
+
+  testWidgets('the till: products found by name go into the sale and the total adds up', (tester) async {
+    await tester.pumpWidget(host(const TillTab(), {
+      '/vendor/store/products?search=mi&status=published&limit=12': {
+        'products': [
+          {'id': 'p1', 'name': 'Milk', 'price_rwf': 900, 'step_label': '1 piece', 'in_stock': true, 'has_variants': false},
+          {'id': 'p2', 'name': 'Soap', 'has_variants': true, 'variants': [{'id': 'v1', 'name': 'Bar', 'price_rwf': 500}]},
+        ],
+      },
+    }));
+    await tester.pumpAndSettle();
+    expect(find.text('Scan or add products.'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Or search by name'), 'mi');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Milk'));
+    await tester.tap(find.text('Soap (Bar)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('One more Milk'));
+    await tester.pumpAndSettle();
+    expect(find.text('RWF 2,300'), findsWidgets, reason: '2 × 900 + 500');
+    expect(find.text('Complete sale · RWF 2,300'), findsOneWidget);
   });
 }

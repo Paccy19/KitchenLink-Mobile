@@ -2,6 +2,7 @@
 /// rw_phrases.dart). Same rule: the English exactly as it shows, then its
 /// Kinyarwanda. Names, numbers and amounts stay as they are.
 const Map<String, String> rwAppPhrases = {
+  'Selling…': 'Biragurishwa…',
   'Stocktake': 'Ibarura',
   'Show': 'Erekana',
   'Each difference is applied to the stock now.': 'Buri kinyuranyo gishyirwa mu bubiko ubu.',
@@ -1803,6 +1804,12 @@ typedef RwPattern = (RegExp, String Function(RegExpMatch m, String Function(Stri
 
 /// Phrases with a number or a name inside.
 final List<RwPattern> rwAppPatterns = [
+  // Selling at the till.
+  (RegExp(r'^Sold · (.+)$'), (m, t) => 'Byagurishijwe · ${m[1]}'),
+  (RegExp(r'^Change: (.+)$'), (m, t) => 'Amafaranga asagutse: ${m[1]}'),
+  (RegExp(r'^Complete sale · (.+)$'), (m, t) => 'Soza igurisha · ${m[1]}'),
+  (RegExp(r'^Receipt (INV-\d+) is in Bills & till\.$'), (m, t) => 'Inyemezabwishyu ${m[1]} iri muri Inyemezabuguzi & kesi.'),
+  (RegExp(r'^One (more|less) (.+)$'), (m, t) => '${m[1] == 'more' ? 'Ongeraho' : 'Gabanya'} ${m[2]}'),
   // Shop stocktakes and returns.
   (RegExp(r'^(\d+) of (\d+) counted · (\d+) differ$'), (m, t) => '${m[1]} kuri ${m[2]} byabaruwe · ${m[3]} bitandukanye'),
   (RegExp(r'^(\d+) of (\d+) counted$'), (m, t) => '${m[1]} kuri ${m[2]} byabaruwe'),

@@ -16,6 +16,7 @@ import '../auth/application/session.dart';
 import '../workspace/workspace.dart';
 import 'module_common.dart';
 import 'shop_counts_returns.dart';
+import 'shop_till.dart';
 
 // GROCERIES: products are sold in steps (one quantity = unit_amount unit).
 const _units = ['piece', 'kg', 'g', 'litre', 'ml', 'pack', 'tray', 'bunch', 'dozen'];
@@ -60,6 +61,7 @@ class _StoreScreenState extends ConsumerState<StoreScreen> {
             ('products', 'Products'),
             ('categories', 'Categories'),
             ('orders', 'Orders'),
+            if (['invoices.process_payment', 'invoices.cash', 'invoices.digital'].any((p) => ws?.can(p) ?? false)) ('till', 'Till'),
             if ((ws?.can('stock.count') ?? false) || (ws?.can('stock.approve_counts') ?? false)) ('stocktakes', 'Stocktakes'),
             if (ws?.can('returns.view') ?? false) ('returns', 'Returns'),
           ],
@@ -70,6 +72,7 @@ class _StoreScreenState extends ConsumerState<StoreScreen> {
           child: switch (tab) {
             'orders' => const _OrdersTab(),
             'categories' => const _CategoriesTab(),
+            'till' => const TillTab(),
             'stocktakes' => const StocktakesTab(),
             'returns' => const ReturnsTab(),
             _ => const _ProductsTab(),
