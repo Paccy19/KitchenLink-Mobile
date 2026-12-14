@@ -1487,7 +1487,7 @@ class _DriveState extends State<_Drive> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text('Become a driver', style: kText(16, weight: FontWeight.w900)),
             const SizedBox(height: 4),
-            Text('Send your licence, ID and car details. KitchenLink checks them before you can take passengers.', style: kText(13, color: K.stone500)),
+            Text('Send a photo of your licence and your car details. KitchenLink checks them before you can take passengers.', style: kText(13, color: K.stone500)),
             const SizedBox(height: 10),
             FilledButton(onPressed: () => _open(_DriverApplicationScreen(driver: driver)), child: Text(driver == null ? 'Apply to drive' : 'Send my changes')),
           ]),
@@ -1501,7 +1501,7 @@ class _DriveState extends State<_Drive> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text('KitchenLink is checking your documents', style: kText(16, weight: FontWeight.w900)),
             const SizedBox(height: 4),
-            Text('We check your licence, your ID and your car before you can take passengers. You will get a notification.', style: kText(13, color: K.stone500)),
+            Text('We check your licence and your car before you can take passengers. You will get a notification.', style: kText(13, color: K.stone500)),
             TextButton(onPressed: () => _open(_DriverApplicationScreen(driver: driver)), child: const Text('Change my details')),
           ]),
         ),
@@ -1519,7 +1519,7 @@ class _DriveState extends State<_Drive> {
       onRefresh: _load,
       child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 32), children: [
         ...intro,
-        Notice('Verified driver · ${_s(vehicle['make'])} ${_s(vehicle['model'])} · ${_s(vehicle['plate_number'])}', tone: NoticeTone.success),
+        Notice('Verified driver · ${[_s(vehicle['make']), _s(vehicle['model'])].where((x) => x.isNotEmpty).join(' ')} · ${_s(vehicle['plate_number'])}', tone: NoticeTone.success),
         const SizedBox(height: 10),
         Row(children: [
           Expanded(child: OutlinedButton.icon(onPressed: () => _open(const _EarningsScreen()), icon: const Icon(Icons.account_balance_wallet_outlined), label: const Text('My earnings'))),
@@ -1570,14 +1570,8 @@ class _DriveState extends State<_Drive> {
   }
 }
 
-const _docs = [
-  ('licence', 'Driving licence', true),
-  ('national_id', 'National ID', true),
-  ('vehicle_registration', 'Vehicle registration (carte jaune)', true),
-  ('insurance', 'Insurance (optional)', false),
-  ('profile_photo', 'Your photo (passengers see it)', false),
-];
-
+/// The driver application, kept short: the car (name, colour, plate, seats)
+/// and a photo of the driving licence. The name and phone come from the account.
 class _DriverApplicationScreen extends StatefulWidget {
   const _DriverApplicationScreen({this.driver});
   final Json? driver;
@@ -1589,53 +1583,40 @@ class _DriverApplicationScreen extends StatefulWidget {
 class _DriverApplicationScreenState extends State<_DriverApplicationScreen> {
   late final Json _d = widget.driver ?? const {};
   late final Json _car = _map(_d['vehicle']);
-  late final _name = TextEditingController(text: _s(_d['full_name']));
-  late final _nationalId = TextEditingController(text: _s(_d['national_id_number']));
-  late final _licence = TextEditingController(text: _s(_d['licence_number']));
-  late DateTime? _expiry = DateTime.tryParse(_s(_d['licence_expiry']));
-  late final _make = TextEditingController(text: _s(_car['make']));
-  late final _model = TextEditingController(text: _s(_car['model']));
+  late final _make = TextEditingController(text: [_s(_car['make']), _s(_car['model'])].where((x) => x.isNotEmpty).join(' '));
   late final _colour = TextEditingController(text: _s(_car['colour']));
   late final _plate = TextEditingController(text: _s(_car['plate_number']));
-  late final _year = TextEditingController(text: _s(_car['year']));
   late int _seats = _i(_car['seats']) > 0 ? _i(_car['seats']) : 3;
   final Map<String, (String, Uint8List)> _files = {};
   bool _busy = false;
 
-  bool _sent(String kind) => _list(_d['documents']).any((doc) => doc['kind'] == kind);
+  bool get _licenceSent => _list(_d['documents']).any((doc) => doc['kind'] == 'licence');
+  bool get _hasLicence => _licenceSent || _files.containsKey('licence');
 
-  Future<void> _pickFile(String kind) async {
-    final picked = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: kind == 'profile_photo' ? const ['jpg', 'jpeg', 'png', 'webp'] : const ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
-    );
+  Future<void> _pickLicence() async {
+    final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'pdf']);
     if (picked.isEmpty) return;
     final file = picked.first;
     final bytes = await file.readAsBytes();
-    if (mounted) setState(() => _files[kind] = (file.name, bytes));
+    if (mounted) setState(() => _files['licence'] = (file.name, bytes));
   }
 
   Future<void> _send() async {
-    final missing = _docs.where((d) => d.$3 && !_sent(d.$1) && !_files.containsKey(d.$1)).map((d) => d.$2).toList();
-    if (_name.text.trim().length < 3 || _licence.text.trim().length < 5 || _expiry == null || _make.text.trim().isEmpty || _model.text.trim().isEmpty || _plate.text.trim().isEmpty) {
-      showMarketSnack(context, 'Fill in your name, licence, its expiry date and your car.');
+    if (_make.text.trim().isEmpty || _colour.text.trim().isEmpty || _plate.text.trim().isEmpty) {
+      showMarketSnack(context, 'Fill in your car, its colour and its plate number.');
       return;
     }
-    if (missing.isNotEmpty) {
-      showMarketSnack(context, 'Add: ${missing.join(', ')}.');
+    if (!_hasLicence) {
+      showMarketSnack(context, 'Add a photo of your driving licence.');
       return;
     }
     setState(() => _busy = true);
     try {
       await context.read<TaxiApi>().applyDriver({
-        'full_name': _name.text.trim(),
-        'national_id_number': _nationalId.text.trim(),
-        'licence_number': _licence.text.trim(),
-        'licence_expiry': DateTime(_expiry!.year, _expiry!.month, _expiry!.day, 12).toUtc().toIso8601String(),
-        'vehicle': '{"make":${_jsonText(_make.text)},"model":${_jsonText(_model.text)},"colour":${_jsonText(_colour.text)},"plate_number":${_jsonText(_plate.text)},"year":${int.tryParse(_year.text.trim()) ?? 'null'},"seats":$_seats}',
+        'vehicle': '{"make":${_jsonText(_make.text)},"colour":${_jsonText(_colour.text)},"plate_number":${_jsonText(_plate.text)},"seats":$_seats}',
       }, _files);
       if (!mounted) return;
-      showMarketSnack(context, 'Sent. KitchenLink will check your documents.');
+      showMarketSnack(context, 'Sent. KitchenLink will check your licence.');
       Navigator.pop(context);
     } catch (e) {
       if (mounted) showMarketSnack(context, _message(e));
@@ -1648,66 +1629,34 @@ class _DriverApplicationScreenState extends State<_DriverApplicationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    InputDecoration label(String text) => InputDecoration(labelText: trn(text));
+    InputDecoration label(String text, [String? hint]) => InputDecoration(labelText: trn(text), hintText: hint);
     return MarketPage(
       title: 'Apply to drive',
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
-        Text('About you', style: kText(16, weight: FontWeight.w900)),
-        const SizedBox(height: 8),
-        TextField(controller: _name, decoration: label('Full name (as on your ID)')),
-        const SizedBox(height: 8),
-        TextField(controller: _nationalId, keyboardType: TextInputType.number, decoration: label('National ID number (16 digits)')),
-        const SizedBox(height: 8),
-        TextField(controller: _licence, decoration: label('Driving licence number')),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () async {
-            final now = DateTime.now();
-            final day = await showDatePicker(context: context, firstDate: now, lastDate: DateTime(now.year + 15), initialDate: _expiry != null && _expiry!.isAfter(now) ? _expiry! : now.add(const Duration(days: 365)));
-            if (day != null) setState(() => _expiry = day);
-          },
-          icon: const Icon(Icons.event_outlined),
-          label: Text(_expiry == null ? 'Licence valid until…' : 'Licence valid until ${_expiry!.day} ${_months[_expiry!.month - 1]} ${_expiry!.year}'),
-        ),
-        const SizedBox(height: 16),
         Text('Your car', style: kText(16, weight: FontWeight.w900)),
         const SizedBox(height: 8),
-        Row(children: [
-          Expanded(child: TextField(controller: _make, decoration: label('Make'))),
-          const SizedBox(width: 8),
-          Expanded(child: TextField(controller: _model, decoration: label('Model'))),
-        ]),
+        TextField(controller: _make, textCapitalization: TextCapitalization.words, decoration: label('Car', 'Toyota Corolla')),
         const SizedBox(height: 8),
         Row(children: [
-          Expanded(child: TextField(controller: _colour, decoration: label('Colour'))),
+          Expanded(child: TextField(controller: _colour, textCapitalization: TextCapitalization.words, decoration: label('Colour', 'Silver'))),
           const SizedBox(width: 8),
-          Expanded(child: TextField(controller: _plate, decoration: label('Plate number'))),
+          Expanded(child: TextField(controller: _plate, textCapitalization: TextCapitalization.characters, decoration: label('Plate number', 'RAB 123 C'))),
         ]),
         const SizedBox(height: 8),
-        Row(children: [
-          Expanded(child: TextField(controller: _year, keyboardType: TextInputType.number, decoration: label('Year'))),
-          const SizedBox(width: 8),
-          Expanded(
-            child: DropdownButtonFormField<int>(
-              initialValue: _seats,
-              decoration: label('Passenger seats'),
-              items: [for (var n = 1; n <= 8; n++) DropdownMenuItem(value: n, child: Text('$n'))],
-              onChanged: (v) => setState(() => _seats = v ?? 3),
-            ),
-          ),
-        ]),
+        DropdownButtonFormField<int>(
+          initialValue: _seats,
+          decoration: label('Passenger seats'),
+          items: [for (var n = 1; n <= 8; n++) DropdownMenuItem(value: n, child: Text('$n'))],
+          onChanged: (v) => setState(() => _seats = v ?? 3),
+        ),
         const SizedBox(height: 16),
-        Text('Documents', style: kText(16, weight: FontWeight.w900)),
-        Text('Photos or PDFs. Only KitchenLink sees your documents.', style: kText(12, color: K.stone500)),
-        const SizedBox(height: 8),
-        for (final doc in _docs)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(_files.containsKey(doc.$1) || _sent(doc.$1) ? Icons.check_circle_rounded : Icons.upload_file_rounded, color: _files.containsKey(doc.$1) || _sent(doc.$1) ? const Color(0xFF15803D) : K.stone400),
-            title: Text(doc.$2, style: kText(13, weight: FontWeight.w700)),
-            subtitle: Text(_files[doc.$1]?.$1 ?? (_sent(doc.$1) ? 'sent' : doc.$3 ? 'required' : 'optional'), style: kText(11, color: K.stone500)),
-            trailing: TextButton(onPressed: () => _pickFile(doc.$1), child: Text(_files.containsKey(doc.$1) ? 'Change' : 'Choose')),
-          ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(_hasLicence ? Icons.check_circle_rounded : Icons.upload_file_rounded, color: _hasLicence ? const Color(0xFF15803D) : K.stone400),
+          title: Text('Driving licence', style: kText(13, weight: FontWeight.w700)),
+          subtitle: Text(_files['licence']?.$1 ?? (_licenceSent ? 'sent' : 'A photo or PDF. Only KitchenLink sees it.'), style: kText(11, color: K.stone500)),
+          trailing: TextButton(onPressed: _pickLicence, child: Text(_files.containsKey('licence') ? 'Change' : 'Choose')),
+        ),
         const SizedBox(height: 12),
         FilledButton(onPressed: _busy ? null : _send, child: Text(_busy ? 'Sending…' : widget.driver != null ? 'Send my changes' : 'Send for verification')),
       ]),

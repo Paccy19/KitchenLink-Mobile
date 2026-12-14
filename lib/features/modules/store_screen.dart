@@ -497,7 +497,8 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   final _stock = TextEditingController(text: '0');
   late final _low = TextEditingController(text: '${intOf(p['low_stock_threshold'])}');
   late String _category = str(p['category_id']);
-  late String _status = str(p['status'], 'draft');
+  // A new product goes straight into the store; Draft and Archived are under More details.
+  late String _status = str(p['status'], 'published');
   late bool _track = boolOf(p['track_stock'], true);
   late bool _featured = boolOf(p['is_featured']);
   late final List<Map<String, TextEditingController>> _variants = [
@@ -545,6 +546,11 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   Future<void> _save() async {
     if (_name.text.trim().isEmpty) {
       showError(context, 'Give the product a name.');
+      return;
+    }
+    final priced = _variants.isNotEmpty || (numOrNull(_byMeasure ? _unitPrice.text : _price.text) ?? 0) > 0;
+    if (_status == 'published' && !priced) {
+      showError(context, 'Add a price, or choose Draft under More details.');
       return;
     }
     setState(() => _busy = true);
@@ -636,22 +642,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(isNew ? 'New product' : 'Edit ${str(p['name'])}')),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
-        TextField(controller: _name, decoration: label('Name', 'The only thing you must fill in.')),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(
-            child: DropdownButtonFormField<String>(
-              initialValue: _categories.any((c) => str(c['id']) == _category) ? _category : '',
-              decoration: label('Category (optional)'),
-              items: [
-                const DropdownMenuItem(value: '', child: Text('No category')),
-                for (final c in _categories) DropdownMenuItem(value: str(c['id']), child: Text(str(c['name']))),
-              ],
-              onChanged: (v) => setState(() => _category = v ?? ''),
-            ),
-          ),
-          TextButton.icon(onPressed: _newCategory, icon: const Icon(Icons.add), label: const Text('New')),
-        ]),
+        TextField(controller: _name, decoration: label('Name')),
         const SizedBox(height: 12),
         // How it is sold: a step (0.5) of a unit (kg); stock and quantities count steps.
         Row(children: [
@@ -691,63 +682,14 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
             keyboardType: TextInputType.number,
             decoration: label(
               _unit == 'piece' && (numOrNull(_step.text) ?? 1) == 1 ? 'Price (RWF)' : 'Price per ${_stepText(_unit, numOrNull(_step.text) ?? 1)} (RWF)',
-              _variants.isNotEmpty ? 'Each option below has its own price.' : 'Needed before it shows in the store; a draft can wait.',
+              _variants.isNotEmpty ? 'Each option below has its own price.' : 'What customers pay.',
             ),
           ),
         const SizedBox(height: 12),
-        TextField(controller: _brand, decoration: label('Brand (optional)')),
-        const SizedBox(height: 12),
-        TextField(controller: _sku, enabled: isNew || _may('products.manage_barcodes'), decoration: label('SKU (optional)')),
-        const SizedBox(height: 12),
-        if (_may('products.manage_barcodes') || _barcode.text.isNotEmpty) ...[
-          TextField(controller: _barcode, enabled: _may('products.manage_barcodes'), keyboardType: TextInputType.number, decoration: label('Barcode (optional)', 'Scan or type the number on the pack.')),
+        if (_track && isNew && _variants.isEmpty) ...[
+          TextField(controller: _stock, keyboardType: TextInputType.number, decoration: label('How many you have now (optional)')),
           const SizedBox(height: 12),
         ],
-        if (_may('products.view_cost_price') && _variants.isEmpty) ...[
-          TextField(controller: _cost, enabled: _may('products.manage_cost_price'), keyboardType: TextInputType.number, decoration: label('Cost price (RWF, optional)', 'What it costs you. Customers never see it.')),
-          const SizedBox(height: 12),
-        ],
-        if (_may('products.manage_tax')) ...[
-          DropdownButtonFormField<num>(
-            initialValue: _tax,
-            decoration: label('VAT included in the price'),
-            items: [
-              const DropdownMenuItem(value: 0, child: Text('None (exempt)')),
-              const DropdownMenuItem(value: 18, child: Text('18% VAT')),
-              if (_tax != 0 && _tax != 18) DropdownMenuItem(value: _tax, child: Text('$_tax%')),
-            ],
-            onChanged: (v) => setState(() => _tax = v ?? 0),
-          ),
-          const SizedBox(height: 12),
-        ],
-        if (_may('products.manage_promotions')) ...[
-          Text('Promotion (optional)', style: theme.textTheme.titleSmall),
-          Text('A lower price between two dates. Customers see the regular price crossed out. Leave a date empty to start now or never end.', style: theme.textTheme.bodySmall),
-          const SizedBox(height: 8),
-          if (_variants.isEmpty) ...[
-            TextField(controller: _promo, keyboardType: TextInputType.number, decoration: label('Promotional price (RWF)')),
-            const SizedBox(height: 8),
-          ],
-          Row(children: [
-            Expanded(child: _datePick('From', _promoFrom, (d) => setState(() => _promoFrom = d))),
-            const SizedBox(width: 8),
-            Expanded(child: _datePick('Until', _promoUntil, (d) => setState(() => _promoUntil = d))),
-          ]),
-          const SizedBox(height: 12),
-        ],
-        DropdownButtonFormField<String>(
-          initialValue: _status,
-          decoration: label('Shown in the store'),
-          items: const [
-            DropdownMenuItem(value: 'draft', child: Text('Draft (hidden)')),
-            DropdownMenuItem(value: 'published', child: Text('In the store')),
-            DropdownMenuItem(value: 'archived', child: Text('Archived')),
-          ],
-          onChanged: (v) => setState(() => _status = v ?? 'draft'),
-        ),
-        const SizedBox(height: 12),
-        TextField(controller: _description, maxLines: 3, decoration: label('Description (optional)')),
-        const SizedBox(height: 12),
         ImagePickerBox(
           picked: _photo,
           existingWidget: str(p['image_url']).isEmpty ? null : AppImage(url: str(p['image_url']), width: double.infinity, height: 160),
@@ -757,84 +699,160 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
             if (file != null) setState(() => _photo = file);
           },
         ),
-        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Count stock'), value: _track, onChanged: (v) => setState(() => _track = v)),
-        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Featured'), value: _featured, onChanged: (v) => setState(() => _featured = v)),
-        if (_track) ...[
-          if (isNew && _variants.isEmpty) ...[
-            TextField(controller: _stock, keyboardType: TextInputType.number, decoration: label('Opening stock (optional)')),
-            const SizedBox(height: 12),
-          ],
-          TextField(controller: _low, keyboardType: TextInputType.number, decoration: label('Warn me at (low stock, optional)')),
-        ],
-        const SizedBox(height: 16),
-        Row(children: [
-          Expanded(child: Text('Options (optional: size, colour, model…)', style: theme.textTheme.titleSmall)),
-          TextButton.icon(
-            onPressed: () => setState(() => _variants.add({
-                  for (final k in ['id', 'name', 'sku', 'price_rwf', 'stock', 'barcode', 'cost_price_rwf', 'promo_price_rwf']) k: TextEditingController(text: k == 'stock' ? '0' : ''),
-                })),
-            icon: const Icon(Icons.add),
-            label: const Text('Add option'),
-          ),
-        ]),
-        if (_variants.isEmpty) Text('None: the product has one price and one stock count.', style: theme.textTheme.bodySmall),
-        for (final v in _variants)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Row(children: [
-              Expanded(flex: 3, child: TextField(controller: v['name'], decoration:  InputDecoration(labelText: trn('Option'), hintText: trn('Large / Black')))),
-              const SizedBox(width: 6),
-              Expanded(flex: 2, child: TextField(controller: v['price_rwf'], keyboardType: TextInputType.number, decoration:  InputDecoration(labelText: trn('Price')))),
-              const SizedBox(width: 6),
+        const SizedBox(height: 8),
+        // Everything else is optional: kept here so shops that use barcodes, VAT, promotions or options still can.
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: const EdgeInsets.only(bottom: 8),
+          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+          title: Text('More details (optional)', style: theme.textTheme.titleSmall),
+          subtitle: Text('Category, description, barcode, cost price, VAT, promotion, options and more.', style: theme.textTheme.bodySmall),
+          children: [
+            Row(children: [
               Expanded(
-                flex: 2,
-                child: TextField(controller: v['stock'], enabled: v['id']!.text.isEmpty, keyboardType: TextInputType.number, decoration:  InputDecoration(labelText: trn('Stock'))),
+                child: DropdownButtonFormField<String>(
+                  initialValue: _categories.any((c) => str(c['id']) == _category) ? _category : '',
+                  decoration: label('Category (optional)'),
+                  items: [
+                    const DropdownMenuItem(value: '', child: Text('No category')),
+                    for (final c in _categories) DropdownMenuItem(value: str(c['id']), child: Text(str(c['name']))),
+                  ],
+                  onChanged: (v) => setState(() => _category = v ?? ''),
+                ),
               ),
-              IconButton(tooltip: trn('Remove option'), onPressed: () => setState(() => _variants.remove(v)), icon: const Icon(Icons.remove_circle_outline)),
+              TextButton.icon(onPressed: _newCategory, icon: const Icon(Icons.add), label: const Text('New')),
             ]),
-          ),
-        // Per option: barcode, cost and promotional price, for those who may change them.
-        for (final v in _variants)
-          if (_may('products.manage_barcodes') || _may('products.view_cost_price') || _may('products.manage_promotions'))
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Row(children: [
-                if (_may('products.manage_barcodes')) Expanded(child: TextField(controller: v['barcode'], keyboardType: TextInputType.number, decoration: InputDecoration(labelText: trn('Barcode'), helperText: v['name']!.text))),
-                if (_may('products.view_cost_price')) ...[const SizedBox(width: 6), Expanded(child: TextField(controller: v['cost_price_rwf'], enabled: _may('products.manage_cost_price'), keyboardType: TextInputType.number, decoration: InputDecoration(labelText: trn('Cost price'))))],
-                if (_may('products.manage_promotions')) ...[const SizedBox(width: 6), Expanded(child: TextField(controller: v['promo_price_rwf'], keyboardType: TextInputType.number, decoration: InputDecoration(labelText: trn('Promo price'))))],
+            const SizedBox(height: 12),
+            TextField(controller: _brand, decoration: label('Brand (optional)')),
+            const SizedBox(height: 12),
+            TextField(controller: _sku, enabled: isNew || _may('products.manage_barcodes'), decoration: label('SKU (optional)')),
+            const SizedBox(height: 12),
+            if (_may('products.manage_barcodes') || _barcode.text.isNotEmpty) ...[
+              TextField(controller: _barcode, enabled: _may('products.manage_barcodes'), keyboardType: TextInputType.number, decoration: label('Barcode (optional)', 'Scan or type the number on the pack.')),
+              const SizedBox(height: 12),
+            ],
+            if (_may('products.view_cost_price') && _variants.isEmpty) ...[
+              TextField(controller: _cost, enabled: _may('products.manage_cost_price'), keyboardType: TextInputType.number, decoration: label('Cost price (RWF, optional)', 'What it costs you. Customers never see it.')),
+              const SizedBox(height: 12),
+            ],
+            if (_may('products.manage_tax')) ...[
+              DropdownButtonFormField<num>(
+                initialValue: _tax,
+                decoration: label('VAT included in the price'),
+                items: [
+                  const DropdownMenuItem(value: 0, child: Text('None (exempt)')),
+                  const DropdownMenuItem(value: 18, child: Text('18% VAT')),
+                  if (_tax != 0 && _tax != 18) DropdownMenuItem(value: _tax, child: Text('$_tax%')),
+                ],
+                onChanged: (v) => setState(() => _tax = v ?? 0),
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (_may('products.manage_promotions')) ...[
+              Text('Promotion (optional)', style: theme.textTheme.titleSmall),
+              Text('A lower price between two dates. Customers see the regular price crossed out. Leave a date empty to start now or never end.', style: theme.textTheme.bodySmall),
+              const SizedBox(height: 8),
+              if (_variants.isEmpty) ...[
+                TextField(controller: _promo, keyboardType: TextInputType.number, decoration: label('Promotional price (RWF)')),
+                const SizedBox(height: 8),
+              ],
+              Row(children: [
+                Expanded(child: _datePick('From', _promoFrom, (d) => setState(() => _promoFrom = d))),
+                const SizedBox(width: 8),
+                Expanded(child: _datePick('Until', _promoUntil, (d) => setState(() => _promoUntil = d))),
               ]),
+              const SizedBox(height: 12),
+            ],
+            DropdownButtonFormField<String>(
+              initialValue: _status,
+              decoration: label('Shown in the store'),
+              items: const [
+                DropdownMenuItem(value: 'draft', child: Text('Draft (hidden)')),
+                DropdownMenuItem(value: 'published', child: Text('In the store')),
+                DropdownMenuItem(value: 'archived', child: Text('Archived')),
+              ],
+              onChanged: (v) => setState(() => _status = v ?? 'draft'),
             ),
-        if (!isNew) ...[
-          const SizedBox(height: 16),
-          Text('Photos', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final url in _images)
-              Stack(clipBehavior: Clip.none, children: [
-                AppImage(url: url, width: 64, height: 64, radius: 12),
-                Positioned(
-                  right: -8,
-                  top: -8,
-                  child: IconButton.filledTonal(
-                    tooltip: trn('Remove photo'),
-                    iconSize: 14,
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => _removeImage(url),
-                    icon: const Icon(Icons.close),
+            const SizedBox(height: 12),
+            TextField(controller: _description, maxLines: 3, decoration: label('Description (optional)')),
+            const SizedBox(height: 12),
+            SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Count stock'), value: _track, onChanged: (v) => setState(() => _track = v)),
+            SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Featured'), value: _featured, onChanged: (v) => setState(() => _featured = v)),
+            if (_track) ...[
+              TextField(controller: _low, keyboardType: TextInputType.number, decoration: label('Warn me at (low stock, optional)')),
+              const SizedBox(height: 12),
+            ],
+            const SizedBox(height: 16),
+            Row(children: [
+              Expanded(child: Text('Options (optional: size, colour, model…)', style: theme.textTheme.titleSmall)),
+              TextButton.icon(
+                onPressed: () => setState(() => _variants.add({
+                      for (final k in ['id', 'name', 'sku', 'price_rwf', 'stock', 'barcode', 'cost_price_rwf', 'promo_price_rwf']) k: TextEditingController(text: k == 'stock' ? '0' : ''),
+                    })),
+                icon: const Icon(Icons.add),
+                label: const Text('Add option'),
+              ),
+            ]),
+            if (_variants.isEmpty) Text('None: the product has one price and one stock count.', style: theme.textTheme.bodySmall),
+            for (final v in _variants)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(children: [
+                  Expanded(flex: 3, child: TextField(controller: v['name'], decoration:  InputDecoration(labelText: trn('Option'), hintText: trn('Large / Black')))),
+                  const SizedBox(width: 6),
+                  Expanded(flex: 2, child: TextField(controller: v['price_rwf'], keyboardType: TextInputType.number, decoration:  InputDecoration(labelText: trn('Price')))),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    flex: 2,
+                    child: TextField(controller: v['stock'], enabled: v['id']!.text.isEmpty, keyboardType: TextInputType.number, decoration:  InputDecoration(labelText: trn('Stock'))),
+                  ),
+                  IconButton(tooltip: trn('Remove option'), onPressed: () => setState(() => _variants.remove(v)), icon: const Icon(Icons.remove_circle_outline)),
+                ]),
+              ),
+            // Per option: barcode, cost and promotional price, for those who may change them.
+            for (final v in _variants)
+              if (_may('products.manage_barcodes') || _may('products.view_cost_price') || _may('products.manage_promotions'))
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(children: [
+                    if (_may('products.manage_barcodes')) Expanded(child: TextField(controller: v['barcode'], keyboardType: TextInputType.number, decoration: InputDecoration(labelText: trn('Barcode'), helperText: v['name']!.text))),
+                    if (_may('products.view_cost_price')) ...[const SizedBox(width: 6), Expanded(child: TextField(controller: v['cost_price_rwf'], enabled: _may('products.manage_cost_price'), keyboardType: TextInputType.number, decoration: InputDecoration(labelText: trn('Cost price'))))],
+                    if (_may('products.manage_promotions')) ...[const SizedBox(width: 6), Expanded(child: TextField(controller: v['promo_price_rwf'], keyboardType: TextInputType.number, decoration: InputDecoration(labelText: trn('Promo price'))))],
+                  ]),
+                ),
+            if (!isNew) ...[
+              const SizedBox(height: 16),
+              Text('Photos', style: theme.textTheme.titleSmall),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final url in _images)
+                  Stack(clipBehavior: Clip.none, children: [
+                    AppImage(url: url, width: 64, height: 64, radius: 12),
+                    Positioned(
+                      right: -8,
+                      top: -8,
+                      child: IconButton.filledTonal(
+                        tooltip: trn('Remove photo'),
+                        iconSize: 14,
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => _removeImage(url),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ),
+                  ]),
+                InkWell(
+                  onTap: _addImage,
+                  child: Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(border: Border.all(color: theme.colorScheme.outline), borderRadius: BorderRadius.circular(12)),
+                    child: const Icon(Icons.add_photo_alternate_outlined),
                   ),
                 ),
               ]),
-            InkWell(
-              onTap: _addImage,
-              child: Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(border: Border.all(color: theme.colorScheme.outline), borderRadius: BorderRadius.circular(12)),
-                child: const Icon(Icons.add_photo_alternate_outlined),
-              ),
-            ),
-          ]),
-        ],
+            ],
+          ],
+        ),
         const SizedBox(height: 20),
         FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving…' : 'Save')),
       ]),

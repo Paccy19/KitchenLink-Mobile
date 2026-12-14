@@ -701,8 +701,10 @@ class _DriverScreenState extends State<_DriverScreen> {
                 title: 'Identity',
                 child: Column(children: [
                   line('Phone', jstr(d['phone'])),
-                  line('National ID', jstr(d['national_id_number'])),
-                  line('Licence', '${jstr(d['licence_number'])} · until ${formatDate(d['licence_expiry'], withTime: false)}'),
+                  // Older applications only: new drivers send just a licence photo.
+                  if (jstr(d['national_id_number']).isNotEmpty) line('National ID', jstr(d['national_id_number'])),
+                  if (jstr(d['licence_number']).isNotEmpty)
+                    line('Licence', '${jstr(d['licence_number'])}${d['licence_expiry'] == null ? '' : ' · until ${formatDate(d['licence_expiry'], withTime: false)}'}'),
                   line('Journeys', '${jint(d['journeys'])}'),
                 ]),
               ),

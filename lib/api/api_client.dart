@@ -64,9 +64,12 @@ class ApiClient {
         if (token != null && token!.isNotEmpty) 'Authorization': 'Bearer $token',
       };
 
-  Future<dynamic> request(String path, {String method = 'GET', Object? body}) async {
+  /// [headers] adds request-specific headers, e.g. a table seat's `X-Dining-Session-Key`.
+  Future<dynamic> request(String path, {String method = 'GET', Object? body, Map<String, String> headers = const {}}) async {
     final hasBody = body != null;
-    final request = http.Request(method, _uri(path))..headers.addAll(_headers(json: hasBody));
+    final request = http.Request(method, _uri(path))
+      ..headers.addAll(_headers(json: hasBody))
+      ..headers.addAll(headers);
     if (hasBody) request.body = jsonEncode(body);
 
     http.Response response;

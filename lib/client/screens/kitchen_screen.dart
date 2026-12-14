@@ -21,6 +21,7 @@ import '../widgets/cards.dart';
 import '../widgets/market_ui.dart';
 import 'cart_sheet.dart';
 import 'module_screens.dart';
+import 'table_pay_screen.dart';
 
 /// What each kitchen type is like (the website's vendor type notes).
 const _typeNotes = {
@@ -321,6 +322,22 @@ class _KitchenScreenState extends State<KitchenScreen> {
                     ),
                     // The kitchen's product store and programmes, when it has them.
                     KitchenModuleLinks(vendorId: vendor.id, vendorName: vendor.name),
+                    // Eating here: pay your seat's bill, or a friend's with the code from their seat.
+                    if (serviceOfType(vendor.typeCode) != 'grocery')
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Panel(
+                          padding: EdgeInsets.zero,
+                          child: ListTile(
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                            leading: CircleAvatar(backgroundColor: K.stone100, child: Icon(Icons.table_restaurant_outlined, color: K.brown700)),
+                            title: Text('At a table here?', style: kText(15, weight: FontWeight.w900)),
+                            subtitle: Text('Pay your bill, or pay for someone else at the table.', style: kText(12, color: K.stone500)),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TablePayScreen(vendorId: vendor.id, vendorName: vendor.name))),
+                          ),
+                        ),
+                      ),
                     if (special != null) ...[const SizedBox(height: 16), _specialBanner(special, store, preorderOn)],
                     const SizedBox(height: 16),
                     SizedBox(
