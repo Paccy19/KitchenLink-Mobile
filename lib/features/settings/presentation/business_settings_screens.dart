@@ -14,6 +14,7 @@ import '../../../core/widgets/forms.dart';
 import '../../auth/application/session.dart';
 import '../../auth/models/vendor_account.dart';
 import '../application/settings_providers.dart';
+import '../../../ui/vendor_types.dart' show serviceOfType;
 
 Widget _pendingNote(bool canAct) => canAct
     ? const SizedBox.shrink()
@@ -59,7 +60,7 @@ class _VendorTypeScreenState extends ConsumerState<VendorTypeScreen> {
   }
 
   Future<void> _cancelRequest() async {
-    final yes = await confirm(context, title: 'Withdraw your request?', message: 'Your kitchen type stays as it is.', confirmLabel: 'Withdraw', cancelLabel: 'Keep it');
+    final yes = await confirm(context, title: 'Withdraw your request?', message: serviceOfType(ref.read(vendorProvider).vendorType) == 'grocery' ? 'Your shop type stays as it is.' : 'Your kitchen type stays as it is.', confirmLabel: 'Withdraw', cancelLabel: 'Keep it');
     if (!yes || !mounted) return;
     await runAction(context, () => ref.read(settingsActionsProvider).cancelTypeChange(), success: 'Request withdrawn.');
   }
@@ -71,7 +72,7 @@ class _VendorTypeScreenState extends ConsumerState<VendorTypeScreen> {
     final types = ref.watch(vendorTypesProvider);
     final request = vendor.typeRequest;
     return Scaffold(
-      appBar: AppBar(title: const Text('Kitchen type')),
+      appBar: AppBar(title: Text(serviceOfType(vendor.vendorType) == 'grocery' ? 'Shop type' : 'Kitchen type')),
       body: FormPage(children: [
         AppCard(
           child: Row(children: [
@@ -79,7 +80,7 @@ class _VendorTypeScreenState extends ConsumerState<VendorTypeScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Your kitchen type', style: theme.textTheme.bodySmall),
+                Text(serviceOfType(vendor.vendorType) == 'grocery' ? 'Your shop type' : 'Your kitchen type', style: theme.textTheme.bodySmall),
                 Text(vendor.vendorTypeLabel, style: theme.textTheme.titleMedium),
               ]),
             ),

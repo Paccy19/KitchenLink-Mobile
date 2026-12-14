@@ -139,7 +139,7 @@ class MoreScreen extends ConsumerWidget {
                 tile(Icons.inbox_outlined, 'Team inbox', '/inbox', badge: ref.watch(workspaceProvider).value?.count('inbox') ?? 0, subtitle: 'Alerts for your role and team messages'),
               ]),
             ),
-            const SectionHeader('Promote your kitchen'),
+            SectionHeader(serviceOfType(vendor.vendorType) == 'grocery' ? 'Promote your shop' : 'Promote your kitchen'),
             AppCard(
               padding: EdgeInsets.zero,
               child: Column(children: [
@@ -168,11 +168,11 @@ class MoreScreen extends ConsumerWidget {
                 ],
                 if (_ws(ref).canAny(_profileEdit)) ...[
                   const Divider(),
-                  tile(Icons.location_on_outlined, 'Kitchen location', '/settings/location', subtitle: vendor.location.summary),
+                  tile(Icons.location_on_outlined, serviceOfType(vendor.vendorType) == 'grocery' ? 'Shop location' : 'Kitchen location', '/settings/location', subtitle: vendor.location.summary),
                 ],
                 if (_ws(ref).can('settings.kitchen_settings')) ...[
                   const Divider(),
-                  tile(Icons.category_outlined, 'Kitchen type', '/settings/type', subtitle: vendor.vendorTypeLabel),
+                  tile(Icons.category_outlined, serviceOfType(vendor.vendorType) == 'grocery' ? 'Shop type' : 'Kitchen type', '/settings/type', subtitle: vendor.vendorTypeLabel),
                 ],
                 if (_ws(ref).canAny(const ['settings.view_profile', 'settings.order_acceptance'])) ...[
                   const Divider(),

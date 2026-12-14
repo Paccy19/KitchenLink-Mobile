@@ -14,6 +14,7 @@ import 'package:kitchenlink_mobile/client/market_models.dart';
 import 'package:kitchenlink_mobile/client/market_state.dart';
 import 'package:kitchenlink_mobile/client/screens/event_order_screen.dart';
 import 'package:kitchenlink_mobile/client/screens/kitchen_screen.dart';
+import 'package:kitchenlink_mobile/client/screens/order_screen.dart';
 
 /// A small in-memory backend with the customer endpoints the website uses.
 class FakeBackend {
@@ -24,6 +25,8 @@ class FakeBackend {
   Map<String, dynamic>? checkoutBody;
   String orderStatus = 'placed';
   bool failNextCartAdd = false;
+  // A grocery order: no email, the delivery code is shown on the order page.
+  bool groceryOrder = false;
 
   static const dish = {
     'id': 'd1',
@@ -89,8 +92,12 @@ class FakeBackend {
       'address': 'KG 11 Ave, blue gate',
       'neighborhood': 'Kimironko',
     },
-    // The server never sends the delivery code: only where it went.
-    'delivery': {'code_issued': true, 'code_sent_via': 'email', 'code_sent_to': 'al•••@gmail.com', 'can_resend_code': true, 'otp_verified': false},
+    // Food: the server never sends the delivery code, only where it went.
+    // Grocery: the code itself (no email needed).
+    'delivery': groceryOrder
+        ? {'code': '482913', 'code_issued': true, 'code_sent_via': 'in_app', 'code_sent_to': '', 'code_needs_channel': false, 'can_resend_code': true, 'otp_verified': false}
+        : {'code_issued': true, 'code_sent_via': 'email', 'code_sent_to': 'al•••@gmail.com', 'can_resend_code': true, 'otp_verified': false},
+    if (groceryOrder) 'service': 'grocery',
     if (orderStatus == 'cancelled')
       'refund': {
         'status': 'pending',
@@ -579,4 +586,33 @@ void main() {
       }, () => MockClient(backend.handle));
     },
   );
+
+  testWidgets('a grocery order shows its delivery code on the order page (no email needed)', (tester) async {
+    tester.view.physicalSize = const Size(420, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    FlutterSecureStorage.setMockInitialValues({
+      'ofk_access_token': 't0ken',
+      'ofk_customer_name': 'Aline Uwase',
+      'ofk_customer_phone': '+250788123456',
+    });
+    final backend = FakeBackend()
+      ..groceryOrder = true
+      ..checkoutBody = {}; // the order exists in the account's list
+    await http.runWithClient(() async {
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: marketProviders(ApiClient(baseUrl: 'http://localhost:4000/api/v1')),
+          child: MaterialApp(theme: buildClientTheme(), home: const OrderScreen(orderId: 'o1')),
+        ),
+      );
+      await settle(tester, 20);
+      expect(find.text('DELIVERY CONFIRMATION CODE'), findsOneWidget);
+      expect(find.text('482913'), findsOneWidget);
+      expect(find.textContaining('Give this code to the delivery worker only after you receive your order'), findsOneWidget);
+      expect(find.textContaining('verified email'), findsNothing);
+      expect(find.textContaining('by email'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }, () => MockClient(backend.handle));
+  });
 }

@@ -1845,6 +1845,17 @@ const Map<String, String> rwAppPhrases = {
   'Open my seat': 'Fungura intebe yanjye',
   'Opening…': 'Birafunguka…',
   'Payment failed. The seat bills are still due.': 'Ubwishyu bwanze. Fagitire z\'intebe ziracyategereje kwishyurwa.',
+  // Shop dashboard: settings worded for a grocery shop.
+  'Shop banner': 'Ifoto nini y\'iduka',
+  'About your shop': 'Ibyerekeye iduka ryawe',
+  'Shop name': 'Izina ry\'iduka',
+  'Your shop must be open at least one day.': 'Iduka ryawe rigomba gufungura nibura umunsi umwe.',
+  'Your logo or profile photo, shown next to your shop name.': 'Ikirango cyawe cyangwa ifoto yawe, igaragara iruhande rw\'izina ry\'iduka ryawe.',
+  'Shop location saved.': 'Aho iduka riherereye habitswe.',
+  'Add your shop coordinates before opening your store.': 'Shyiraho aho iduka riherereye mbere yo gufungura.',
+  'Your shop type stays as it is.': 'Ubwoko bw\'iduka ryawe buguma uko buri.',
+  'Your shop type': 'Ubwoko bw\'iduka ryawe',
+  'Promote your shop': 'Menyekanisha iduka ryawe',
 };
 
 typedef RwPattern = (RegExp, String Function(RegExpMatch m, String Function(String) translate));
@@ -1861,6 +1872,8 @@ final List<RwPattern> rwAppPatterns = [
   (RegExp(r'^End: (.+)$'), (m, t) => 'Iherezo: ${m[1]}'),
   (RegExp(r'^(\d+) booked( · (\d+) paying)?$'), (m, t) => 'Abafashe umwanya ${m[1]}${m[3] != null ? ' · abishyura ${m[3]}' : ''}'),
   (RegExp(r'^(\d+) ended bookings? \(cancelled or not paid in time\)\.$'), (m, t) => 'Imyanya ${m[1]} yarangiye (yahagaritswe cyangwa ntiyishyuwe ku gihe).'),
+  // Grocery delivery code shown on the order page.
+  (RegExp(r'^Give this code to the delivery worker only after you receive your order\. Never share it before\. We also sent it by SMS to (.+)\.$'), (m, t) => 'Iyi kode yihe ugemura gusa umaze kwakira ibyo watumije. Ntuyisangize mbere. Twanayohereje kuri SMS kuri ${m[1]}.'),
   // Paying at a restaurant table.
   (RegExp(r'^Table (.+) · Seat (\d+)$'), (m, t) => 'Ameza ${m[1]} · Intebe ${m[2]}'),
   (RegExp(r'^Seat (\d+) · You$'), (m, t) => 'Intebe ${m[1]} · Wowe'),

@@ -553,7 +553,9 @@ class _DeliveryCodeCardState extends State<_DeliveryCodeCard> {
       final to = '${result['sent_to'] ?? ''}';
       setState(() {
         _sentTo = to;
-        _message = 'A new code was sent${to.isNotEmpty ? ' to $to' : ''}. The previous code no longer works.';
+        _message = result['channel'] == 'in_app'
+            ? 'Here is a new code. The previous code no longer works.'
+            : 'A new code was sent${to.isNotEmpty ? ' to $to' : ''}. The previous code no longer works.';
       });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -578,7 +580,19 @@ class _DeliveryCodeCardState extends State<_DeliveryCodeCard> {
           Text('DELIVERY CONFIRMATION CODE', style: kText(11, weight: FontWeight.w800, color: K.brown600, spacing: 0.6)),
         ]),
         const SizedBox(height: 10),
-        if (needsChannel)
+        // Grocery: the code itself, shown to the customer (no email needed).
+        if (order.deliveryCode.isNotEmpty) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+            decoration: BoxDecoration(color: K.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: K.brown200)),
+            child: SelectableText(order.deliveryCode, textAlign: TextAlign.center, style: kText(36, weight: FontWeight.w900, color: K.brown900, spacing: 8)),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Give this code to the delivery worker only after you receive your order. Never share it before.${order.deliveryCodeSentVia == 'sms' && where.isNotEmpty ? ' We also sent it by SMS to $where.' : ''}',
+            style: kText(13, color: K.stone700, height: 1.45),
+          ),
+        ] else if (needsChannel)
           Text(
             "We couldn't send your code: your account has no verified email. Verify your email in your profile, then tap \"Send my delivery code\".",
             style: kText(13, color: K.stone700, height: 1.45),

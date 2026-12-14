@@ -15,6 +15,7 @@ import '../../auth/application/session.dart';
 import '../../auth/models/vendor_account.dart';
 import '../../auth/presentation/widgets/operating_hours_editor.dart';
 import '../application/settings_providers.dart';
+import '../../../ui/vendor_types.dart' show serviceOfType;
 
 /// Account details: profile text, photos, opening hours, payout details.
 class AccountScreen extends ConsumerStatefulWidget {
@@ -25,6 +26,8 @@ class AccountScreen extends ConsumerStatefulWidget {
 }
 
 class _AccountScreenState extends ConsumerState<AccountScreen> {
+  // A grocery shop's account reads "shop", a kitchen's "kitchen".
+  bool get _isShop => serviceOfType(ref.read(vendorProvider).vendorType) == 'grocery';
   final _formKey = GlobalKey<FormState>();
   late final VendorAccount _vendor = ref.read(vendorProvider);
   late final _name = TextEditingController(text: _vendor.name);
@@ -58,7 +61,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   Future<void> _save() async {
     if (_saving || !(_formKey.currentState?.validate() ?? false)) return;
     if (_hours.every((hour) => hour.isClosed)) {
-      showError(context, 'Your kitchen must be open at least one day.');
+      showError(context, _isShop ? 'Your shop must be open at least one day.' : 'Your kitchen must be open at least one day.');
       return;
     }
     for (final hour in _hours.where((h) => !h.isClosed)) {
@@ -145,7 +148,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                 ImagePickerBox(
                   height: 130,
                   picked: _banner,
-                  label: 'Kitchen banner',
+                  label: _isShop ? 'Shop banner' : 'Kitchen banner',
                   existingWidget: vendor.bannerImageUrl == null ? null : AppImage(url: vendor.bannerImageUrl, radius: 0),
                   onTap: canAct ? () => _pick(true) : () {},
                   onRemove: () => setState(() => _banner = null),
@@ -164,10 +167,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Expanded(child: Text('Your logo or profile photo, shown next to your kitchen name.', style: theme.textTheme.bodySmall)),
+                  Expanded(child: Text(_isShop ? 'Your logo or profile photo, shown next to your shop name.' : 'Your logo or profile photo, shown next to your kitchen name.', style: theme.textTheme.bodySmall)),
                 ]),
-                const SectionHeader('About your kitchen'),
-                AppTextField(label: 'Kitchen name', controller: _name, enabled: canAct, maxLength: Validators.nameMaxLength, validator: (v) => Validators.name(v, 'Kitchen name')),
+                SectionHeader(_isShop ? 'About your shop' : 'About your kitchen'),
+                AppTextField(label: _isShop ? 'Shop name' : 'Kitchen name', controller: _name, enabled: canAct, maxLength: Validators.nameMaxLength, validator: (v) => Validators.name(v, _isShop ? 'Shop name' : 'Kitchen name')),
                 AppTextField(label: 'Owner name', controller: _owner, enabled: canAct, maxLength: Validators.nameMaxLength, textCapitalization: TextCapitalization.words, validator: (v) => Validators.name(v, 'Owner name')),
                 AppTextField(label: 'Description', controller: _description, enabled: canAct, maxLength: 1000, maxLines: 4, minLines: 3, textCapitalization: TextCapitalization.sentences),
                 const SizedBox(height: 4),

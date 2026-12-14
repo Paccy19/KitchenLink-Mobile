@@ -115,7 +115,7 @@ It covers the website's delivery worker pages (`src/pages/driver/`, `src/context
   - `pending_location`: pin the venue first.
 - **Negotiation:** `SpecialDeliveryScreen` (customer) and `SpecialDeliveryDetailScreen` (kitchen) show only the server's `allowed_actions`: accept to negotiate / ask for information / decline, versioned quotations, and the chat.
 - **Booking:** an accepted quotation is booked with `EventOrderScreen(agreementId: …)`. Its venue and fee are locked, and `special_delivery_request_id` is sent at checkout.
-- **Delivery confirmation codes** go only to the customer's verified email (or SMS). They are never in the app: the order screen says where the code went and offers "Send my delivery code", and the delivery worker's sheet never shows it.
+- **Delivery confirmation codes**: for food orders they go only to the customer's verified email (or SMS) and are never in the app: the order screen says where the code went and offers "Send my delivery code". Grocery orders need no email: the code is shown on the customer's own order screen (`delivery.code`) and also sent by SMS when SMS is connected. The delivery worker's sheet never shows it.
 
 ## Kinyarwanda (`lib/i18n/`)
 

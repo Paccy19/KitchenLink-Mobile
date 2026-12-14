@@ -982,9 +982,10 @@ class CustomerOrder {
       _map(raw['payment_details'] ?? _payment['details']);
   Json? get refund => raw['refund'] is Map ? _map(raw['refund']) : null;
   Json? get deposit => raw['deposit'] is Map ? _map(raw['deposit']) : null;
-  // The delivery code itself is never sent to the app (it goes only to the
-  // customer's verified email, or SMS): only where it went and whether it
-  // can be sent again.
+  // Food: the delivery code itself is never sent to the app (verified email
+  // or SMS), only where it went and whether it can be sent again. Grocery:
+  // no email needed, the code is in the order (`code`, null once used).
+  String get deliveryCode => _str(_delivery['code']);
   bool get deliveryCodeIssued => _delivery['code_issued'] == true;
   String get deliveryCodeSentVia => _str(_delivery['code_sent_via']);
   String get deliveryCodeSentTo => _str(_delivery['code_sent_to']);

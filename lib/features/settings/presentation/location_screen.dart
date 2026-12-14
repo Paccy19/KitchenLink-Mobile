@@ -10,6 +10,7 @@ import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/forms.dart';
 import '../../auth/application/session.dart';
 import '../application/settings_providers.dart';
+import '../../../ui/vendor_types.dart' show serviceOfType;
 import 'widgets/place_search_field.dart';
 import '../../../core/widgets/kitchen_location_map.dart';
 
@@ -23,6 +24,8 @@ class LocationScreen extends ConsumerStatefulWidget {
 }
 
 class _LocationScreenState extends ConsumerState<LocationScreen> {
+  // A grocery shop's account reads "shop", a kitchen's "kitchen".
+  bool get _isShop => serviceOfType(ref.read(vendorProvider).vendorType) == 'grocery';
   final _formKey = GlobalKey<FormState>();
   late final _vendor = ref.read(vendorProvider);
   late final _address = TextEditingController(text: _vendor.location.address);
@@ -52,7 +55,7 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
           'neighborhood': _neighborhood.text.trim(),
         },
       }),
-      success: 'Kitchen location saved.',
+      success: _isShop ? 'Shop location saved.' : 'Kitchen location saved.',
     );
     if (mounted) setState(() => _saving = false);
   }
@@ -63,7 +66,7 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
     final vendor = ref.watch(vendorProvider);
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Kitchen location')),
+      appBar: AppBar(title: Text(_isShop ? 'Shop location' : 'Kitchen location')),
       body: Form(
         key: _formKey,
         child: FormPage(children: [
@@ -73,9 +76,9 @@ class _LocationScreenState extends ConsumerState<LocationScreen> {
               child: NoteBox(message: 'You can change your location once your account is approved.', tone: Tone.warning, icon: Icons.hourglass_top_rounded),
             ),
           if (!vendor.location.hasCoordinates)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 12),
-              child: NoteBox(message: 'Add your kitchen coordinates before opening your store.', tone: Tone.danger, icon: Icons.location_off_rounded),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: NoteBox(message: _isShop ? 'Add your shop coordinates before opening your store.' : 'Add your kitchen coordinates before opening your store.', tone: Tone.danger, icon: Icons.location_off_rounded),
             ),
           AppCard(
             child: Row(children: [
