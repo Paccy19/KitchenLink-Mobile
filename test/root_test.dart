@@ -65,6 +65,59 @@ void main() {
     expect(customerSignInOpened, isTrue);
   });
 
+  testWidgets('"Join KitchenLink" asks what to sign up for, and a kitchen sign-up opens its form', (tester) async {
+    final opened = <AppRole>[];
+    final went = <String>[];
+    await tester.pumpWidget(RoleSwitcher(
+      current: AppRole.marketplace,
+      open: opened.add,
+      child: MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showSignInChooser(
+                context,
+                onCustomerSignIn: () async {},
+                onJoin: () => showJoinChooser(
+                  context,
+                  onCustomer: () async => went.add('customer'),
+                  onTaxiDriver: () async => went.add('taxi'),
+                  onHost: () async => went.add('host'),
+                ),
+              ),
+              child: const Text('Sign in'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+    // No more "Sell your food": one Join KitchenLink.
+    expect(find.textContaining('Sell your food, manage'), findsNothing);
+    await tester.tap(find.text('Join KitchenLink'));
+    await tester.pumpAndSettle();
+    expect(find.text('What would you like to sign up for?'), findsOneWidget);
+    for (final choice in ['Order food and shop', 'Restaurant or shop', 'Delivery worker', 'Taxi driver', 'Host']) {
+      expect(find.text(choice), findsOneWidget);
+    }
+    await tester.tap(find.text('Host'));
+    await tester.pumpAndSettle();
+    expect(went, ['host']);
+
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Join KitchenLink'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Restaurant or shop'));
+    await tester.pumpAndSettle();
+    expect(opened, [AppRole.vendor]);
+    // The kitchen's sign-in screen takes this once and opens its sign-up form.
+    expect(JoinIntent.take(AppRole.driver), isFalse);
+    expect(JoinIntent.take(AppRole.vendor), isTrue);
+    expect(JoinIntent.take(AppRole.vendor), isFalse);
+  });
+
   testWidgets('"Other ways to sign in" goes back to the marketplace', (tester) async {
     final opened = <AppRole>[];
     await tester.pumpWidget(RoleSwitcher(

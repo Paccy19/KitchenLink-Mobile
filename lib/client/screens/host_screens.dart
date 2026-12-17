@@ -537,6 +537,18 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                       'Available: ${_summary['available_rwf'] ?? 0} RWF · Pending: ${_summary['pending_rwf'] ?? 0} RWF · Paid: ${_summary['paid_rwf'] ?? 0} RWF',
                       style: kText(12, weight: FontWeight.w800),
                     ),
+                    // Earned, but the restaurant's balance has not covered it yet.
+                    if ((_summary['awaiting_business_rwf'] as num? ?? 0) > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          '${_summary['awaiting_business_rwf']} RWF is waiting for the restaurant: you can withdraw it once their sales cover it.',
+                          style: kText(
+                            11,
+                            color: K.tone(const Color(0xFFB45309)),
+                          ),
+                        ),
+                      ),
                     if ((_summary['recovery_due_rwf'] as num? ?? 0) > 0)
                       Padding(
                         padding: const EdgeInsets.only(top: 6),
@@ -562,7 +574,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                           style: kText(12, weight: FontWeight.w800),
                         ),
                         subtitle: Text(
-                          '${_label(earning['source_type'])} · ${_label(earning['status'])}',
+                          '${_label(earning['source_type'])} · ${earning['waiting_for_business'] == true ? 'Waiting for the restaurant' : _label(earning['status'])}',
                           style: kText(11, color: K.stone500),
                         ),
                       ),
@@ -574,7 +586,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                           style: kText(12, weight: FontWeight.w800),
                         ),
                         subtitle: Text(
-                          _label(withdrawal['status']),
+                          '${_label(withdrawal['status'])}${(withdrawal['recovery_rwf'] as num? ?? 0) > 0 ? ' · RWF ${withdrawal['recovery_rwf']} kept back for refunds' : ''}',
                           style: kText(11, color: K.stone500),
                         ),
                       ),

@@ -152,6 +152,17 @@ class DriverLoginScreen extends ConsumerStatefulWidget {
 }
 
 class _DriverLoginScreenState extends ConsumerState<DriverLoginScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // "Join KitchenLink" → Delivery worker: straight to the sign-up form.
+    if (JoinIntent.take(AppRole.driver)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) context.push('/register');
+      });
+    }
+  }
+
   static const int _defaultCooldown = 60;
 
   final _phoneForm = GlobalKey<FormState>();
@@ -387,6 +398,15 @@ class _DriverRegisterScreenState extends ConsumerState<DriverRegisterScreen> {
   final _email = TextEditingController();
   VehicleType _vehicle = VehicleType.motorcycle;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    // From "Switch account": the person's own number, which they may change.
+    final phone = JoinIntent.takePhone();
+    if (phone.isNotEmpty) _phone.text = phone;
+  }
+
 
   @override
   void dispose() {

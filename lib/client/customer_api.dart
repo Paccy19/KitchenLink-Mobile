@@ -104,6 +104,8 @@ class CustomerApi {
 
   // Unified identity and workspace APIs. Switching is backend-authorized;
   // role credentials remain on their existing separate sign-in flows.
+  /// "Delete my account" (POST /auth/me/delete, confirm: "DELETE"): erases the signed-in customer.
+  Future<Json> deleteMyAccount() => _json('/auth/me/delete', method: 'POST', body: <String, dynamic>{'confirm': 'DELETE'});
   Future<Json> identity() => _json('/identity/me');
   Future<Json> workspaces() => _json('/identity/workspaces');
   Future<Json> switchWorkspace(String membershipId) =>

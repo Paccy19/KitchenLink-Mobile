@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../root/role_switcher.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
@@ -55,6 +56,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _owner = TextEditingController();
   final _phone = TextEditingController();
   final _email = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    // From "Switch account": the person's own number, which they may change.
+    final phone = JoinIntent.takePhone();
+    if (phone.isNotEmpty) _phone.text = phone;
+  }
 
   // Step 3
   final _address = TextEditingController();

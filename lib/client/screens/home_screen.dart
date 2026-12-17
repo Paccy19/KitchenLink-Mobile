@@ -231,16 +231,30 @@ class _HomeScreenState extends State<HomeScreen> {
       await _accountSheet(session);
       return;
     }
+    Future<bool> customerSignIn() async {
+      final signedIn = await showCustomerSignIn(context);
+      if (signedIn && mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text('Welcome, ${context.read<CustomerSession>().firstName}!')));
+      }
+      return signedIn && mounted;
+    }
+
     await showSignInChooser(
       context,
-      onCustomerSignIn: () async {
-        final signedIn = await showCustomerSignIn(context);
-        if (signedIn && mounted) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(SnackBar(content: Text('Welcome, ${context.read<CustomerSession>().firstName}!')));
-        }
-      },
+      onCustomerSignIn: customerSignIn,
+      onJoin: () => showJoinChooser(
+        context,
+        onCustomer: customerSignIn,
+        // Taxi drivers and hosts use the customer account: sign in or sign up, then go there.
+        onTaxiDriver: () async {
+          if (await customerSignIn() && mounted) await MarketNav.taxiDrive(context);
+        },
+        onHost: () async {
+          if (await customerSignIn() && mounted) await MarketNav.hostDashboard(context);
+        },
+      ),
     );
   }
 

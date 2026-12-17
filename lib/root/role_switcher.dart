@@ -102,8 +102,119 @@ class ReturnToRoleButton extends StatelessWidget {
   }
 }
 
+/// "Join KitchenLink" asked for a kitchen or delivery worker sign-up: that
+/// role's sign-in screen opens its sign-up form at once, with [phone] filled
+/// in when the person came from their account (they may change it).
+class JoinIntent {
+  JoinIntent._();
+  static AppRole? _signUp;
+  static String phone = '';
+
+  static void signUp(AppRole role, {String phone = ''}) {
+    _signUp = role;
+    JoinIntent.phone = phone;
+  }
+
+  /// True once, for the role that was asked for.
+  static bool take(AppRole role) {
+    if (_signUp != role) return false;
+    _signUp = null;
+    return true;
+  }
+
+  /// The phone to fill in, once.
+  static String takePhone() {
+    final value = phone;
+    phone = '';
+    return value;
+  }
+}
+
+/// "Join KitchenLink": what the person is signing up for, like the website's
+/// /join page. A customer, taxi driver or host uses the customer account
+/// ([onCustomer], then [onTaxiDriver] / [onHost]); a restaurant or shop and a
+/// delivery worker open their own sign-up.
+Future<void> showJoinChooser(
+  BuildContext context, {
+  required Future<void> Function() onCustomer,
+  required Future<void> Function() onTaxiDriver,
+  required Future<void> Function() onHost,
+}) {
+  final switcher = RoleSwitcher.maybeOf(context);
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (sheetContext) {
+      final theme = Theme.of(sheetContext);
+      Future<void> then(Future<void> Function() next) async {
+        Navigator.of(sheetContext).pop();
+        await next();
+      }
+
+      void signUp(AppRole role) {
+        Navigator.of(sheetContext).pop();
+        JoinIntent.signUp(role);
+        switcher?.open(role);
+      }
+
+      return SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('Join KitchenLink', style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+            const SizedBox(height: 4),
+            Text('What would you like to sign up for?', style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            Text('You can use one phone number for all of them.', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            const SizedBox(height: 14),
+            _RoleTile(
+              icon: Icons.shopping_bag_rounded,
+              colors: const [Color(0xFF2B1206), Color(0xFF481F0D)],
+              title: 'Order food and shop',
+              subtitle: 'Order from kitchens, shops and stores, book rides and track your orders.',
+              onTap: () => then(onCustomer),
+            ),
+            _RoleTile(
+              icon: Icons.storefront_rounded,
+              colors: const [Color(0xFF3D1B0C), Color(0xFF6D391D)],
+              title: 'Restaurant or shop',
+              subtitle: 'Sell your food, groceries or products. Manage your menu, orders and earnings.',
+              onTap: () => signUp(AppRole.vendor),
+            ),
+            _RoleTile(
+              icon: Icons.delivery_dining_rounded,
+              colors: const [Color(0xFF1C2B12), Color(0xFF3B5327)],
+              title: 'Delivery worker',
+              subtitle: 'Deliver orders from kitchens and shops near you and get paid for each trip.',
+              onTap: () => signUp(AppRole.driver),
+            ),
+            _RoleTile(
+              icon: Icons.local_taxi_rounded,
+              colors: const [Color(0xFF3A2A12), Color(0xFF7A5A22)],
+              title: 'Taxi driver',
+              subtitle: 'Drive people or help them move with your car, rifani, pickup or truck.',
+              onTap: () => then(onTaxiDriver),
+            ),
+            _RoleTile(
+              icon: Icons.work_rounded,
+              colors: const [Color(0xFF4A2511), Color(0xFF8A4A22)],
+              title: 'Host',
+              subtitle: 'Bring customers or events to restaurants and earn a share of what they spend.',
+              onTap: () => then(onHost),
+            ),
+          ]),
+        ),
+      );
+    },
+  );
+}
+
 /// "How do you want to sign in?": the same three choices as the website.
-Future<void> showSignInChooser(BuildContext context, {required Future<void> Function() onCustomerSignIn}) {
+Future<void> showSignInChooser(
+  BuildContext context, {
+  required Future<void> Function() onCustomerSignIn,
+  Future<void> Function()? onJoin,
+}) {
   final switcher = RoleSwitcher.maybeOf(context);
   return showModalBottomSheet<void>(
     context: context,
@@ -147,7 +258,7 @@ Future<void> showSignInChooser(BuildContext context, {required Future<void> Func
               icon: Icons.storefront_rounded,
               colors: const [Color(0xFF3D1B0C), Color(0xFF6D391D)],
               title: 'Vendor',
-              subtitle: 'Sell your food, manage your menu, orders and earnings',
+              subtitle: 'Manage your menu, orders and earnings',
               onTap: () => choose(AppRole.vendor),
             ),
             _RoleTile(
@@ -157,6 +268,18 @@ Future<void> showSignInChooser(BuildContext context, {required Future<void> Func
               subtitle: 'Pick up and deliver orders, track your trips and earnings',
               onTap: () => choose(AppRole.driver),
             ),
+            if (onJoin != null) ...[
+              const SizedBox(height: 6),
+              // New here: one "Join KitchenLink" that asks what they are signing up for.
+              OutlinedButton.icon(
+                onPressed: () async {
+                  Navigator.of(sheetContext).pop();
+                  await onJoin();
+                },
+                icon: const Icon(Icons.person_add_alt_1_rounded),
+                label: const Text('Join KitchenLink'),
+              ),
+            ],
             // No public Admin choice (as on the website): admins sign in
             // from Customer with their verified phone, then their admin
             // email and password (AdminVerifyScreen).

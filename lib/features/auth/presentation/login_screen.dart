@@ -26,6 +26,17 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // "Join KitchenLink" → Restaurant or shop: straight to the sign-up form.
+    if (JoinIntent.take(AppRole.vendor)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) context.push('/register');
+      });
+    }
+  }
+
   static const int _defaultCooldown = 60;
 
   final _phoneForm = GlobalKey<FormState>();

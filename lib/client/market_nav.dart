@@ -51,6 +51,8 @@ class MarketNav {
     final route = MaterialPageRoute<void>(builder: (_) => page);
     return replace ? Navigator.of(context).pushReplacement(route) : Navigator.of(context).push(route);
   }
+  /// Taxi on its "Drive" tab: a taxi driver's rides, or how to join.
+  static Future<void> taxiDrive(BuildContext context) => _push(context, const TaxiScreen(initialTab: 'drive'));
   static Future<void> programmes(BuildContext context, String vendorId) => _push(context, ProgrammesScreen(vendorId: vendorId));
   static Future<void> myApplications(BuildContext context) => _push(context, const MyApplicationsScreen());
 

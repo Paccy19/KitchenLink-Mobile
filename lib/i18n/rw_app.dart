@@ -2,6 +2,10 @@
 /// rw_phrases.dart). Same rule: the English exactly as it shows, then its
 /// Kinyarwanda. Names, numbers and amounts stay as they are.
 const Map<String, String> rwAppPhrases = {
+  // Join KitchenLink, Switch account, Delete my account (Dec 2026).
+  'Manage your menu, orders and earnings': "Cunga urutonde, komande n'ayo winjiza",
+  'Your account was deleted.': 'Konti yawe yasibwe.',
+  'Business': 'Ubucuruzi',
   // Taxi, simple version (the phone's own wording).
   'a seat the whole way': 'umwanya urugendo rwose',
   'Notes for passengers (luggage, music…)': 'Icyo ubwira abagenzi (imizigo, umuziki…)',
@@ -1862,6 +1866,9 @@ typedef RwPattern = (RegExp, String Function(RegExpMatch m, String Function(Stri
 
 /// Phrases with a number or a name inside.
 final List<RwPattern> rwAppPatterns = [
+  (RegExp(r'^(\d+) RWF is waiting for the restaurant: you can withdraw it once their sales cover it\.$'),
+      (m, t) => 'RWF ${m[1]} bitegereje resitora: uzabikuza ibyo icuruza nibimara kubyishyura.'),
+  (RegExp(r'^(.+) · RWF (\d+) kept back for refunds$'), (m, t) => '${t(m[1]!)} · RWF ${m[2]} yafashwe kubera amafaranga yasubijwe'),
   // Taxi: rides list and booking.
   (RegExp(r'^Leaves (.+) · (\d+) seats? left$'), (m, t) => 'Ihaguruka ${m[1]} · hasigaye imyanya ${m[2]}'),
   (RegExp(r'^Leaves (.+) · (\d+) seats? · (.+)$'), (m, t) => 'Ihaguruka ${m[1]} · imyanya ${m[2]} · ${m[3]}'),

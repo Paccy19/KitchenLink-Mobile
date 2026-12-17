@@ -19,6 +19,7 @@ import '../../root/role_switcher.dart';
 import '../widgets/cards.dart';
 import '../widgets/market_ui.dart';
 import '../widgets/sign_out.dart';
+import 'account_switch.dart';
 import 'cart_sheet.dart';
 import 'checkout_screen.dart';
 import 'kitchen_screen.dart';
@@ -774,6 +775,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
               if (Navigator.of(context).canPop()) Navigator.of(context).pop();
             },
           ),
+          const SizedBox(height: 14),
+          DeleteAccountPanel(
+            onDeleted: () {
+              if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+            },
+          ),
           const SizedBox(height: 24),
         ],
       ),
@@ -986,6 +993,18 @@ class _IdentityWorkspacesPanelState extends State<IdentityWorkspacesPanel> {
           const SizedBox(height: 6),
           Notice(_error!, icon: Icons.error_outline),
         ],
+        const SizedBox(height: 8),
+        // Every kind of account: open one you have, sign up for one you don't.
+        GradientButton(
+          label: 'Switch account',
+          onTap: _switchingId == null
+              ? () => showAccountTypeChooser(
+                  context,
+                  workspaces: _workspaces,
+                  openWorkspace: _switch,
+                )
+              : null,
+        ),
         const SizedBox(height: 8),
         OutlineAction(
           label: 'Host dashboard / application',
