@@ -23,6 +23,7 @@ class KitchenLinkRoot extends StatefulWidget {
 
 class _KitchenLinkRootState extends State<KitchenLinkRoot> {
   AppRole? _role;
+  int _appInstance = 0;
 
   /// The signed-in role visiting the marketplace, if any.
   AppRole? _returnTo;
@@ -36,10 +37,10 @@ class _KitchenLinkRootState extends State<KitchenLinkRoot> {
   }
 
   void _open(AppRole role) {
-    if (role == _role) return;
     setState(() {
       _role = role;
       _returnTo = null;
+      _appInstance++;
     });
     widget.store.write(role);
   }
@@ -82,7 +83,7 @@ class _KitchenLinkRootState extends State<KitchenLinkRoot> {
       open: _open,
       returnTo: _returnTo,
       onVisitMarketplace: _visitMarketplace,
-      child: LanguageScope(child: KeyedSubtree(key: ValueKey(role), child: _app(role))),
+      child: LanguageScope(child: KeyedSubtree(key: ValueKey('$role-$_appInstance'), child: _app(role))),
     );
   }
 }

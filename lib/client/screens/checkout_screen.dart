@@ -33,7 +33,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   final _expiry = TextEditingController();
   final _cvv = TextEditingController();
   final _notes = TextEditingController();
+  final _referralCode = TextEditingController();
   bool _submitting = false;
+  bool _showReferral = false;
   String? _error;
   late final CustomerSession _session;
 
@@ -56,7 +58,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   @override
   void dispose() {
     _session.removeListener(_onSession);
-    for (final c in [_phone, _card, _expiry, _cvv, _notes]) {
+    for (final c in [_phone, _card, _expiry, _cvv, _notes, _referralCode]) {
       c.dispose();
     }
     super.dispose();
@@ -113,6 +115,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         'fulfillment': cart.fulfillment,
         'scheduled_for': scheduled?.toUtc().toIso8601String(),
         'special_text': cart.orderType == 'preorder' ? cart.preorder?.text ?? '' : '',
+        'referral_code': _referralCode.text.trim().toUpperCase(),
       });
       // The order exists now: record it and empty the basket even if the
       // customer left this screen while it was being placed.
@@ -159,6 +162,29 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         _schedule(cart),
         const SizedBox(height: 14),
         _payment(),
+        const SizedBox(height: 14),
+        // A host's code is rare: a link until the customer needs it.
+        if (_showReferral || _referralCode.text.isNotEmpty)
+          Panel(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const FieldLabel("Host's code"),
+              TextField(
+                controller: _referralCode,
+                textCapitalization: TextCapitalization.characters,
+                decoration: marketInput('From the person who sent you here'),
+              ),
+              const SizedBox(height: 4),
+              const Text('It does not change your price.', style: TextStyle(fontSize: 12, color: Colors.black54)),
+            ]),
+          )
+        else
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => setState(() => _showReferral = true),
+              child: const Text("Have a host's code?"),
+            ),
+          ),
         const SizedBox(height: 14),
         Panel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

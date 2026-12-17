@@ -248,6 +248,11 @@ class CustomerSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Activates a customer token returned by the linked-workspace endpoint
+  /// without signing out other role tokens stored on this device.
+  Future<void> activateWorkspaceSession(Map<String, dynamic> response) =>
+      _startSession(response);
+
   // ---- A new phone or email: only saved once its code is verified ----
 
   /// POST /auth/me/phone/send-code. Refused if the number is another

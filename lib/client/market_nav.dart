@@ -9,6 +9,7 @@ import 'screens/chat_screens.dart';
 import 'screens/checkout_screen.dart';
 import 'screens/event_order_screen.dart';
 import 'screens/kitchen_screen.dart';
+import 'screens/host_screens.dart';
 import 'screens/kitchens_map_screen.dart';
 import 'screens/kitchens_screen.dart';
 import 'screens/module_screens.dart';
@@ -69,6 +70,14 @@ class MarketNav {
   static Future<void> wishlist(BuildContext context) => _push(context, const WishlistScreen());
 
   static Future<void> profile(BuildContext context) => _push(context, const ProfileScreen());
+  static Future<void> hostDashboard(BuildContext context, {bool replaceStack = false}) async {
+    final route = MaterialPageRoute<void>(builder: (_) => const HostDashboardScreen());
+    if (replaceStack) {
+      await Navigator.of(context).pushAndRemoveUntil(route, (route) => route.isFirst);
+      return;
+    }
+    await Navigator.of(context).push(route);
+  }
 
   static Future<void> kitchens(BuildContext context, {String? categoryId, String? categoryName, List<String> vendorTypes = const []}) =>
       _push(context, KitchensScreen(categoryId: categoryId, categoryName: categoryName, vendorTypes: vendorTypes));

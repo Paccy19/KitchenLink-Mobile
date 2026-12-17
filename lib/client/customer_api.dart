@@ -102,6 +102,32 @@ class CustomerApi {
   Future<Json> myApplications() => _json('/programme-applications');
   Future<Json> withdrawApplication(String id) => _json('/programme-applications/${_id(id)}/withdraw', method: 'POST', body: <String, dynamic>{});
 
+  // Unified identity and workspace APIs. Switching is backend-authorized;
+  // role credentials remain on their existing separate sign-in flows.
+  Future<Json> identity() => _json('/identity/me');
+  Future<Json> workspaces() => _json('/identity/workspaces');
+  Future<Json> switchWorkspace(String membershipId) =>
+      _json('/identity/workspaces/${_id(membershipId)}/switch', method: 'POST', body: <String, dynamic>{});
+
+  Future<Json> hostMe() => _json('/host/me');
+  Future<Json> applyHost(Json body) => _json('/host/apply', method: 'POST', body: body);
+  Future<Json> hostPartners() => _json('/host/partners');
+  Future<Json> requestHostPartner(String vendorId, Json body) =>
+      _json('/host/partners/${_id(vendorId)}/request', method: 'POST', body: body);
+  Future<Json> acceptHostPartner(String partnershipId) =>
+      _json('/host/partners/${_id(partnershipId)}/accept', method: 'POST', body: <String, dynamic>{});
+  Future<Json> hostEvents() => _json('/host/events');
+  Future<Json> proposeHostEvent(Json body) => _json('/host/events', method: 'POST', body: body);
+  Future<Json> searchHostPartners(String query) =>
+      _json('/home/search${ApiClient.qs({'q': query})}');
+  Future<Json> hostEarnings() => _json('/host/earnings');
+  Future<Json> hostReferrals() => _json('/host/referrals');
+  Future<Json> generateHostReferral(Json body) =>
+      _json('/host/referrals/generate', method: 'POST', body: body);
+  Future<Json> hostWithdrawals() => _json('/host/withdrawals');
+  Future<Json> requestHostWithdrawal(Json body) =>
+      _json('/host/withdrawals', method: 'POST', body: body);
+
   // Kitchens.
   Future<Storefront> storefront(String vendorId, ClientLocation location) async =>
       Storefront.fromJson(await client.request('/vendors/${_id(vendorId)}${ApiClient.qs(_where(location))}'));
