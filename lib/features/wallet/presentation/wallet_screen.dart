@@ -52,6 +52,19 @@ class WalletScreen extends ConsumerWidget {
                 ),
               ),
             ]),
+            // Hosts are paid from this balance (kitchen wallet only; 0 for delivery workers).
+            if (data.paidToHostsRwf > 0) ...[
+              const SizedBox(height: 12),
+              AppCard(
+                onTap: () => context.push('/hosts'),
+                child: Row(children: [
+                  const Icon(Icons.handshake_outlined),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text('${formatRwf(data.paidToHostsRwf)} of your earnings went to your hosts.')),
+                  Text('See hosts', style: TextStyle(fontWeight: FontWeight.w800, color: theme.colorScheme.primary)),
+                ]),
+              ),
+            ],
             const SectionHeader('Withdrawal history'),
             if (data.withdrawals.isEmpty)
               AppCard(

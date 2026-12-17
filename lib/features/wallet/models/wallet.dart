@@ -67,6 +67,7 @@ class Wallet {
     this.payoutPhone,
     this.payoutName = '',
     this.withdrawals = const [],
+    this.paidToHostsRwf = 0,
   });
 
   factory Wallet.fromJson(Json json) => Wallet(
@@ -80,6 +81,7 @@ class Wallet {
         payoutPhone: strOrNull(json['payout_phone']),
         payoutName: str(json['payout_name']),
         withdrawals: [for (final entry in asJsonList(json['withdrawals'])) Withdrawal.fromJson(entry)],
+        paidToHostsRwf: intOf(json['paid_to_hosts_rwf']),
       );
 
   final int availableBalanceRwf;
@@ -98,6 +100,9 @@ class Wallet {
   final String? payoutPhone;
   final String payoutName;
   final List<Withdrawal> withdrawals;
+
+  /// Kitchen wallet: taken from the balance to pay this business's hosts.
+  final int paidToHostsRwf;
 }
 
 /// One bank with its account-number length rule (`GET /banks`).

@@ -61,16 +61,20 @@ class AuthRepository {
   Future<void> logoutAll() => _api.post('/vendor/auth/logout-all');
 
   /// Registers a kitchen. Returns the (pending) account the backend created.
+  /// [addToAccount]: a signed-in owner adds another restaurant or shop on the
+  /// same verified phone (`POST /identity/businesses`, the website's
+  /// /vendor-register?add=1); the server uses the account's own phone.
   Future<VendorAccount> register(
     RegistrationData data, {
     void Function(int sent, int total)? onProgress,
+    bool addToAccount = false,
   }) async {
     final json = asJson(
       await _api.multipart(
         'POST',
-        '/vendor/auth/register',
+        addToAccount ? '/identity/businesses' : '/vendor/auth/register',
         await data.toFormData(),
-        auth: false,
+        auth: addToAccount,
         onProgress: onProgress,
       ),
     );

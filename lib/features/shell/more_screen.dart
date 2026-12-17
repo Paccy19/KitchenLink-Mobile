@@ -392,6 +392,20 @@ class MoreScreen extends ConsumerWidget {
                         '/settings/modules',
                         subtitle: 'Big events, store, programmes, reports',
                       ),
+                      const Divider(),
+                      tile(
+                        Icons.handshake_outlined,
+                        'Hosts & partnerships',
+                        '/hosts',
+                        subtitle: 'Hosts who bring you customers and events',
+                      ),
+                      const Divider(),
+                      tile(
+                        Icons.add_business_outlined,
+                        'Add a restaurant or shop',
+                        '/add-business',
+                        subtitle: 'Another business on the same phone number',
+                      ),
                     ],
                     if (_ws(ref).canAny(_profileEdit)) ...[
                       const Divider(),

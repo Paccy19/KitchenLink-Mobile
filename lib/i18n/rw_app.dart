@@ -6,6 +6,16 @@ const Map<String, String> rwAppPhrases = {
   'Manage your menu, orders and earnings': "Cunga urutonde, komande n'ayo winjiza",
   'Your account was deleted.': 'Konti yawe yasibwe.',
   'Business': 'Ubucuruzi',
+  'Hosts who bring you customers and events': 'Abahuza bakuzanira abakiriya n\'ibirori',
+  'Another business on the same phone number': 'Ubundi bucuruzi kuri nimero imwe ya telefone',
+  'No approved hosts found.': 'Nta muhuza wemejwe wabonetse.',
+  'Declined.': 'Byanzwe.',
+  'Partnership accepted.': 'Ubufatanye bwemewe.',
+  'expected': 'bategerejwe',
+  'per order': 'kuri buri komande',
+  'of each order': 'bya buri komande',
+  'Share on WhatsApp': 'Sangiza kuri WhatsApp',
+  'Share by SMS': 'Sangiza kuri SMS',
   // Taxi, simple version (the phone's own wording).
   'a seat the whole way': 'umwanya urugendo rwose',
   'Notes for passengers (luggage, music…)': 'Icyo ubwira abagenzi (imizigo, umuziki…)',
@@ -1866,6 +1876,12 @@ typedef RwPattern = (RegExp, String Function(RegExpMatch m, String Function(Stri
 
 /// Phrases with a number or a name inside.
 final List<RwPattern> rwAppPatterns = [
+  (RegExp(r'^(RWF [\d,]+) of your earnings went to your hosts\.$'), (m, t) => '${m[1]} by\'ayo winjije byahawe abahuza bawe.'),
+  (RegExp(r'^Decline (.+)\?$'), (m, t) => 'Wanga ${t(m[1]!)}?'),
+  (RegExp(r'^New code for (.+)\. It works for 24 hours\.$'), (m, t) => 'Kode nshya ya ${t(m[1]!)}. Ikora amasaha 24.'),
+  (RegExp(r'^Customers hosts sent \((\d+)\)$'), (m, t) => 'Abakiriya abahuza bohereje (${m[1]})'),
+  (RegExp(r'^Events \((\d+)\)$'), (m, t) => 'Ibirori (${m[1]})'),
+  (RegExp(r'^(.+) · (\d+h )?(\d+)m left · used (\d+) times$'), (m, t) => '${m[1]} · hasigaye ${m[2] ?? ''}${m[3]}m · yakoreshejwe inshuro ${m[4]}'),
   (RegExp(r'^(\d+) RWF is waiting for the restaurant: you can withdraw it once their sales cover it\.$'),
       (m, t) => 'RWF ${m[1]} bitegereje resitora: uzabikuza ibyo icuruza nibimara kubyishyura.'),
   (RegExp(r'^(.+) · RWF (\d+) kept back for refunds$'), (m, t) => '${t(m[1]!)} · RWF ${m[2]} yafashwe kubera amafaranga yasubijwe'),

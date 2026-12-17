@@ -15,6 +15,7 @@ import '../../../core/utils/uploads.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/components.dart';
 import '../../../core/widgets/feedback.dart';
+import '../application/session.dart';
 import '../../../core/widgets/forms.dart';
 import '../../../core/widgets/pickers.dart';
 import '../../../core/widgets/server_address.dart';
@@ -30,7 +31,11 @@ import '../../../core/widgets/kitchen_location_map.dart';
 /// Registers a new kitchen in six short steps, then uploads everything in a
 /// single multipart request.
 class RegisterScreen extends ConsumerStatefulWidget {
-  const RegisterScreen({super.key});
+  const RegisterScreen({super.key, this.addToAccount = false});
+
+  /// More → "Add a restaurant or shop": another business on this same phone,
+  /// switched to from My accounts (no new number, no new sign-in).
+  final bool addToAccount;
 
   @override
   ConsumerState<RegisterScreen> createState() => _RegisterScreenState();
@@ -61,7 +66,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   void initState() {
     super.initState();
     // From "Switch account": the person's own number, which they may change.
-    final phone = JoinIntent.takePhone();
+    final phone = widget.addToAccount ? ref.read(vendorProvider).phone : JoinIntent.takePhone();
     if (phone.isNotEmpty) _phone.text = phone;
   }
 
@@ -174,8 +179,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             onProgress: (sent, total) {
               if (mounted && total > 0) setState(() => _progress = sent / total);
             },
+            addToAccount: widget.addToAccount,
           );
-      if (mounted) context.go('/register/done');
+      if (!mounted) return;
+      if (widget.addToAccount) {
+        showSuccess(context, tr('Added to your account.'));
+        context.pop();
+      } else {
+        context.go('/register/done');
+      }
     } on ApiException catch (error) {
       if (!mounted) return;
       showError(context, error);
@@ -221,7 +233,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           })],
           leading: IconButton(
             icon: const Icon(Icons.arrow_back_rounded),
-            onPressed: _submitting ? null : () => _step == 0 ? context.go('/login') : setState(() => _step--),
+            onPressed: _submitting
+                ? null
+                : () => _step == 0
+                    ? (widget.addToAccount ? context.pop() : context.go('/login'))
+                    : setState(() => _step--),
           ),
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(4),

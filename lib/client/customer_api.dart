@@ -118,6 +118,8 @@ class CustomerApi {
       _json('/host/partners/${_id(vendorId)}/request', method: 'POST', body: body);
   Future<Json> acceptHostPartner(String partnershipId) =>
       _json('/host/partners/${_id(partnershipId)}/accept', method: 'POST', body: <String, dynamic>{});
+  Future<Json> declineHostPartner(String partnershipId) =>
+      _json('/host/partners/${_id(partnershipId)}/decline', method: 'POST', body: <String, dynamic>{});
   Future<Json> hostEvents() => _json('/host/events');
   Future<Json> proposeHostEvent(Json body) => _json('/host/events', method: 'POST', body: body);
   Future<Json> searchHostPartners(String query) =>

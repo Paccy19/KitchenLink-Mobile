@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../i18n/kl_text.dart';
+import '../../i18n/language.dart';
 import '../../api/api_client.dart' show Json;
 import '../client_theme.dart';
 import '../customer_api.dart';
@@ -38,19 +43,24 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
   List<Json> _withdrawals = [];
   List<Json> _vendors = [];
   DateTime? _eventDate;
-  String _latestCode = '';
   String? _error;
   bool _busy = false;
   bool _loading = true;
+  // Redraws once a minute so "time left" on each code stays right.
+  Timer? _clock;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _clock = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
+    _clock?.cancel();
     _name.dispose();
     _location.dispose();
     _experience.dispose();
@@ -179,15 +189,106 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
     });
   }
 
+  Future<void> _declinePartner(Json partner) async {
+    final name = _vendorName(partner, 'this restaurant');
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Decline $name?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Decline')),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    await _run(() async {
+      await context.read<CustomerApi>().declineHostPartner((partner['id'] ?? '').toString());
+      await _load();
+    });
+  }
+
   Future<void> _generateCode(Json partner) async {
     await _run(() async {
       final result = await context.read<CustomerApi>().generateHostReferral({
         'vendor_id': partner['vendor_id'],
         'partnership_id': partner['id'],
       });
-      setState(() => _latestCode = (result['code'] ?? '').toString());
+      if ((result['code'] ?? '').toString().isEmpty) throw StateError('The code was not created. Please try again.');
       await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(tr('New code for ${_vendorName(partner, 'this restaurant')}. It works for 24 hours.')),
+        ));
+      }
     });
+  }
+
+  String _vendorName(Json item, [String fallback = 'Restaurant']) {
+    final name = (item['vendor_name'] ?? '').toString();
+    return name.isEmpty ? fallback : name;
+  }
+
+  String _terms(Object? raw) {
+    final terms = raw is Map ? raw : const {};
+    if (terms['referral_type'] == 'fixed') return '${terms['referral_amount'] ?? 0} RWF ${tr('per order')}';
+    return '${terms['referral_amount'] ?? 0}% ${tr('of each order')}';
+  }
+
+  /// "5h 12m left", or null once the code has expired.
+  String? _timeLeft(Object? expiresAt) {
+    final at = DateTime.tryParse((expiresAt ?? '').toString());
+    if (at == null) return null;
+    final left = at.difference(DateTime.now());
+    if (left.inMinutes <= 0) return null;
+    final hours = left.inHours;
+    final minutes = left.inMinutes % 60;
+    return hours > 0 ? '${hours}h ${minutes}m left' : '${minutes}m left';
+  }
+
+  String _shareText(Json code) =>
+      'Order from ${_vendorName(code, 'this restaurant')} on KitchenLink and enter my host code ${code['code']} at checkout.';
+
+  Future<void> _copyCode(Json code) async {
+    await Clipboard.setData(ClipboardData(text: (code['code'] ?? '').toString()));
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Code copied.'))));
+  }
+
+  Future<void> _shareCode(Json code, {required bool whatsapp}) async {
+    final text = _shareText(code);
+    final uri = whatsapp
+        ? Uri.parse('https://wa.me/?text=${Uri.encodeComponent(text)}')
+        : Uri.parse('sms:?body=${Uri.encodeComponent(text)}');
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication).catchError((_) => false);
+    if (!ok) await _copyCode(code);
+  }
+
+  Widget _codeCard(Json code) {
+    final value = (code['code'] ?? '').toString();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: K.stone100, borderRadius: BorderRadius.circular(14)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(
+            child: Text(
+              value.isNotEmpty ? value : '${code['code_prefix'] ?? ''}••••',
+              style: kText(19, weight: w900).copyWith(letterSpacing: 3, fontFamily: 'monospace'),
+            ),
+          ),
+          if (value.isNotEmpty) ...[
+            IconButton(tooltip: tr('Copy code'), onPressed: () => _copyCode(code), icon: const Icon(Icons.copy_rounded, size: 20)),
+            IconButton(tooltip: tr('Share on WhatsApp'), onPressed: () => _shareCode(code, whatsapp: true), icon: const Icon(Icons.chat_rounded, size: 20)),
+            IconButton(tooltip: tr('Share by SMS'), onPressed: () => _shareCode(code, whatsapp: false), icon: const Icon(Icons.sms_outlined, size: 20)),
+          ],
+        ]),
+        Text(
+          '${_vendorName(code)} · ${_timeLeft(code['expires_at']) ?? ''} · used ${code['redemption_count'] ?? 0} times',
+          style: kText(11.5, color: K.stone500),
+        ),
+      ]),
+    );
   }
 
   Future<void> _chooseEventDate() async {
@@ -436,36 +537,28 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                       ListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(
-                          'Restaurant ${(partner['vendor_id'] ?? '').toString().split('-').last}',
+                          _vendorName(partner),
                           style: kText(13, weight: FontWeight.w800),
                         ),
                         subtitle: Text(
-                          _label(partner['status']),
+                          '${partner['status'] == 'pending_host' ? tr('wants you as a host') : _label(partner['status'])} · ${_terms(partner['terms'])}',
                           style: kText(11, color: K.stone500),
                         ),
                         trailing: partner['status'] == 'pending_host'
-                            ? TextButton(
-                                onPressed: _busy
-                                    ? null
-                                    : () => _acceptPartner(
-                                        (partner['id'] ?? '').toString(),
-                                      ),
-                                child: Text(
-                                  'Accept',
-                                  style: kText(
-                                    12,
-                                    weight: FontWeight.w800,
-                                    color: K.brown700,
-                                  ),
+                            ? Wrap(spacing: 4, children: [
+                                TextButton(
+                                  onPressed: _busy ? null : () => _acceptPartner((partner['id'] ?? '').toString()),
+                                  child: Text('Accept', style: kText(12, weight: FontWeight.w800, color: K.brown700)),
                                 ),
-                              )
+                                TextButton(
+                                  onPressed: _busy ? null : () => _declinePartner(partner),
+                                  child: Text('Decline', style: kText(12, weight: FontWeight.w800, color: K.stone500)),
+                                ),
+                              ])
                             : partner['status'] == 'active'
-                            ? IconButton(
-                                onPressed: _busy
-                                    ? null
-                                    : () => _generateCode(partner),
-                                tooltip: 'Generate referral code',
-                                icon: const Icon(Icons.qr_code_2_rounded),
+                            ? TextButton(
+                                onPressed: _busy ? null : () => _generateCode(partner),
+                                child: Text('Get a code', style: kText(12, weight: FontWeight.w800, color: K.brown700)),
                               )
                             : null,
                       ),
@@ -474,10 +567,34 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                         'No partnerships yet.',
                         style: kText(12, color: K.stone500),
                       ),
-                    if (_latestCode.isNotEmpty)
-                      Notice(
-                        'New referral code: $_latestCode',
-                        tone: NoticeTone.success,
+                  ]),
+                  _section('My codes', [
+                    Text(
+                      'Get a code for a restaurant and share it. A code works for 24 hours and for many customers.',
+                      style: kText(12, color: K.stone500),
+                    ),
+                    const SizedBox(height: 8),
+                    for (final code in _referrals.where((c) => c['status'] == 'active' && _timeLeft(c['expires_at']) != null))
+                      _codeCard(code),
+                    if (!_referrals.any((c) => c['status'] == 'active' && _timeLeft(c['expires_at']) != null))
+                      Text(
+                        'No working codes. Press “Get a code” next to a restaurant.',
+                        style: kText(12, color: K.stone500),
+                      ),
+                    if (_referrals.any((c) => !(c['status'] == 'active' && _timeLeft(c['expires_at']) != null)))
+                      ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        title: Text('Old codes', style: kText(12.5, color: K.stone500)),
+                        children: [
+                          for (final code in _referrals.where((c) => !(c['status'] == 'active' && _timeLeft(c['expires_at']) != null)))
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                '${(code['code'] ?? '').toString().isNotEmpty ? code['code'] : '${code['code_prefix'] ?? ''}••••'} · ${_vendorName(code)} · used ${code['redemption_count'] ?? 0} times',
+                                style: kText(11.5, color: K.stone500),
+                              ),
+                            ),
+                        ],
                       ),
                   ]),
                   _section('Propose an event', [
@@ -485,9 +602,13 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                       value: selectedVendorId,
                       decoration: marketInput('Active restaurant partner'),
                       items: activeVendorIds.map((id) {
+                        final partner = _partners.firstWhere(
+                          (p) => (p['vendor_id'] ?? '').toString() == id,
+                          orElse: () => const {},
+                        );
                         return DropdownMenuItem(
                           value: id,
-                          child: Text('Restaurant ${id.split('-').last}'),
+                          child: Text(_vendorName(partner)),
                         );
                       }).toList(),
                       onChanged: (value) =>
@@ -522,7 +643,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                           style: kText(13, weight: FontWeight.w800),
                         ),
                         subtitle: Text(
-                          '${_label(event['status'])} · ${event['scheduled_for'] ?? ''}',
+                          '${_vendorName(event)} · ${_label(event['status'])} · ${DateTime.tryParse((event['scheduled_for'] ?? '').toString())?.toLocal().toString().substring(0, 16) ?? ''}',
                           style: kText(11, color: K.stone500),
                         ),
                       ),
@@ -590,11 +711,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                           style: kText(11, color: K.stone500),
                         ),
                       ),
-                    if (_referrals.isNotEmpty)
-                      Text(
-                        'Referral codes: ${_referrals.map((item) => item['code_prefix']).join(', ')}',
-                        style: kText(11, color: K.stone500),
-                      ),
+
                   ]),
                 ],
               ],

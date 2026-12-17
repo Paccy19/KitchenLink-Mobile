@@ -12,8 +12,9 @@ class RegistrationActions {
   Future<VendorAccount> submit(
     RegistrationData data, {
     void Function(int sent, int total)? onProgress,
+    bool addToAccount = false,
   }) =>
-      _ref.read(authRepositoryProvider).register(data, onProgress: onProgress);
+      _ref.read(authRepositoryProvider).register(data, onProgress: onProgress, addToAccount: addToAccount);
 }
 
 final registrationActionsProvider = Provider<RegistrationActions>(RegistrationActions.new);
