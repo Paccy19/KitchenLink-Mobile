@@ -85,7 +85,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/blocked', builder: (_, _) => const BlockedAccountScreen()),
       GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/register', builder: (_, _) => const RegisterScreen()),
-      GoRoute(path: '/register/done', builder: (_, _) => const RegistrationDoneScreen()),
+      GoRoute(
+        path: '/register/done',
+        builder: (_, state) => RegistrationDoneScreen(approved: state.uri.queryParameters['approved'] == '1'),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => AppShell(navigationShell: shell),
         branches: [

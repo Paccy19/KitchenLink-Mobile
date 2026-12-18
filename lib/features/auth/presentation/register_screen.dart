@@ -174,7 +174,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       _progress = 0;
     });
     try {
-      await ref.read(registrationActionsProvider).submit(
+      final account = await ref.read(registrationActionsProvider).submit(
             data,
             onProgress: (sent, total) {
               if (mounted && total > 0) setState(() => _progress = sent / total);
@@ -186,7 +186,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         showSuccess(context, tr('Added to your account.'));
         context.pop();
       } else {
-        context.go('/register/done');
+        // Admin approval may be switched off: then the account is approved at once.
+        context.go(account.isApproved ? '/register/done?approved=1' : '/register/done');
       }
     } on ApiException catch (error) {
       if (!mounted) return;
@@ -662,7 +663,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
 /// Shown after the backend accepted the application.
 class RegistrationDoneScreen extends StatelessWidget {
-  const RegistrationDoneScreen({super.key});
+  const RegistrationDoneScreen({super.key, this.approved = false});
+
+  /// True when the server approved the kitchen at once (admin approval off).
+  final bool approved;
 
   @override
   Widget build(BuildContext context) {
@@ -682,11 +686,14 @@ class RegistrationDoneScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 24),
-              Text('Application submitted', textAlign: TextAlign.center, style: theme.textTheme.headlineSmall),
+              Text(approved ? 'Your kitchen is ready' : 'Application submitted',
+                  textAlign: TextAlign.center, style: theme.textTheme.headlineSmall),
               const SizedBox(height: 10),
               Text(
-                'Your kitchen was registered and its documents are now under review. '
-                'You can sign in right away to build your menu; the rest of the app unlocks once your account is approved.',
+                approved
+                    ? 'Your kitchen was registered and approved. Sign in to start using it.'
+                    : 'Your kitchen was registered and its documents are now under review. '
+                        'You can sign in right away to build your menu; the rest of the app unlocks once your account is approved.',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),

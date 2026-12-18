@@ -206,6 +206,8 @@ const Map<String, String> rwAppPhrases = {
   "Application fee (RWF, optional)": "Amafaranga yo gusaba (RWF, si ngombwa)",
   "Application sent": "Isaba ryoherejwe",
   "Application submitted": "Isaba ryatanzwe",
+  "Your kitchen is ready": "Igikoni cyawe cyiteguye",
+  "Your kitchen was registered and approved. Sign in to start using it.": "Igikoni cyawe cyanditswe kandi cyemejwe. Injira utangire kugikoresha.",
   "Application withdrawn.": "Isaba ryakuweho.",
   "Applications": "Amasaba",
   "Applications close (optional)": "Gusaba birangira (si ngombwa)",
