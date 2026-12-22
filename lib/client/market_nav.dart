@@ -12,6 +12,7 @@ import 'screens/kitchen_screen.dart';
 import 'screens/host_screens.dart';
 import 'screens/kitchens_map_screen.dart';
 import 'screens/kitchens_screen.dart';
+import 'screens/marketplace_screen.dart';
 import 'screens/module_screens.dart';
 import 'screens/order_screen.dart';
 import 'screens/service_screens.dart';
@@ -45,9 +46,13 @@ class MarketNav {
   static Future<void> store(BuildContext context, String vendorId, {String vendorName = '', String search = ''}) =>
       _push(context, StorefrontScreen(vendorId: vendorId, vendorName: vendorName, initialSearch: search));
 
-  /// Groceries or Taxi (Food is the home screen). [replace]: switching from one to the other.
+  /// Groceries, Taxi or Marketplace (Food is the home screen). [replace]: switching from one to another.
   static Future<void> service(BuildContext context, String code, {bool replace = false}) {
-    final page = code == 'grocery' ? const GroceriesScreen() : const TaxiScreen();
+    final Widget page = switch (code) {
+      'grocery' => const GroceriesScreen(),
+      'marketplace' => const MarketplaceScreen(),
+      _ => const TaxiScreen(),
+    };
     final route = MaterialPageRoute<void>(builder: (_) => page);
     return replace ? Navigator.of(context).pushReplacement(route) : Navigator.of(context).push(route);
   }

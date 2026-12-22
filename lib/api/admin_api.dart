@@ -156,6 +156,20 @@ class AdminApi {
       _delete('/admin/categories/${_id(id)}${force ? '?force=true' : ''}');
   Future<dynamic> reorderCategories(List<Json> items) => _patch('/admin/categories/reorder', {'items': items});
 
+  // ---- Marketplace catalogue: one global category tree, its fields, shops' requests ----
+  Future<dynamic> marketCategories() => _get('/admin/marketplace/categories');
+  Future<dynamic> createMarketCategory(Json body) => _post('/admin/marketplace/categories', body);
+  Future<dynamic> updateMarketCategory(String id, Json body) => _patch('/admin/marketplace/categories/${_id(id)}', body);
+  Future<dynamic> reorderMarketCategories(Json body) => _patch('/admin/marketplace/categories/reorder', body);
+  Future<dynamic> marketTemplate(String id) => _get('/admin/marketplace/categories/${_id(id)}/template');
+  Future<dynamic> saveMarketTemplate(String id, List<Json> attributes) =>
+      _put('/admin/marketplace/categories/${_id(id)}/template', {'attributes': attributes});
+  Future<dynamic> marketAttributes([Map<String, Object?>? params]) => _get('/admin/marketplace/attributes', params);
+  Future<dynamic> createMarketAttribute(Json body) => _post('/admin/marketplace/attributes', body);
+  Future<dynamic> updateMarketAttribute(String id, Json body) => _patch('/admin/marketplace/attributes/${_id(id)}', body);
+  Future<dynamic> categoryRequests([Map<String, Object?>? params]) => _get('/admin/marketplace/category-requests', params);
+  Future<dynamic> reviewCategoryRequest(String id, Json body) => _post('/admin/marketplace/category-requests/${_id(id)}/review', body);
+
   Future<dynamic> listComplaints([Map<String, Object?>? params]) => _get('/admin/complaints', params);
   Future<dynamic> getComplaint(String id) => _get('/admin/complaints/${_id(id)}');
   Future<dynamic> createComplaint(Json body) => _post('/admin/complaints', body);

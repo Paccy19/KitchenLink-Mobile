@@ -21,6 +21,7 @@ class ServiceScene extends StatefulWidget {
     return switch (code) {
       'grocery' => dark ? const Color(0xFF23301C) : const Color(0xFFE6F1DC),
       'taxi' => dark ? const Color(0xFF3A3216) : const Color(0xFFFDF3C7),
+      'marketplace' => dark ? const Color(0xFF2C2236) : const Color(0xFFEFE6F6),
       _ => dark ? const Color(0xFF3A2617) : const Color(0xFFFDEBD3),
     };
   }
@@ -108,6 +109,8 @@ class _ScenePainter extends CustomPainter {
         _grocery(canvas);
       case 'taxi':
         _taxi(canvas);
+      case 'marketplace':
+        _marketplace(canvas);
       default:
         _food(canvas);
     }
@@ -130,6 +133,7 @@ class _ScenePainter extends CustomPainter {
     }
     final color = switch (code) {
       'grocery' => dark ? const Color(0xFF2F3F25) : const Color(0xFFCFE0BD),
+      'marketplace' => dark ? const Color(0xFF3A2D48) : const Color(0xFFDCCBE9),
       _ => dark ? const Color(0xFF4D3320) : const Color(0xFFECC9A0),
     };
     canvas.drawRect(band, _fill(selected ? color.withValues(alpha: 0.3) : color));
@@ -216,6 +220,48 @@ class _ScenePainter extends CustomPainter {
     canvas.drawLine(const Offset(120, 58), const Offset(120, 89), weave);
     canvas.drawLine(const Offset(136, 58), const Offset(133, 89), weave);
     canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(86, 55, 68, 6), const Radius.circular(3)), _fill(_brownDark));
+  }
+
+  void _marketplace(Canvas canvas) {
+    // A shopping bag with a tick, and a price tag that bobs (the grocery basket's rhythm).
+    canvas.drawOval(Rect.fromCenter(center: const Offset(120, 91), width: 64, height: 8), _fill(Colors.black.withValues(alpha: 0.08)));
+    final handle = Path()
+      ..moveTo(108, 56)
+      ..quadraticBezierTo(108, 40, 120, 40)
+      ..quadraticBezierTo(132, 40, 132, 56);
+    canvas.drawPath(handle, _line(const Color(0xFF6B3A17), 3.4));
+    final bag = Path()
+      ..moveTo(94, 56)
+      ..lineTo(146, 56)
+      ..lineTo(142, 90)
+      ..lineTo(98, 90)
+      ..close();
+    canvas.drawPath(bag, _fill(_brown));
+    canvas.drawLine(const Offset(94, 56), const Offset(146, 56), Paint()
+      ..color = _brownDark
+      ..strokeWidth = 3);
+    canvas.drawCircle(const Offset(120, 72), 7, _fill(const Color(0xFFFFF7EA)));
+    final tick = Path()
+      ..moveTo(116.5, 72)
+      ..lineTo(119, 74.5)
+      ..lineTo(123.5, 69.5);
+    canvas.drawPath(tick, _line(_brown, 2));
+    final bob = still ? 0.0 : -2.5 * (0.5 - 0.5 * math.cos(2 * math.pi * (t / 2.8)));
+    canvas.save();
+    canvas.translate(0, bob);
+    final tag = Path()
+      ..moveTo(146, 60)
+      ..lineTo(158, 54)
+      ..lineTo(164, 66)
+      ..lineTo(152, 72)
+      ..close();
+    canvas.drawPath(tag, _fill(_yellow));
+    canvas.drawCircle(const Offset(151, 62), 1.8, _fill(_brownDark));
+    final string = Path()
+      ..moveTo(146, 60)
+      ..quadraticBezierTo(142, 58, 140, 61);
+    canvas.drawPath(string, _line(_brownDark, 1.4));
+    canvas.restore();
   }
 
   void _taxi(Canvas canvas) {

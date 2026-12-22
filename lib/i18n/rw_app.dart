@@ -2,6 +2,24 @@
 /// rw_phrases.dart). Same rule: the English exactly as it shows, then its
 /// Kinyarwanda. Names, numbers and amounts stay as they are.
 const Map<String, String> rwAppPhrases = {
+  // Marketplace catalogue in the app (Dec 2026).
+  'Add a field': 'Ongeraho igisabwa',
+  'Highest': 'Ikirenze',
+  'Lowest': 'Ikiri hasi',
+  'Most characters': 'Inyuguti nyinshi zemewe',
+  'Show products': 'Erekana ibicuruzwa',
+  'Switched off (hidden everywhere)': 'Byahagaritswe (bihishwe hose)',
+  'The type cannot change once made: make a new attribute instead.': 'Ubwoko ntibuhinduka bumaze gukorwa: kora ikindi gisabwa gishya.',
+  'Typed in': 'Byandikwa',
+  'Used in links: /marketplace?category=…': 'Bikoreshwa mu mahuza: /marketplace?category=…',
+  'e.g. Drones': 'urugero: Drones',
+  'e.g. Solar & Energy': 'urugero: Imirasire n\'ingufu',
+  'e.g. Wattage': 'urugero: Wati',
+  'e.g. smartphone': 'urugero: smartphone',
+  'Separated by commas: cm, m': 'Bitandukanyijwe n\'akitso: cm, m',
+  'Reusable fields (brand, size, storage …). Give them to categories under Categories › Fields.': 'Ibisabwa bikoreshwa kenshi (ikirango, ingano, ububiko …). Bihe ibyiciro muri Ibyiciro › Ibisabwa.',
+  'Fields saved.': 'Ibisabwa byabitswe.',
+  'Attribute saved.': 'Igisabwa cyabitswe.',
   // Join KitchenLink, Switch account, Delete my account (Dec 2026).
   'Manage your menu, orders and earnings': "Cunga urutonde, komande n'ayo winjiza",
   'Your account was deleted.': 'Konti yawe yasibwe.',
@@ -1878,6 +1896,19 @@ typedef RwPattern = (RegExp, String Function(RegExpMatch m, String Function(Stri
 
 /// Phrases with a number or a name inside.
 final List<RwPattern> rwAppPatterns = [
+  // Marketplace catalogue in the app (Dec 2026).
+  (RegExp(r'^Products matching "(.+)"$'), (m, t) => 'Ibicuruzwa bihuye na "${m[1]}"'),
+  (RegExp(r'^No products in (.+) yet$'), (m, t) => 'Nta bicuruzwa biri muri ${t(m[1]!)} ubu'),
+  (RegExp(r'^Fill in (.+)$'), (m, t) => 'Uzuza ${t(m[1]!)}'),
+  (RegExp(r'^(\d+) options made\.$'), (m, t) => 'Amahitamo ${m[1]} yakozwe.'),
+  (RegExp(r"^Pick the (.+) you sell, then make the options\. Remove any combination you don't have, and give each its price and stock under More details › Options\.$"),
+      (m, t) => 'Hitamo ${m[1]} ugurisha, hanyuma ukore amahitamo. Kuraho ibyo udafite, kandi uhe buri kimwe igiciro n\'ingano iri mu bubiko muri Ibisobanuro birambuye › Amahitamo.'),
+  (RegExp(r'^Fields of (.+)$'), (m, t) => 'Ibisabwa muri ${m[1]}'),
+  (RegExp(r'^Version (\d+)\. Fields marked'), (m, t) => 'Verisiyo ${m[1]}. Ibisabwa byanditseho "biva ku cyiciro kibikubiye" bituruka ku byiciro biri hejuru; kubihindura hano bihindura gusa iki cyiciro n\'ibikirimo.'),
+  (RegExp(r'^Filters \((\d+)\)$'), (m, t) => 'Muyunguruzi (${m[1]})'),
+  (RegExp(r'^(.+) \(up to (\d+) characters\)( · always asked)?$'), (m, t) => '${t(m[1]!)} (inyuguti zigera kuri ${m[2]})${m[3] == null ? '' : ' · birabazwa buri gihe'}'),
+  (RegExp(r'^(.+) · always asked$'), (m, t) => '${t(m[1]!)} · birabazwa buri gihe'),
+  (RegExp(r'^(.+): choose a date$'), (m, t) => '${t(m[1]!)}: hitamo itariki'),
   (RegExp(r'^(RWF [\d,]+) of your earnings went to your hosts\.$'), (m, t) => '${m[1]} by\'ayo winjije byahawe abahuza bawe.'),
   (RegExp(r'^Decline (.+)\?$'), (m, t) => 'Wanga ${t(m[1]!)}?'),
   (RegExp(r'^New code for (.+)\. It works for 24 hours\.$'), (m, t) => 'Kode nshya ya ${t(m[1]!)}. Ikora amasaha 24.'),

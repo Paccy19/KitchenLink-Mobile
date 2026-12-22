@@ -1577,6 +1577,138 @@ class DemoServer {
         }
       }
     }
+    // ---- Marketplace catalogue: the global categories, attributes, templates, shops' requests ----
+    if (seg(1) == 'marketplace') {
+      final cats = s.putIfAbsent('market_categories', () => <Json>[
+            for (final (i, row) in const [
+              ('mc1', 'Electronics & Technology', 'electronics-technology', ''),
+              ('mc2', 'Phones and Accessories', 'phones-and-accessories', 'mc1'),
+              ('mc3', 'Smartphones', 'smartphones', 'mc2'),
+              ('mc4', 'Fashion & Apparel', 'fashion-apparel', ''),
+              ('mc5', 'Shoes & Footwear', 'shoes-and-footwear', 'mc4'),
+              ('mc6', 'Food, Groceries & Beverages', 'food-groceries-beverages', ''),
+            ].indexed)
+              {'id': row.$1, 'name': row.$2, 'slug': row.$3, 'parent_id': row.$4.isEmpty ? null : row.$4, 'status': 'active', 'sort_order': i, 'description': '', 'icon': '', 'image_url': '', 'seo': {'title': '', 'description': ''}, 'template_version': 1, 'product_count': i == 2 ? 3 : 0},
+          ]) as List<Json>;
+      final attrs = s.putIfAbsent('market_attributes', () => <Json>[
+            for (final row in const [
+              ('ma1', 'Brand', 'text', <String>[], false, false),
+              ('ma2', 'Storage', 'select', ['64GB', '128GB', '256GB'], true, false),
+              ('ma3', 'Colour', 'color', ['Black', 'Blue', 'White'], true, false),
+              ('ma4', 'Size', 'select', ['38', '39', '40', '41', '42', '43'], true, false),
+              ('ma5', 'Engraving', 'text', <String>[], false, true),
+            ])
+              {'id': row.$1, 'name': row.$2, 'slug': row.$2.toLowerCase(), 'type': row.$3, 'options': [for (final o in row.$4) {'value': o}], 'units': <String>[], 'filterable': row.$5 || row.$1 == 'ma1', 'searchable': row.$1 == 'ma1', 'visible': true, 'comparable': false, 'variation_eligible': row.$5, 'customization': row.$6, 'status': 'active', 'description': ''},
+          ]) as List<Json>;
+      final templates = s.putIfAbsent('market_templates', () => <String, List<Json>>{
+            'mc1': [{'attribute_id': 'ma1', 'role': 'spec', 'required': false}],
+            'mc2': [{'attribute_id': 'ma2', 'role': 'variation', 'required': false}, {'attribute_id': 'ma3', 'role': 'variation', 'required': false}, {'attribute_id': 'ma5', 'role': 'customization', 'required': false}],
+            'mc4': [{'attribute_id': 'ma1', 'role': 'spec', 'required': false}, {'attribute_id': 'ma4', 'role': 'variation', 'required': true}],
+          }) as Map<String, List<Json>>;
+      final requests = s.putIfAbsent('market_requests', () => <Json>[
+            {'id': 'mr1', 'name': 'Drones', 'reason': 'Camera drones and spare parts.', 'parent': {'id': 'mc1', 'name': 'Electronics & Technology'}, 'status': 'pending', 'admin_note': '', 'category': null, 'shop': {'id': 'v1', 'name': 'Kigali Tech Shop'}, 'created_at': _now, 'reviewed_at': null},
+          ]) as List<Json>;
+      Json? cat(String id) => cats.where((c) => c['id'] == id).firstOrNull;
+      Json? attr(dynamic id) => attrs.where((a) => a['id'] == id).firstOrNull;
+      List<Json> tree([String? parent, int depth = 0]) => [
+            for (final c in (cats.where((c) => c['parent_id'] == parent).toList()..sort((a, b) => (a['sort_order'] as int).compareTo(b['sort_order'] as int))))
+              {...c, 'depth': depth, 'children': tree(c['id'] as String, depth + 1)},
+          ];
+      List<String> chain(String id) {
+        final out = <String>[];
+        for (Json? c = cat(id); c != null; c = c['parent_id'] == null ? null : cat(c['parent_id'] as String)) {
+          out.insert(0, c['id'] as String);
+        }
+        return out;
+      }
+      Json template(String id) {
+        final rows = <String, Json>{};
+        for (final c in chain(id)) {
+          for (final e in templates[c] ?? const <Json>[]) {
+            final a = attr(e['attribute_id']);
+            if (a == null) continue;
+            final own = c == id;
+            final before = rows[a['id']];
+            rows[a['id'] as String] = {'filterable': a['filterable'], 'visible': a['visible'], 'disabled': false, ...e, 'attribute': a, 'inherited': before != null ? true : !own, 'own': own};
+          }
+        }
+        return {'category': cat(id), 'attributes': rows.values.toList()};
+      }
+      switch ((method, seg(2), seg(4))) {
+        case ('GET', 'categories', 'template'):
+          if (cat(seg(3)) == null) _fail(404, 'Category not found.');
+          return template(seg(3));
+        case ('PUT', 'categories', 'template'):
+          final c = cat(seg(3)) ?? _fail(404, 'Category not found.');
+          templates[c['id'] as String] = [for (final e in (body['attributes'] as List? ?? const [])) (e as Map).cast<String, dynamic>()];
+          c['template_version'] = (c['template_version'] as int) + 1;
+          _log('market_category.template_saved', 'market_category', c['name']);
+          return template(c['id'] as String);
+        case ('GET', 'categories', ''):
+          return {'categories': tree()};
+        case ('POST', 'categories', ''):
+          final name = jstr(body['name']).trim();
+          if (name.length < 2) _fail(400, 'Give the category a name.', 'VALIDATION_ERROR');
+          final c = {'id': _id('mc'), 'name': name, 'slug': name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-'), 'parent_id': body['parent_id'], 'status': 'active', 'sort_order': cats.length, 'description': jstr(body['description']), 'icon': jstr(body['icon']), 'image_url': '', 'seo': body['seo'] ?? {}, 'template_version': 1, 'product_count': 0};
+          cats.add(c);
+          _log('market_category.created', 'market_category', name);
+          return {'category': c};
+        case ('PATCH', 'categories', ''):
+          if (seg(3) == 'reorder') {
+            final ids = [for (final x in (body['ids'] as List? ?? const [])) '$x'];
+            for (final (i, x) in ids.indexed) {
+              cat(x)?['sort_order'] = i;
+            }
+            return {'ok': true};
+          }
+          final c = cat(seg(3)) ?? _fail(404, 'Category not found.');
+          if (body.containsKey('parent_id') && body['parent_id'] != null && chain(jstr(body['parent_id'])).contains(c['id'])) _fail(400, 'A category cannot go inside itself.', 'VALIDATION_ERROR');
+          c.addAll({...body}..remove('image_url'));
+          _log('market_category.updated', 'market_category', c['name']);
+          return {'category': c};
+        case ('GET', 'attributes', ''):
+          final q = _q(uri, 'q').toLowerCase();
+          final status = _q(uri, 'status');
+          return {'attributes': attrs.where((a) => (q.isEmpty || _match(a['name'], q)) && (status.isEmpty || a['status'] == status)).toList()};
+        case ('POST', 'attributes', ''):
+          final name = jstr(body['name']).trim();
+          if (name.length < 2) _fail(400, 'Give the attribute a name.', 'VALIDATION_ERROR');
+          final a = {'id': _id('ma'), 'slug': name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-'), 'options': <Json>[], 'units': <String>[], 'status': 'active', ...body, 'name': name};
+          if (a['units'] is String) a['units'] = [for (final u in (a['units'] as String).split(',')) if (u.trim().isNotEmpty) u.trim()];
+          attrs.add(a);
+          _log('market_attribute.created', 'market_attribute', name);
+          return {'attribute': a};
+        case ('PATCH', 'attributes', ''):
+          final a = attr(seg(3)) ?? _fail(404, 'Attribute not found.');
+          final next = {...body}..remove('type')..remove('allow_removing_options');
+          if (next['units'] is String) next['units'] = [for (final u in (next['units'] as String).split(',')) if (u.trim().isNotEmpty) u.trim()];
+          a.addAll(next);
+          _log('market_attribute.updated', 'market_attribute', a['name']);
+          return {'attribute': a};
+        case ('GET', 'category-requests', ''):
+          final status = _q(uri, 'status');
+          return {'requests': requests.where((r) => status.isEmpty || r['status'] == status).toList()};
+        case ('POST', 'category-requests', 'review'):
+          final r = requests.where((x) => x['id'] == seg(3)).firstOrNull ?? _fail(404, 'Request not found.');
+          if (!['pending', 'clarify'].contains(r['status'])) _fail(409, 'This request was already answered.', 'REQUEST_CLOSED');
+          final action = jstr(body['action']);
+          if ((action == 'clarify' || action == 'reject') && jstr(body['note']).trim().isEmpty) _fail(400, 'Write a message to the shop.', 'VALIDATION_ERROR');
+          if (action == 'approve') {
+            final c = {'id': _id('mc'), 'name': jstr(body['name'], jstr(r['name'])), 'slug': jstr(body['name'], jstr(r['name'])).toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-'), 'parent_id': body['parent_id'], 'status': 'active', 'sort_order': cats.length, 'description': '', 'icon': '', 'image_url': '', 'seo': {}, 'template_version': 1, 'product_count': 0};
+            cats.add(c);
+            r['category'] = {'id': c['id'], 'name': c['name']};
+          }
+          if (action == 'map') {
+            final c = cat(jstr(body['category_id'])) ?? _fail(400, 'Choose a category.', 'VALIDATION_ERROR');
+            r['category'] = {'id': c['id'], 'name': c['name']};
+          }
+          r['status'] = const {'approve': 'approved', 'map': 'mapped', 'clarify': 'clarify', 'reject': 'rejected'}[action] ?? _fail(400, 'Unknown action.', 'VALIDATION_ERROR');
+          r['admin_note'] = jstr(body['note']);
+          r['reviewed_at'] = _now;
+          _log('category_request.$action', 'category_request', r['name']);
+          return {'request': r};
+      }
+    }
     // ---- Groceries: the grocery shops' products ----
     if (seg(1) == 'grocery' && seg(2) == 'products') {
       final shops = _list('vendors').where((v) => serviceOfType(v['vendor_type']) == 'grocery').toList();

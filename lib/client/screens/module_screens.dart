@@ -221,12 +221,7 @@ class _StorefrontScreenState extends State<StorefrontScreen> {
                           for (final p in products)
                             InkWell(
                               borderRadius: BorderRadius.circular(20),
-                              onTap: () => showModalBottomSheet<void>(
-                                context: context,
-                                isScrollControlled: true,
-                                useSafeArea: true,
-                                builder: (_) => _ProductSheet(vendorId: widget.vendorId, vendorName: name, vendorType: _s(_map(data['vendor'])['vendor_type']), product: p),
-                              ),
+                              onTap: () => showProductSheet(context, vendorId: widget.vendorId, vendorName: name, vendorType: _s(_map(data['vendor'])['vendor_type']), product: p),
                               child: Panel(
                                 padding: EdgeInsets.zero,
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -263,6 +258,16 @@ class _StorefrontScreenState extends State<StorefrontScreen> {
   }
 }
 
+/// A store product's sheet: options, quantity, add to the basket. Also opened
+/// from the Marketplace.
+Future<void> showProductSheet(BuildContext context, {required String vendorId, required String vendorName, String vendorType = '', required Json product}) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _ProductSheet(vendorId: vendorId, vendorName: vendorName, vendorType: vendorType, product: product),
+    );
+
 class _ProductSheet extends StatefulWidget {
   const _ProductSheet({required this.vendorId, required this.vendorName, this.vendorType = '', required this.product});
   // The seller's type: a grocery shop's products go in the grocery basket.
@@ -284,6 +289,19 @@ class _ProductSheetState extends State<_ProductSheet> {
   // Groceries: what the shop does if it runs out.
   String _substitution = 'similar';
   bool get _grocery => KitchenRef(id: widget.vendorId, name: widget.vendorName, typeCode: widget.vendorType.isEmpty ? 'other' : widget.vendorType).service == 'grocery';
+  // Marketplace products: what the customer types in (engraving …), checked again by the server.
+  final Map<String, TextEditingController> _typed = {};
+  // A photo tapped in the gallery shows instead of the option's own picture until another option is picked.
+  bool _photoTapped = false;
+  TextEditingController _field(String slug) => _typed.putIfAbsent(slug, () => TextEditingController()..addListener(() => setState(() {})));
+
+  @override
+  void dispose() {
+    for (final c in _typed.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -318,6 +336,14 @@ class _ProductSheetState extends State<_ProductSheet> {
     final soldOut = variant != null ? !_b(variant['in_stock']) : !_b(p['in_stock'] ?? true);
     final images = [for (final u in (p['images'] is List ? p['images'] as List : const [])) '$u'];
     if (images.isEmpty && _s(p['image_url']).isNotEmpty) images.add(_s(p['image_url']));
+    final catalog = _map(p['catalog']);
+    final options = _list(catalog['options']);
+    final fields = _list(catalog['customizations']);
+    final specs = _list(catalog['specifications']);
+    final breadcrumb = _list(catalog['breadcrumb']);
+    // The option's own picture shows while it is picked.
+    final optionImage = _photoTapped ? '' : _s(variant?['image_url']);
+    final missing = fields.where((f) => _b(f['required']) && (_typed[_s(f['slug'])]?.text.trim() ?? '').isEmpty).firstOrNull;
 
     Future<void> add() async {
       if (!signedIn) {
@@ -331,6 +357,10 @@ class _ProductSheetState extends State<_ProductSheet> {
             quantity: _quantity,
             kitchen: KitchenRef(id: widget.vendorId, name: widget.vendorName, typeCode: widget.vendorType.isEmpty ? 'other' : widget.vendorType),
             substitution: _grocery ? _substitution : null,
+            customization: {
+              for (final e in _typed.entries)
+                if (e.value.text.trim().isNotEmpty) e.key: e.value.text.trim(),
+            },
           );
       if (!context.mounted) return;
       setState(() => _busy = false);
@@ -347,14 +377,20 @@ class _ProductSheetState extends State<_ProductSheet> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Align(alignment: Alignment.centerRight, child: IconButton(tooltip: trn('Close'), onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close))),
-        if (images.isNotEmpty) NetImage(url: media(images[_image.clamp(0, images.length - 1)]), aspect: 1.3, radius: BorderRadius.circular(20)),
+        if (optionImage.isNotEmpty)
+          NetImage(url: media(optionImage), aspect: 1.3, radius: BorderRadius.circular(20))
+        else if (images.isNotEmpty)
+          NetImage(url: media(images[_image.clamp(0, images.length - 1)]), aspect: 1.3, radius: BorderRadius.circular(20)),
         if (images.length > 1)
           SizedBox(
             height: 60,
             child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.only(top: 8), children: [
               for (var i = 0; i < images.length; i++)
                 GestureDetector(
-                  onTap: () => setState(() => _image = i),
+                  onTap: () => setState(() {
+                    _image = i;
+                    _photoTapped = true;
+                  }),
                   child: Container(
                     width: 52,
                     margin: const EdgeInsets.only(right: 8),
@@ -367,6 +403,7 @@ class _ProductSheetState extends State<_ProductSheet> {
         const SizedBox(height: 12),
         Text([_s(p['brand']), _s(p['category_name'])].where((s) => s.isNotEmpty).join(' · '), style: kText(11, weight: FontWeight.w700, color: K.stone500)),
         Text(_s(p['name']), style: kText(20, weight: w900)),
+        if (breadcrumb.isNotEmpty) Text(breadcrumb.map((b) => _s(b['name'])).join(' › '), style: kText(11, color: K.stone400)),
         const SizedBox(height: 6),
         Text('${formatRwf(price)}${_perStep(p)}', style: kText(22, weight: w900, color: K.brown700)),
         if (regular != null)
@@ -377,7 +414,14 @@ class _ProductSheetState extends State<_ProductSheet> {
         if (p['sold_by_measure'] == true && _n(p['unit_amount']) != 1)
           Text('${formatRwf(_i(p['unit_price_rwf']))} per ${_s(p['unit'])}', style: kText(12, color: K.stone500)),
         if (_s(p['description']).isNotEmpty) ...[const SizedBox(height: 8), Text(_s(p['description']), style: kText(13, color: K.stone600, height: 1.5))],
-        if (variants.isNotEmpty) ...[
+        if (variants.isNotEmpty && options.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          CatalogOptions(options: options, variants: variants, variantId: _variant, onPick: (id) => setState(() {
+                _variant = id;
+                _quantity = 1;
+                _photoTapped = false;
+              })),
+        ] else if (variants.isNotEmpty) ...[
           const SizedBox(height: 12),
           Text('Choose', style: kText(12, weight: FontWeight.w700, color: K.stone500)),
           const SizedBox(height: 6),
@@ -393,6 +437,14 @@ class _ProductSheetState extends State<_ProductSheet> {
         if (left != null && !soldOut && left <= 5) ...[
           const SizedBox(height: 8),
           Text('Only ${p['sold_by_measure'] == true ? quantityText(left, _s(p['unit']), _n(p['unit_amount'])) : left} left', style: kText(12, weight: FontWeight.w700, color: Colors.amber.shade800)),
+        ],
+        for (final f in fields) ...[
+          const SizedBox(height: 12),
+          _CustomizationField(field: f, controller: _field(_s(f['slug']))),
+        ],
+        if (specs.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Specifications(items: specs),
         ],
         if (_grocery) ...[
           const SizedBox(height: 12),
@@ -412,13 +464,167 @@ class _ProductSheetState extends State<_ProductSheet> {
           const SizedBox(width: 12),
           Expanded(
             child: FilledButton(
-              onPressed: soldOut || _busy ? null : add,
+              onPressed: soldOut || _busy || missing != null ? null : add,
               child: Text(soldOut ? 'Sold out' : _busy ? 'Adding…' : 'Add · ${formatRwf(price * _quantity)}'),
             ),
           ),
         ]),
+        if (missing != null && !soldOut) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Fill in ${_s(missing['name'])}', style: kText(11, color: K.stone500))),
         if (!signedIn) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Sign in to buy.', style: kText(11, color: K.stone400))),
       ]),
+    );
+  }
+}
+
+/// MARKETPLACE product options, one row per choice (storage, colour …), from
+/// the product's real options only (`catalog.options`, built by the server).
+/// A value no option has with the other choices is crossed out; a sold-out
+/// one is faded. Picking a value moves to the nearest option that has it.
+/// The server prices and stocks the option picked; nothing is computed here.
+class CatalogOptions extends StatelessWidget {
+  const CatalogOptions({super.key, required this.options, required this.variants, required this.variantId, required this.onPick});
+  final List<Json> options;
+  final List<Json> variants;
+  final String? variantId;
+  final ValueChanged<String> onPick;
+
+  static Json _attrs(Json v) => _map(v['attributes']);
+  static bool _matches(Json v, Map<String, Object?> picked) => picked.entries.every((e) => '${_attrs(v)[e.key]}' == '${e.value}');
+
+  @override
+  Widget build(BuildContext context) {
+    final active = variants.where((v) => v['is_active'] != false).toList();
+    final current = active.where((v) => _s(v['id']) == variantId).firstOrNull;
+    final picked = current == null ? <String, dynamic>{} : _attrs(current);
+    void choose(String slug, String value) {
+      final want = {...picked, slug: value};
+      final exact = active.where((v) => _matches(v, want) && _b(v['in_stock'])).firstOrNull ?? active.where((v) => _matches(v, want)).firstOrNull;
+      final nearest = exact ??
+          active.where((v) => '${_attrs(v)[slug]}' == value && _b(v['in_stock'])).firstOrNull ??
+          active.where((v) => '${_attrs(v)[slug]}' == value).firstOrNull;
+      if (nearest != null) onPick(_s(nearest['id']));
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (final o in options) ...[
+        Text.rich(
+          TextSpan(children: [
+            TextSpan(text: _s(o['name'])),
+            if (_s(picked[_s(o['slug'])]).isNotEmpty) TextSpan(text: ': ${_s(picked[_s(o['slug'])])}', style: kText(12, weight: FontWeight.w800, color: K.gray900)),
+          ]),
+          style: kText(12, weight: FontWeight.w700, color: K.stone500),
+        ),
+        const SizedBox(height: 6),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final val in _list(o['values']))
+            Builder(builder: (context) {
+              final slug = _s(o['slug']);
+              final value = _s(val['value']);
+              final others = {for (final e in picked.entries) if (e.key != slug) e.key: e.value};
+              final withOthers = active.where((v) => '${_attrs(v)[slug]}' == value && _matches(v, others)).toList();
+              final exists = withOthers.isNotEmpty;
+              final available = withOthers.any((v) => _b(v['in_stock']));
+              final selected = '${picked[slug] ?? ''}' == value;
+              final state = !exists ? 'not with this choice' : !available ? 'sold out' : '';
+              final hex = _hex(_s(val['hex']));
+              return Semantics(
+                button: true,
+                selected: selected,
+                label: '${_s(o['name'])} $value${state.isEmpty ? '' : ' ($state)'}',
+                excludeSemantics: true,
+                child: Opacity(
+                  opacity: available ? 1 : 0.4,
+                  child: Material(
+                    color: selected ? K.strong : K.surface,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: selected ? K.strong : K.stone200)),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => choose(slug, value),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          if (hex != null) ...[
+                            Container(width: 16, height: 16, decoration: BoxDecoration(color: hex, shape: BoxShape.circle, border: Border.all(color: K.stone300))),
+                            const SizedBox(width: 6),
+                          ],
+                          Text(
+                            value,
+                            style: kText(13, weight: FontWeight.w800, color: selected ? K.onStrong : K.gray900).copyWith(decoration: exists ? null : TextDecoration.lineThrough),
+                          ),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
+        ]),
+        const SizedBox(height: 12),
+      ],
+    ]);
+  }
+}
+
+/// '#1F2937' → a colour (null when it is not one).
+Color? _hex(String value) {
+  final h = value.replaceFirst('#', '');
+  if (h.length != 6) return null;
+  final n = int.tryParse(h, radix: 16);
+  return n == null ? null : Color(0xFF000000 | n);
+}
+
+/// The product's specifications, as the server words them ("6.5 inches").
+class Specifications extends StatelessWidget {
+  const Specifications({super.key, required this.items});
+  final List<Json> items;
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Specifications', style: kText(12, weight: FontWeight.w700, color: K.stone500)),
+        const SizedBox(height: 6),
+        DecoratedBox(
+          decoration: BoxDecoration(border: Border.all(color: K.stone200), borderRadius: BorderRadius.circular(12)),
+          child: Column(children: [
+            for (final (i, s) in items.indexed)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(border: i == 0 ? null : Border(top: BorderSide(color: K.stone100))),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(flex: 2, child: Text(_s(s['name']), style: kText(13, color: K.stone500))),
+                  const SizedBox(width: 12),
+                  Expanded(flex: 3, child: Text(_s(s['display']), style: kText(13, weight: FontWeight.w700, color: K.gray900))),
+                ]),
+              ),
+          ]),
+        ),
+      ]);
+}
+
+/// What the customer may type in (engraving, a gift message), or pick from the shop's list.
+class _CustomizationField extends StatelessWidget {
+  const _CustomizationField({required this.field, required this.controller});
+  final Json field;
+  final TextEditingController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final f = field;
+    final label = '${_s(f['name'])}${_b(f['required']) ? '' : ' (optional)'}';
+    final max = _iOrNull(f['max_length']);
+    final choices = [for (final o in (f['options'] is List ? f['options'] as List : const [])) '$o'];
+    if (_s(f['type']) == 'select' && choices.isNotEmpty) {
+      return DropdownButtonFormField<String>(
+        initialValue: choices.contains(controller.text) ? controller.text : null,
+        decoration: InputDecoration(labelText: trn(label)),
+        items: [for (final c in choices) DropdownMenuItem(value: c, child: Text(c))],
+        onChanged: (v) => controller.text = v ?? '',
+      );
+    }
+    return TextField(
+      controller: controller,
+      maxLength: max != null && max > 0 ? max : null,
+      maxLines: _s(f['type']) == 'long_text' ? 2 : 1,
+      decoration: InputDecoration(labelText: trn(label)),
     );
   }
 }

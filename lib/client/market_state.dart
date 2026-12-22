@@ -361,7 +361,7 @@ class Cart extends ChangeNotifier {
 
   /// A store product into the account basket (signed-in only, like the
   /// website). Returns an error message, or null when it was added.
-  Future<String?> addProduct({required String productId, String? variantId, required int quantity, required KitchenRef kitchen, String? substitution}) async {
+  Future<String?> addProduct({required String productId, String? variantId, required int quantity, required KitchenRef kitchen, String? substitution, Map<String, String>? customization}) async {
     if (!session.isSignedIn) return 'Sign in to add products to your basket.';
     // A grocery shop's products go in the grocery basket, a kitchen's in the food one.
     final basket = kitchen.service;
@@ -371,7 +371,7 @@ class Cart extends ChangeNotifier {
     }
     try {
       if (_queue.pending > 0) await _queue.idle;
-      final payload = await api.addProductToCart(productId, variantId, quantity.clamp(1, maxQuantity), substitution: substitution);
+      final payload = await api.addProductToCart(productId, variantId, quantity.clamp(1, maxQuantity), substitution: substitution, customization: customization);
       _apply(payload.isNotEmpty && payload['items'] is List ? payload : await api.cart(service: basket));
       _changed();
       return null;

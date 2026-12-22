@@ -195,10 +195,21 @@ class CustomerApi {
   Future<Json> addToCart(String dishId, int quantity) => _json('/cart', method: 'POST', body: {'menu_item_id': dishId, 'quantity': quantity});
   /// A product from a kitchen's store, into the same cart as its dishes.
   /// `substitution` (groceries): 'similar' lets the shop replace it if it runs out, 'ask' asks first, 'none' takes it off.
-  Future<Json> addProductToCart(String productId, String? variantId, int quantity, {String? substitution}) =>
-      _json('/cart', method: 'POST', body: {'product_id': productId, 'variant_id': ?variantId, 'quantity': quantity, 'substitution': ?substitution});
+  /// [customization]: what the customer typed in (engraving …), for Marketplace products that ask for it.
+  Future<Json> addProductToCart(String productId, String? variantId, int quantity, {String? substitution, Map<String, String>? customization}) => _json('/cart', method: 'POST', body: {
+        'product_id': productId,
+        'variant_id': ?variantId,
+        'quantity': quantity,
+        'substitution': ?substitution,
+        if (customization != null && customization.isNotEmpty) 'customization': customization,
+      });
   Future<Json> setCartQuantity(String dishId, int quantity, {String? substitution}) =>
       _json('/cart/${_id(dishId)}', method: 'PATCH', body: {'quantity': quantity, 'substitution': ?substitution});
+  /// MARKETPLACE: the products of every Marketplace shop and kitchen store.
+  /// [params]: q, page, limit, market_category, sort and the filter_ fields (a slug, or a slug with _min / _max).
+  Future<Json> marketplaceProducts(Map<String, Object?> params) => _json('/marketplace/products${ApiClient.qs(params)}');
+  /// The global Marketplace category tree.
+  Future<List<Json>> marketCategories() async => pickList(await client.request('/marketplace/categories'), ['categories']);
   /// GROCERIES: products of every grocery shop matching a search, cheapest per unit first.
   Future<List<Json>> groceryProducts(String q, {int limit = 20}) async =>
       pickList(await client.request('/grocery/products${ApiClient.qs({'q': q, 'limit': limit})}'), ['products']);

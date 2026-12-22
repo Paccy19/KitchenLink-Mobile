@@ -40,11 +40,26 @@ const groceryTypes = [
   VendorType('other_grocery', 'Other', Icons.shopping_basket_outlined, Color(0xFFF5F5F4), Color(0xFF44403C), Color(0xFFE7E5E4)),
 ];
 
-/// Every seller type, food and grocery.
-const allSellerTypes = [...vendorTypes, ...groceryTypes];
+/// Marketplace shop types: clothes, phones, beauty, home products … They sell
+/// in the Marketplace and use the shop basket (service 'grocery'), like the
+/// website's SHOP_TYPES.
+const shopTypes = [
+  VendorType('general_shop', 'General Shop', Icons.shopping_bag_outlined, Color(0xFFFEF3C7), Color(0xFF78350F), Color(0xFFFDE68A)),
+  VendorType('electronics', 'Phones & Electronics', Icons.smartphone_outlined, Color(0xFFE0F2FE), Color(0xFF075985), Color(0xFFBAE6FD)),
+  VendorType('fashion', 'Clothes & Shoes', Icons.checkroom_outlined, Color(0xFFFFE4E6), Color(0xFF9F1239), Color(0xFFFECDD3)),
+  VendorType('beauty', 'Beauty & Care', Icons.auto_awesome_outlined, Color(0xFFFAE8FF), Color(0xFF86198F), Color(0xFFF5D0FE)),
+  VendorType('home_living', 'Home & Living', Icons.chair_outlined, Color(0xFFD1FAE5), Color(0xFF065F46), Color(0xFFA7F3D0)),
+  VendorType('other_shop', 'Other', Icons.storefront_outlined, Color(0xFFF5F5F4), Color(0xFF44403C), Color(0xFFE7E5E4)),
+];
 
-/// 'food' (a kitchen) or 'grocery' (a shop) for a type code.
-String serviceOfType(dynamic code) => groceryTypes.any((t) => t.code == '$code') ? 'grocery' : 'food';
+/// Every seller type: food kitchens, grocery shops and Marketplace shops.
+const allSellerTypes = [...vendorTypes, ...groceryTypes, ...shopTypes];
+
+/// 'food' (a kitchen) or 'grocery' (a grocery or Marketplace shop) for a type code.
+String serviceOfType(dynamic code) => [...groceryTypes, ...shopTypes].any((t) => t.code == '$code') ? 'grocery' : 'food';
+
+/// True for a Marketplace shop type (not a grocery shop).
+bool isShopType(dynamic code) => shopTypes.any((t) => t.code == '$code');
 
 // Labels the API returned before types became codes.
 const _legacy = {

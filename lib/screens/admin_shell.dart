@@ -16,6 +16,7 @@ import 'pages/analytics_page.dart';
 import 'pages/audit_page.dart';
 import 'pages/books_page.dart';
 import 'pages/categories_page.dart';
+import 'pages/market_catalog_page.dart';
 import 'pages/grocery_products_page.dart';
 import 'pages/modules_page.dart';
 import 'pages/taxi_page.dart';
@@ -174,6 +175,7 @@ class _AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
       'drivers' => DriversPage(focusId: p['driver']),
       'users' => const UsersPage(),
       'categories' => const CategoriesPage(),
+      'marketplace' => MarketCatalogPage(initialTab: p['tab']),
       'modules' => const ModulesPage(),
       'grocery-products' => const GroceryProductsPage(),
       'taxi' => TaxiPage(initialTab: p['tab']),

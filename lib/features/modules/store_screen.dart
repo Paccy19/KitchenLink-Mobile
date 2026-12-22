@@ -14,6 +14,7 @@ import '../../core/widgets/pickers.dart';
 import '../../ui/vendor_types.dart' show serviceOfType;
 import '../auth/application/session.dart';
 import '../workspace/workspace.dart';
+import 'market_fields.dart';
 import 'module_common.dart';
 import 'shop_counts_returns.dart';
 import 'shop_till.dart';
@@ -514,6 +515,17 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
         'promo_price_rwf': TextEditingController(text: v['promo_price_rwf'] == null ? '' : '${v['promo_price_rwf']}'),
       },
   ];
+  // Marketplace catalogue: per option, its choices ({ storage: 128GB, colour: Blue }) and its own picture.
+  late final Map<Map<String, TextEditingController>, Json> _optionAttrs = Map.identity()
+    ..addAll({for (final (i, v) in asJsonList(p['variants']).indexed) if (asJson(v['attributes']).isNotEmpty) _variants[i]: asJson(v['attributes'])});
+  late final Map<Map<String, TextEditingController>, String> _optionImage = Map.identity()
+    ..addAll({for (final (i, v) in asJsonList(p['variants']).indexed) if (v.containsKey('image_url')) _variants[i]: str(v['image_url'])});
+  // Its global category, specifications and what customers type in.
+  late final MarketValue _market = MarketValue(
+    categoryId: str(p['market_category_id']),
+    specs: {...asJson(p['specs'])},
+    customizations: [...stringList(p['customizations'])],
+  );
   late List<String> _images = stringList(p['images']);
   List<Json> _categories = [];
   PickedUpload? _photo;
@@ -522,6 +534,9 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   @override
   void initState() {
     super.initState();
+    // Read the saved options' choices and pictures now, before any option is added or removed.
+    _optionAttrs.length;
+    _optionImage.length;
     _loadCategories();
   }
 
@@ -540,6 +555,27 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     setState(() {
       _categories = [..._categories, created];
       _category = str(created['id']);
+    });
+  }
+
+  Map<String, TextEditingController> _blankOption() => {
+        for (final k in ['id', 'name', 'sku', 'price_rwf', 'stock', 'barcode', 'cost_price_rwf', 'promo_price_rwf']) k: TextEditingController(text: k == 'stock' ? '0' : ''),
+      };
+
+  /// "Make the options": every new combination becomes an option (existing ones are kept).
+  void _makeOptions(List<Map<String, String>> combos) {
+    if (combos.isEmpty) return;
+    final slugs = combos.first.keys.toList();
+    String key(Map attrs) => slugs.map((s) => '$s=${'${attrs[s] ?? ''}'.toLowerCase()}').join('|');
+    final have = {for (final v in _variants) key(_optionAttrs[v] ?? const {})};
+    setState(() {
+      for (final c in combos) {
+        if (have.contains(key(c))) continue;
+        final option = _blankOption();
+        option['name']!.text = c.values.join(' / ');
+        _variants.add(option);
+        _optionAttrs[option] = {...c};
+      }
     });
   }
 
@@ -580,11 +616,18 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       'low_stock_threshold': numOrNull(_low.text) ?? 0,
       'is_featured': _featured,
       'status': _status,
+      // Only products that use (or used) a marketplace category send these.
+      if (_market.categoryId.isNotEmpty || str(p['market_category_id']).isNotEmpty) ...{
+        'market_category_id': _market.categoryId.isEmpty ? null : _market.categoryId,
+        if (_market.categoryId.isNotEmpty) ...{'specs': _market.specs, 'customizations': _market.customizations},
+      },
       'variants': [
         for (final v in _variants)
           if (v['name']!.text.trim().isNotEmpty)
             {
               if (v['id']!.text.isNotEmpty) 'id': v['id']!.text,
+              if ((_optionAttrs[v] ?? const {}).isNotEmpty) 'attributes': _optionAttrs[v],
+              if (_optionImage.containsKey(v)) 'image_url': _optionImage[v],
               'name': v['name']!.text.trim(),
               'sku': v['sku']!.text.trim(),
               'price_rwf': numOrNull(v['price_rwf']!.text) ?? 0,
@@ -706,8 +749,26 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
           childrenPadding: const EdgeInsets.only(bottom: 8),
           expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
           title: Text('More details (optional)', style: theme.textTheme.titleSmall),
+          initiallyExpanded: str(p['market_category_id']).isNotEmpty,
           subtitle: Text('Category, description, barcode, cost price, VAT, promotion, options and more.', style: theme.textTheme.bodySmall),
           children: [
+            // MARKETPLACE: the global category, its specifications, options made from its choices.
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 12),
+              expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+              initiallyExpanded: str(p['market_category_id']).isNotEmpty,
+              title: Text('Marketplace category and specifications (optional)', style: theme.textTheme.titleSmall),
+              children: [
+                MarketFields(
+                  value: _market,
+                  onChanged: () => setState(() {}),
+                  onMakeOptions: _makeOptions,
+                  optionsMade: _variants.where((v) => (_optionAttrs[v] ?? const {}).isNotEmpty).length,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
             Row(children: [
               Expanded(
                 child: DropdownButtonFormField<String>(
@@ -786,9 +847,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
             Row(children: [
               Expanded(child: Text('Options (optional: size, colour, model…)', style: theme.textTheme.titleSmall)),
               TextButton.icon(
-                onPressed: () => setState(() => _variants.add({
-                      for (final k in ['id', 'name', 'sku', 'price_rwf', 'stock', 'barcode', 'cost_price_rwf', 'promo_price_rwf']) k: TextEditingController(text: k == 'stock' ? '0' : ''),
-                    })),
+                onPressed: () => setState(() => _variants.add(_blankOption())),
                 icon: const Icon(Icons.add),
                 label: const Text('Add option'),
               ),
@@ -806,9 +865,33 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                     flex: 2,
                     child: TextField(controller: v['stock'], enabled: v['id']!.text.isEmpty, keyboardType: TextInputType.number, decoration:  InputDecoration(labelText: trn('Stock'))),
                   ),
-                  IconButton(tooltip: trn('Remove option'), onPressed: () => setState(() => _variants.remove(v)), icon: const Icon(Icons.remove_circle_outline)),
+                  IconButton(
+                    tooltip: trn('Remove option'),
+                    onPressed: () => setState(() {
+                      _variants.remove(v);
+                      _optionAttrs.remove(v);
+                      _optionImage.remove(v);
+                    }),
+                    icon: const Icon(Icons.remove_circle_outline),
+                  ),
                 ]),
               ),
+            // Per option: its own picture (one of the product's photos), once the product has photos.
+            if (!isNew && _images.isNotEmpty)
+              for (final v in _variants)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue: _images.contains(_optionImage[v]) ? _optionImage[v] : '',
+                    decoration: InputDecoration(labelText: trn('Picture for this option (optional)'), helperText: v['name']!.text),
+                    items: [
+                      const DropdownMenuItem(value: '', child: Text("The product's main photo")),
+                      for (final (n, url) in _images.indexed) DropdownMenuItem(value: url, child: Text('Photo ${n + 1}')),
+                    ],
+                    onChanged: (url) => setState(() => _optionImage[v] = url ?? ''),
+                  ),
+                ),
             // Per option: barcode, cost and promotional price, for those who may change them.
             for (final v in _variants)
               if (_may('products.manage_barcodes') || _may('products.view_cost_price') || _may('products.manage_promotions'))

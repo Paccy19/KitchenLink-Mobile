@@ -32,6 +32,7 @@ class Pages {
   static const drivers = AdminPage('drivers', 'Delivery Workers', Icons.pedal_bike_outlined, permission: 'drivers:read');
   static const users = AdminPage('users', 'Customers', Icons.people_outline, permission: 'users:read');
   static const categories = AdminPage('categories', 'Categories', Icons.sell_outlined, permission: 'categories:read');
+  static const marketCatalog = AdminPage('marketplace', 'Marketplace catalogue', Icons.account_tree_outlined, permission: 'categories:read');
   static const modules = AdminPage('modules', 'Kitchen modules', Icons.extension_outlined, permission: 'vendors:read');
   static const groceryProducts = AdminPage('grocery-products', 'Grocery products', Icons.shopping_basket_outlined, permission: 'vendors:read');
   static const taxi = AdminPage('taxi', 'Taxi', Icons.local_taxi_outlined, permission: 'drivers:read');
@@ -57,7 +58,7 @@ class Pages {
 
   static const sections = [
     AdminSection('overview', 'Overview', [overview]),
-    AdminSection('operations', 'Operations', [orders, deliveries, vendors, groceryProducts, drivers, taxi, users, categories, modules]),
+    AdminSection('operations', 'Operations', [orders, deliveries, vendors, groceryProducts, drivers, taxi, users, categories, marketCatalog, modules]),
     AdminSection('support', 'Support', [complaints, chats]),
     AdminSection('finance', 'Finance', [payments, payouts, refunds, books]),
     AdminSection('reports', 'Reports', [analytics]),
@@ -118,6 +119,8 @@ class AdminRoute {
       final tab = path == 'people/taxi-drivers' ? 'drivers' : path.substring(5);
       return AdminRoute(Pages.taxi, {...uri.queryParameters, 'tab': tab});
     }
+    // Marketplace catalogue tabs (`/marketplace/requests`…) open that tab.
+    if (path.startsWith('marketplace/')) return AdminRoute(Pages.marketCatalog, {...uri.queryParameters, 'tab': path.substring(12)});
     path = _grouped[path] ?? (path.startsWith('deliveries/') ? 'deliveries' : path);
     return AdminRoute(Pages.byId(path) ?? Pages.overview, uri.queryParameters);
   }

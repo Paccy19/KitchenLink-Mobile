@@ -28,9 +28,11 @@ const _services = [
   (code: 'food', label: 'Food', icon: Icons.restaurant_rounded),
   (code: 'grocery', label: 'Groceries', icon: Icons.shopping_basket_outlined),
   (code: 'taxi', label: 'Taxi', icon: Icons.local_taxi_outlined),
+  (code: 'marketplace', label: 'Marketplace', icon: Icons.storefront_outlined),
 ];
 
-/// Food, Groceries, Taxi, each with a small drawn scene of what it does
+/// Food, Groceries, Taxi, Marketplace (two by two on a phone, one row on a
+/// wide screen, like the website), each with a small drawn scene of what it does
 /// ([ServiceScene], the website's ServiceScene). [active] is the service on screen.
 class ServiceSwitcher extends StatelessWidget {
   const ServiceSwitcher({super.key, this.active = 'food'});
@@ -48,10 +50,9 @@ class ServiceSwitcher extends StatelessWidget {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => Row(
+  Widget _row(BuildContext context, List<({String code, IconData icon, String label})> services) => Row(
         children: [
-          for (final (i, s) in _services.indexed) ...[
+          for (final (i, s) in services.indexed) ...[
             if (i > 0) const SizedBox(width: 8),
             Expanded(
               child: Semantics(
@@ -68,7 +69,7 @@ class ServiceSwitcher extends StatelessWidget {
                   child: InkWell(
                     onTap: () => _open(context, s.code),
                     child: SizedBox(
-                      height: 96,
+                      height: services.length == _services.length ? 96 : 84,
                       child: Stack(children: [
                         Positioned.fill(child: ServiceScene(code: s.code, selected: s.code == active)),
                         Padding(
@@ -86,6 +87,17 @@ class ServiceSwitcher extends StatelessWidget {
             ),
           ],
         ],
+      );
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) => box.maxWidth >= 640
+            ? _row(context, _services)
+            : Column(children: [
+                _row(context, _services.sublist(0, 2)),
+                const SizedBox(height: 8),
+                _row(context, _services.sublist(2)),
+              ]),
       );
 }
 
