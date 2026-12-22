@@ -18,6 +18,7 @@ import '../../core/storage/token_store.dart';
 import '../../root/role_switcher.dart';
 import '../widgets/cards.dart';
 import '../widgets/market_ui.dart';
+import '../widgets/password_sign_in.dart' show LoginSettingsPanel;
 import '../widgets/sign_out.dart';
 import 'account_switch.dart';
 import 'cart_sheet.dart';
@@ -603,6 +604,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ],
           const SizedBox(height: 14),
+          const LoginSettingsPanel(),          const SizedBox(height: 14),
           Panel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -747,6 +749,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       Icons.chat_bubble_outline,
                       'Messages',
                       () => MarketNav.messages(context),
+                    ),
+                    (
+                      Icons.people_alt_outlined,
+                      'My Neighbour',
+                      () => MarketNav.neighbour(context),
                     ),
                     (
                       Icons.support_agent,

@@ -3,6 +3,9 @@ import 'package:provider/provider.dart';
 
 import 'customer_api.dart';
 import 'customer_session.dart';
+import 'location.dart';
+import '../neighbour/neighbour_api.dart';
+import '../neighbour/neighbour_screen.dart';
 import 'screens/account_screens.dart';
 import 'screens/cart_sheet.dart';
 import 'screens/chat_screens.dart';
@@ -109,6 +112,47 @@ class MarketNav {
   static Future<void> chat(BuildContext context, String conversationId) => _push(context, ChatScreen(conversationId: conversationId));
 
   static Future<void> support(BuildContext context, {String? orderId}) => _push(context, SupportScreen(orderId: orderId));
+
+  /// My Neighbour: messages between people on KitchenLink (the website's /neighbour).
+  static Future<void> neighbour(BuildContext context) async {
+    if (!await requireSignIn(context) || !context.mounted) return;
+    final session = context.read<CustomerSession>();
+    final token = session.token;
+    if (token == null || token.isEmpty) return;
+    final location = context.read<ClientLocation>();
+    await _push(
+      context,
+      NeighbourScreen(
+        api: NeighbourApi.forToken(token, baseUrl: session.client.baseUrl),
+        onOpenLink: _neighbourLink,
+        phone: session.phone,
+        here: location.isLocated ? (lat: location.lat, lng: location.lng) : null,
+      ),
+    );
+  }
+
+  /// A conversation the inbox lists as a link: a kitchen chat, a big event,
+  /// a taxi ride or support. A kitchen's own chats live in the kitchen screens.
+  static void _neighbourLink(BuildContext context, Map<String, dynamic> item) {
+    final url = Uri.tryParse('${item['open_url'] ?? ''}');
+    if (url == null || item['workspace'] == 'vendor') {
+      showMarketSnack(context, 'Open this from your kitchen.');
+      return;
+    }
+    final segments = url.pathSegments;
+    final chat = url.queryParameters['chat'];
+    if (url.path == '/support' && chat != null) {
+      MarketNav.chat(context, chat);
+    } else if (url.path == '/support') {
+      MarketNav.support(context);
+    } else if (segments.length == 2 && segments.first == 'special-deliveries') {
+      MarketNav.specialDelivery(context, segments[1]);
+    } else if (segments.isNotEmpty && segments.first == 'taxi') {
+      _push(context, TaxiScreen(initialTab: segments.length > 1 && segments[1] == 'drive' ? 'drive' : 'rides'));
+    } else {
+      showMarketSnack(context, 'Open this from the website.');
+    }
+  }
 
   /// "Message kitchen": opens (or starts) the chat with this kitchen.
   static Future<void> messageKitchen(BuildContext context, String vendorId) async {

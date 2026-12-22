@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart' show MediaType;
 
 import '../config.dart';
 
@@ -125,7 +126,7 @@ class ApiClient {
       ..headers.addAll(_headers())
       ..fields.addAll(fields);
     for (final e in files.entries) {
-      request.files.add(http.MultipartFile.fromBytes(e.key, e.value.$2, filename: e.value.$1));
+      request.files.add(http.MultipartFile.fromBytes(e.key, e.value.$2, filename: e.value.$1, contentType: mediaTypeOf(e.value.$1)));
     }
     http.Response response;
     try {
@@ -157,6 +158,24 @@ class ApiClient {
     }
     _changes.add(null);
     return data;
+  }
+
+  /// The type of an upload from its file name. The server checks each file's
+  /// type, so a photo must not go up as "application/octet-stream".
+  static MediaType? mediaTypeOf(String name) {
+    final ext = name.toLowerCase().split('.').last;
+    const types = {
+      'jpg': 'image/jpeg',
+      'jpeg': 'image/jpeg',
+      'png': 'image/png',
+      'webp': 'image/webp',
+      'pdf': 'application/pdf',
+      'mp4': 'video/mp4',
+      'webm': 'video/webm',
+      'mov': 'video/quicktime',
+    };
+    final type = types[ext];
+    return type == null ? null : MediaType.parse(type);
   }
 
   /// A private file (e.g. a vendor's verification document) fetched with the

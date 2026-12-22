@@ -41,6 +41,7 @@ dependencies:
 
   # Marketplace and admin screens (lib/client, lib/screens).
   http: ^1.6.0
+  http_parser: ^4.1.2
   provider: ^6.1.5+1
   flutter_map: ^8.3.2
   latlong2: ^0.10.1

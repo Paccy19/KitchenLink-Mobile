@@ -38,9 +38,12 @@ class Pages {
   static const taxi = AdminPage('taxi', 'Taxi', Icons.local_taxi_outlined, permission: 'drivers:read');
   static const complaints = AdminPage('complaints', 'Support & Complaints', Icons.report_outlined, permission: 'complaints:read');
   static const chats = AdminPage('chats', 'Customer–Kitchen Chats', Icons.forum_outlined, permission: 'chats:read');
+  static const neighbourReports = AdminPage('neighbour-reports', 'My Neighbour reports', Icons.flag_outlined, permission: 'neighbour:read');
   static const payments = AdminPage('payments', 'Payments', Icons.credit_card_outlined, permission: 'payments:read');
   static const payouts = AdminPage('payouts', 'Payouts', Icons.account_balance_wallet_outlined, permission: 'payouts:read');
   static const refunds = AdminPage('refunds', 'Refunds', Icons.replay_outlined, permission: 'refunds:read');
+  static const serviceBookings = AdminPage('service-bookings', 'Service bookings', Icons.event_available_outlined, permission: 'neighbour:read');
+  static const servicePayouts = AdminPage('service-payouts', 'Service payouts', Icons.payments_outlined, permission: 'payouts:read');
   static const books = AdminPage('books', 'Platform Books', Icons.menu_book_outlined, permission: 'wallet:read');
   static const analytics = AdminPage('analytics', 'Analytics', Icons.bar_chart_outlined, permission: 'analytics:read');
   static const team = AdminPage('team', 'Team', Icons.groups_outlined, permission: 'team:manage', owner: true);
@@ -59,8 +62,8 @@ class Pages {
   static const sections = [
     AdminSection('overview', 'Overview', [overview]),
     AdminSection('operations', 'Operations', [orders, deliveries, vendors, groceryProducts, drivers, taxi, users, categories, marketCatalog, modules]),
-    AdminSection('support', 'Support', [complaints, chats]),
-    AdminSection('finance', 'Finance', [payments, payouts, refunds, books]),
+    AdminSection('support', 'Support', [complaints, chats, neighbourReports]),
+    AdminSection('finance', 'Finance', [payments, payouts, refunds, serviceBookings, servicePayouts, books]),
     AdminSection('reports', 'Reports', [analytics]),
     AdminSection('owner', 'Owner', [team, platform, audit]),
     AdminSection('account', 'Account', settings),
@@ -97,11 +100,14 @@ class AdminRoute {
     'support': 'complaints',
     'support/requests': 'complaints',
     'support/chats': 'chats',
+    'support/neighbour': 'neighbour-reports',
     'money': 'payments',
     'money/payments': 'payments',
     'money/refunds': 'refunds',
     'money/payouts': 'payouts',
     'money/books': 'books',
+    'money/service-bookings': 'service-bookings',
+    'money/service-payouts': 'service-payouts',
     'settings/delivery': 'settings/rules',
   };
 

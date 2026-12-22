@@ -11,6 +11,7 @@ import '../../core/config/app_config.dart';
 import '../../core/providers.dart';
 import '../../core/widgets/components.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/neighbour_entry.dart';
 import '../../preview/preview_mode.dart';
 import '../../root/role_switcher.dart';
 import '../../root/workspace_picker.dart';
@@ -319,6 +320,8 @@ class MoreScreen extends ConsumerWidget {
                       '/messages',
                       badge: chats,
                     ),
+                    const Divider(),
+                    const NeighbourTile(kitchen: true),
                     const Divider(),
                     tile(
                       Icons.notifications_none_rounded,

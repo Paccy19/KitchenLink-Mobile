@@ -62,6 +62,15 @@ class AdminApi {
   // Customer–kitchen chats, read only.
   Future<dynamic> listChats([Map<String, Object?>? params]) => _get('/admin/chats', params);
   Future<dynamic> getChat(String id, [Map<String, Object?>? params]) => _get('/admin/chats/${_id(id)}', params);
+  // My Neighbour reports: only the reported message, never the whole chat.
+  Future<dynamic> neighbourReports([Map<String, Object?>? params]) => _get('/admin/neighbour/reports', params);
+  Future<dynamic> resolveNeighbourReport(String id, Json body) => _post('/admin/neighbour/reports/${_id(id)}/resolve', body);
+  Future<dynamic> liftNeighbourRestriction(String id) => _post('/admin/neighbour/reports/${_id(id)}/lift-restriction', <String, dynamic>{});
+  // My Neighbour nearby services: bookings, and provider payouts (sent with a reference).
+  Future<dynamic> serviceBookings([Map<String, Object?>? params]) => _get('/admin/neighbour/service-bookings', params);
+  Future<dynamic> servicePayouts([Map<String, Object?>? params]) => _get('/admin/neighbour/service-payouts', params);
+  Future<dynamic> completeServicePayout(String id, String reference) => _post('/admin/neighbour/service-payouts/${_id(id)}/complete', {'reference': reference});
+  Future<dynamic> failServicePayout(String id, String reason) => _post('/admin/neighbour/service-payouts/${_id(id)}/fail', {'reason': reason});
 
   Future<dynamic> listVendors([Map<String, Object?>? params]) => _get('/admin/vendors', params);
   Future<dynamic> vendorCounts() => _get('/admin/vendors/counts');

@@ -9,7 +9,9 @@ import '../../ui/validation.dart';
 import '../client_theme.dart';
 import '../customer_session.dart';
 import '../screens/admin_verify_screen.dart';
+import '../market_nav.dart';
 import 'market_dialog.dart';
+import 'password_sign_in.dart';
 
 /// The website's customer sign-in popup (AuthModal): name + phone number or
 /// email, then the 6-digit code. Returns true once signed in as a customer.
@@ -28,6 +30,11 @@ Future<bool> showCustomerSignIn(BuildContext context) async {
   );
   if (result is AdminChallenge && context.mounted) {
     return await openAdminVerification(context, result);
+  }
+  // A new My Neighbour account starts in My Neighbour (the website's /neighbour/join).
+  if (result == 'neighbour' && context.mounted) {
+    MarketNav.neighbour(context);
+    return true;
   }
   return result == true;
 }
@@ -48,6 +55,8 @@ class _CustomerAuthDialogState extends State<_CustomerAuthDialog> {
   final _code = TextEditingController();
 
   bool _otpStep = false;
+  // 'code' (phone or email + code), or the password panel: 'password' / 'join'.
+  String _mode = 'code';
   bool _busy = false;
   String _error = '';
   String _pendingIdentifier = '';
@@ -130,8 +139,16 @@ class _CustomerAuthDialogState extends State<_CustomerAuthDialog> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      MarketDialogCard(children: _otpStep ? _otpForm() : _phoneForm());
+  Widget build(BuildContext context) => _mode != 'code'
+      ? MarketDialogCard(children: [
+          PasswordSignInPanel(
+            key: ValueKey(_mode),
+            initialMode: _mode,
+            onDone: (result) => Navigator.of(context).pop(result),
+            onUseCode: () => setState(() => _mode = 'code'),
+          ),
+        ])
+      : MarketDialogCard(children: _otpStep ? _otpForm() : _phoneForm());
 
   List<Widget> _phoneForm() => [
     Align(
@@ -203,7 +220,22 @@ class _CustomerAuthDialogState extends State<_CustomerAuthDialog> {
       onTap: _sendOtp,
       trailing: Icons.arrow_forward,
     ),
+    const SizedBox(height: 8),
+    _modeLink('Sign in with your username and password', 'password'),
+    _modeLink('Can you offer a service? Create a My Neighbour account', 'join'),
   ];
+
+  Widget _modeLink(String label, String mode) => TextButton(
+    onPressed: () => setState(() {
+      _mode = mode;
+      _error = '';
+    }),
+    child: Text(
+      label,
+      textAlign: TextAlign.center,
+      style: kText(12, weight: FontWeight.w700, color: K.brown700).copyWith(decoration: TextDecoration.underline),
+    ),
+  );
 
   List<Widget> _otpForm() {
     // The website's `tracking-[1em]`; tighter on narrow phones so 6 digits fit.

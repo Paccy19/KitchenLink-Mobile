@@ -310,6 +310,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       (Icons.delivery_dining_outlined, 'Track order', MarketNav.track),
                       (Icons.local_shipping_outlined, 'Special deliveries', MarketNav.specialDeliveries),
                       (Icons.chat_bubble_outline_rounded, 'Messages', MarketNav.messages),
+                      (Icons.people_alt_outlined, 'My Neighbour', MarketNav.neighbour),
                       (Icons.favorite_border_rounded, 'Saved dishes', MarketNav.wishlist),
                       (Icons.school_outlined, 'My programme applications', MarketNav.myApplications),
                       (Icons.support_agent_rounded, 'Help & Support', (BuildContext c) => MarketNav.support(c)),

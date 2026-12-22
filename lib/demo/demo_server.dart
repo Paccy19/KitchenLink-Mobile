@@ -1577,6 +1577,103 @@ class DemoServer {
         }
       }
     }
+    // ---- My Neighbour: reports, nearby service bookings and provider payouts ----
+    if (seg(1) == 'neighbour') {
+      final reports = s.putIfAbsent('neighbour_reports', () => <Json>[
+            {
+              'id': 'nr1',
+              'reason': 'spam',
+              'status': 'open',
+              'reported_name': 'Eric N.',
+              'reported_username': 'eric_deals',
+              'reports_against_person': 2,
+              'reported_restricted_until': null,
+              'reporter_name': 'Aline U.',
+              'message': {'body': 'Win a free phone! Send 5,000 RWF to this number first.'},
+              'details': 'He sends this to everyone.',
+              'created_at': _ago(const Duration(hours: 3)),
+            },
+          ]) as List<Json>;
+      final bookings = s.putIfAbsent('neighbour_bookings', () => <Json>[
+            {
+              'id': 'sb1',
+              'reference': 'NS-1001',
+              'status': 'completed',
+              'service': {'name': 'Haircut'},
+              'starts_at': _ago(const Duration(days: 1)),
+              'customer': {'display_name': 'Aline U.'},
+              'provider': {'display_name': 'Jean the barber'},
+              'price_rwf': 3000,
+              'provider_earning_rwf': 2700,
+              'platform_fee_rwf': 300,
+              'refunded_rwf': 0,
+            },
+            {
+              'id': 'sb2',
+              'reference': 'NS-1002',
+              'status': 'confirmed',
+              'service': {'name': 'Car wash'},
+              'starts_at': DateTime.now().toUtc().add(const Duration(hours: 5)).toIso8601String(),
+              'customer': {'display_name': 'Patrick M.'},
+              'provider': {'display_name': 'Kimironko Wash'},
+              'price_rwf': 5000,
+              'provider_earning_rwf': 0,
+              'platform_fee_rwf': 0,
+              'refunded_rwf': 0,
+            },
+          ]) as List<Json>;
+      final payouts = s.putIfAbsent('neighbour_payouts', () => <Json>[
+            {'id': 'sp1', 'status': 'processing', 'amount_rwf': 2700, 'phone': '0788000111', 'provider': {'display_name': 'Jean the barber'}, 'created_at': _ago(const Duration(hours: 2))},
+          ]) as List<Json>;
+      if (method == 'GET' && seg(2) == 'reports') {
+        final status = _q(uri, 'status');
+        final list = status.isEmpty ? reports : reports.where((r) => r['status'] == status).toList();
+        final paged = _page(list, uri);
+        return {'items': paged['items'], 'meta': {'page': paged['page'], 'limit': paged['limit'], 'total': paged['total']}};
+      }
+      if (method == 'POST' && seg(2) == 'reports' && p.length >= 5) {
+        final report = reports.where((r) => r['id'] == seg(3)).firstOrNull ?? _fail(404, 'Report not found.');
+        if (seg(4) == 'resolve') {
+          final action = jstr(body['action']);
+          report['status'] = action == 'dismiss' ? 'dismissed' : 'actioned';
+          report['action'] = action == 'dismiss' ? 'none' : action == 'restrict' ? 'restricted' : 'warned';
+          report['admin_note'] = body['note'];
+          report['resolved_at'] = _ago(Duration.zero);
+          if (action == 'restrict') {
+            final days = (body['days'] as num?)?.toInt() ?? 7;
+            report['reported_restricted_until'] = DateTime.now().toUtc().add(Duration(days: days)).toIso8601String();
+          }
+          _log('neighbour.report_resolved', 'neighbour_report', report['reported_name']);
+          return {'report': report};
+        }
+        if (seg(4) == 'lift-restriction') {
+          report['reported_restricted_until'] = null;
+          return {'report': report};
+        }
+      }
+      if (method == 'GET' && seg(2) == 'service-bookings') {
+        final status = _q(uri, 'status');
+        final q = _q(uri, 'q').toLowerCase();
+        final list = bookings.where((b) => (status.isEmpty || b['status'] == status) && (q.isEmpty || _match(b['reference'], q) || _match((b['service'] as Map)['name'], q))).toList();
+        return _page(list, uri);
+      }
+      if (method == 'GET' && seg(2) == 'service-payouts') {
+        final status = _q(uri, 'status');
+        return _page(status.isEmpty ? payouts : payouts.where((w) => w['status'] == status).toList(), uri);
+      }
+      if (method == 'POST' && seg(2) == 'service-payouts' && p.length >= 5) {
+        final payout = payouts.where((w) => w['id'] == seg(3)).firstOrNull ?? _fail(404, 'Payout not found.');
+        if (seg(4) == 'complete') {
+          if (jstr(body['reference']).isEmpty) _fail(400, 'Enter the transfer reference.');
+          payout['status'] = 'completed';
+          payout['reference'] = body['reference'];
+        } else {
+          payout['status'] = 'failed';
+          payout['failure_reason'] = body['reason'];
+        }
+        return {'payout': payout};
+      }
+    }
     // ---- Marketplace catalogue: the global categories, attributes, templates, shops' requests ----
     if (seg(1) == 'marketplace') {
       final cats = s.putIfAbsent('market_categories', () => <Json>[

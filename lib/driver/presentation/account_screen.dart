@@ -15,6 +15,7 @@ import '../../core/utils/validators.dart';
 import '../../core/widgets/components.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/forms.dart';
+import '../../core/widgets/neighbour_entry.dart';
 import '../../core/widgets/pickers.dart';
 import '../../core/widgets/server_address.dart';
 import '../../root/role_switcher.dart';
@@ -346,6 +347,8 @@ class AccountScreen extends ConsumerWidget {
           ),
           const GroupLabel('Language'),
           const AppCard(padding: EdgeInsets.zero, child: LanguageTile()),
+          const GroupLabel('Messages'),
+          const AppCard(padding: EdgeInsets.zero, child: NeighbourTile()),
           const GroupLabel('Help'),
           _Group(
             children: [

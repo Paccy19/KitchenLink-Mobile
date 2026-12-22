@@ -58,6 +58,10 @@ class CustomerSession extends ChangeNotifier {
 
   /// A phone given at email sign-up, not verified yet (never used to sign in).
   String pendingPhone = '';
+
+  /// The username for password sign-in (empty: none), and whether a password is set.
+  String username = '';
+  bool hasPassword = false;
   List<SavedAddress> addresses = [];
 
   /// True after the server signed this customer out (shown once on screen).
@@ -99,6 +103,8 @@ class CustomerSession extends ChangeNotifier {
     avatarUrl = (customer['profile_image_url'] ?? '').toString();
     emailVerified = customer['email_verified'] == true;
     pendingPhone = (customer['pending_phone_number'] ?? '').toString();
+    username = (customer['username'] ?? '').toString();
+    hasPassword = customer['has_password'] == true;
   }
 
   /// GET /auth/me: the latest name, phone, email and photo.
@@ -248,6 +254,70 @@ class CustomerSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---- Username + password, My Neighbour accounts and the ways back in ----
+  // (the website's PasswordSignIn / NeighbourJoinPage / LoginSettingsCard).
+  // Each returns the recovery code when the server gives one (shown once), or ''.
+
+  static String _recovery(Object? json) => json is Map ? (json['recovery_code'] ?? '').toString() : '';
+
+  /// POST /auth/password-login { identifier: username or phone, password }.
+  Future<String> passwordLogin(String identifier, String password) async {
+    final data = await client.request('/auth/password-login', method: 'POST', body: {'identifier': identifier.trim(), 'password': password});
+    await _startSession(data is Map ? data : const {});
+    return _recovery(data);
+  }
+
+  /// POST /auth/neighbour/register: a My Neighbour account (no phone needed).
+  Future<String> registerNeighbour({required String fullName, required String newUsername, required String password, String services = ''}) async {
+    final data = await client.request('/auth/neighbour/register', method: 'POST', body: {
+      'name': fullName.trim(),
+      'username': newUsername.trim(),
+      'password': password,
+      if (services.trim().isNotEmpty) 'services': services.trim(),
+    });
+    await _startSession(data is Map ? data : const {}, fallbackName: fullName);
+    return _recovery(data);
+  }
+
+  /// "Forgot password": a code to the account's verified phone or email.
+  Future<OtpSent> sendPasswordResetCode(String identifier) async {
+    final data = await client.request('/auth/password-reset/send-code', method: 'POST', body: {'identifier': identifier.trim()});
+    final json = data is Map ? data : const {};
+    final isEmail = json['identifier_type'] == 'email';
+    return OtpSent(
+      identifier: (json['identifier'] ?? identifier).toString(),
+      sentTo: (json['sent_to'] ?? json['identifier'] ?? identifier).toString(),
+      isEmail: isEmail,
+      devOtp: isEmail ? '' : (json['dev_otp'] ?? '').toString(),
+    );
+  }
+
+  /// POST /auth/password-reset: the code and a new password; signs in.
+  Future<String> resetPassword(String identifier, String code, String newPassword) async {
+    final data = await client.request('/auth/password-reset', method: 'POST', body: {'identifier': identifier.trim(), 'code': code, 'new_password': newPassword});
+    await _startSession(data is Map ? data : const {});
+    return _recovery(data);
+  }
+
+  /// Lost phone: the recovery code gets the same account back (a new code comes back).
+  Future<String> recoverAccount(String identifier, String recoveryCode, String newPassword) async {
+    final data = await client.request('/auth/recover', method: 'POST', body: {'identifier': identifier.trim(), 'recovery_code': recoveryCode.trim(), 'new_password': newPassword});
+    await _startSession(data is Map ? data : const {});
+    return _recovery(data);
+  }
+
+  /// PUT /auth/me/login: sets or changes the username and/or password.
+  Future<String> updateLogin(Map<String, dynamic> body) async {
+    final data = await client.request('/auth/me/login', method: 'PUT', body: body);
+    final customer = data is Map ? data['customer'] : null;
+    if (customer is Map) _applyCustomer(customer);
+    notifyListeners();
+    return _recovery(data);
+  }
+
+  /// POST /auth/me/recovery-code: a new recovery code (the old one stops working).
+  Future<String> newRecoveryCode(String password) async => _recovery(await client.request('/auth/me/recovery-code', method: 'POST', body: {'password': password}));
+
   /// Activates a customer token returned by the linked-workspace endpoint
   /// without signing out other role tokens stored on this device.
   Future<void> activateWorkspaceSession(Map<String, dynamic> response) =>
@@ -308,6 +378,8 @@ class CustomerSession extends ChangeNotifier {
     avatarUrl = '';
     emailVerified = false;
     pendingPhone = '';
+    username = '';
+    hasPassword = false;
     addresses = [];
     notifyListeners();
     // Sign the token out on the server too, so a copy of it stops working.
