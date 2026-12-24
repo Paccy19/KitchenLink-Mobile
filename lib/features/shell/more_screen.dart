@@ -12,6 +12,7 @@ import '../../core/providers.dart';
 import '../../core/widgets/components.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/neighbour_entry.dart';
+import '../../core/widgets/devices_entry.dart';
 import '../../preview/preview_mode.dart';
 import '../../root/role_switcher.dart';
 import '../../root/workspace_picker.dart';
@@ -515,6 +516,11 @@ class MoreScreen extends ConsumerWidget {
                   ),
                 )
               else ...[
+                OutlinedButton.icon(
+                  onPressed: () => openRoleDevices(context, ref, prefix: '/vendor', onSignedOutHere: () => ref.read(sessionProvider.notifier).logout()),
+                  icon: const Icon(Icons.phonelink_lock_outlined),
+                  label: const Text('Signed-in devices'),
+                ),
                 OutlinedButton.icon(
                   onPressed: () => _signOut(context, ref),
                   icon: const Icon(Icons.logout_rounded),

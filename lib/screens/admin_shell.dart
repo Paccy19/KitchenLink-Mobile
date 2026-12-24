@@ -17,6 +17,8 @@ import 'pages/audit_page.dart';
 import 'pages/books_page.dart';
 import 'pages/categories_page.dart';
 import 'pages/market_catalog_page.dart';
+import 'pages/big_events_page.dart';
+import 'pages/partnerships_page.dart';
 import 'pages/grocery_products_page.dart';
 import 'pages/modules_page.dart';
 import 'pages/neighbour_admin_pages.dart';
@@ -172,6 +174,7 @@ class _AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
       'overview' => const OverviewPage(),
       'orders' => OrdersPage(focusId: p['order']),
       'deliveries' => DeliveriesPage(initialTab: p['tab']),
+      'big-events' => BigEventsPage(openRequest: p['request']),
       'vendors' => VendorsPage(focusId: p['vendor']),
       'drivers' => DriversPage(focusId: p['driver']),
       'users' => const UsersPage(),
@@ -179,6 +182,7 @@ class _AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
       'marketplace' => MarketCatalogPage(initialTab: p['tab']),
       'modules' => const ModulesPage(),
       'grocery-products' => const GroceryProductsPage(),
+      'partnerships' => const PartnershipsPage(),
       'taxi' => TaxiPage(initialTab: p['tab']),
       'complaints' => ComplaintsPage(focusId: p['complaint']),
       'chats' => ChatsPage(focusId: p['chat']),
@@ -478,6 +482,7 @@ class _DrawerState extends State<_Drawer> {
     'operations': Icons.assignment_outlined,
     'support': Icons.support_agent_outlined,
     'finance': Icons.payments_outlined,
+    'partnerships': Icons.handshake_outlined,
     'owner': Icons.workspace_premium_outlined,
     'account': Icons.settings_outlined,
   };

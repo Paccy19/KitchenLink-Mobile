@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart' hide Text;
 import '../../i18n/kl_text.dart';
+import '../../i18n/language.dart';
+import '../../design/trusted_devices.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -69,6 +71,10 @@ class ProfileSettingsPage extends StatelessWidget {
         ]),
       ),
       const _TwoFactorCard(),
+      SectionCard(
+        title: 'Signed-in devices',
+        child: TrustedDevicesCard(client: session.client, prefix: '/admin', framed: false, onSignedOutHere: session.logout),
+      ),
       const _ChangePasswordCard(),
     ]);
   }
@@ -1170,6 +1176,7 @@ class _DeliveryFeesPageState extends State<DeliveryFeesPage> with BusyState {
               if (actionError != null) ErrorNote(error: actionError),
             ], 16)),
           ),
+          const DeliveryFeeRecordsCard(),
         ]);
       },
     );
@@ -1403,6 +1410,132 @@ class _DeliveryTimingPageState extends State<DeliveryTimingPage> with BusyState 
           ),
         ]);
       },
+    );
+  }
+}
+
+const _feeModes = {'per_meter': 'Per meter', 'ranges': 'Distance range', 'formula': 'Standard formula'};
+const _feeSources = {'google': 'Google Routes', 'osrm': 'OSRM (OpenStreetMap)', 'estimate': 'Estimate'};
+
+/// Every order charged the standard delivery fee: the approved road distance,
+/// how the fee was worked out (kept with the order) and the worker's tracked
+/// trip, with long detours flagged. The website's DeliveryFeeRecordsCard.
+class DeliveryFeeRecordsCard extends StatefulWidget {
+  const DeliveryFeeRecordsCard({super.key});
+
+  @override
+  State<DeliveryFeeRecordsCard> createState() => _DeliveryFeeRecordsCardState();
+}
+
+class _DeliveryFeeRecordsCardState extends State<DeliveryFeeRecordsCard> {
+  late final session = context.read<AdminSession>();
+  int page = 1;
+  bool flaggedOnly = false;
+  late final query = Query<Json>(
+    () async => jmap(await session.api.deliveryFeeRecords({'page': page, 'limit': 20, if (flaggedOnly) 'flagged': 'true'})),
+    client: session.client,
+  );
+
+  @override
+  void dispose() {
+    query.dispose();
+    super.dispose();
+  }
+
+  String _price(Json row) {
+    switch (jstr(row['mode'])) {
+      case 'per_meter':
+        final formula = row['formula_fee_rwf'];
+        final limit = formula != null && formula != row['fee_rwf'] ? ' → ${jnum(row['fee_rwf']) > jnum(formula) ? trn('minimum') : trn('maximum')}' : '';
+        return '${formatRwf(row['base_fee_rwf'])} + ${jstr(row['per_meter_rwf'])} RWF × ${formatNumber(row['distance_m'])} m$limit';
+      case 'ranges':
+        final range = jmap(row['range']);
+        return range.isEmpty ? '—' : '${jstr(range['from_km'])}–${range['to_km'] == null ? '∞' : jstr(range['to_km'])} km ${trn('range')}';
+      case 'formula':
+        return '${formatRwf(row['base_fee_rwf'])} + ${jstr(row['per_km_fee_rwf'])} RWF/km';
+    }
+    return '—';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return SectionCard(
+      title: 'Delivery fee records',
+      description: 'Orders with the standard delivery fee: the distance, how the fee was worked out, and the worker\'s trip.',
+      action: Icon(Icons.route_outlined, size: 20, color: p.faint),
+      padding: const EdgeInsets.all(16),
+      child: QueryView<Json>(
+        query: query,
+        builder: (context, data) {
+          final summary = jmap(data['summary']);
+          final items = jlist(data['items']);
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
+            ResponsiveGrid(minWidth: 140, children: [
+              StatCard(label: 'Orders', value: formatNumber(summary['orders'] ?? 0)),
+              StatCard(label: 'Average distance', value: summary['avg_distance_m'] == null ? '—' : formatDistance(jnum(summary['avg_distance_m']))),
+              StatCard(
+                label: 'Average fee',
+                value: summary['avg_fee_rwf'] == null ? '—' : formatRwf(summary['avg_fee_rwf']),
+                hint: '${formatRwf(summary['fees_rwf'] ?? 0)} ${trn('in total')}',
+              ),
+            ]),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: flaggedOnly,
+              onChanged: (v) {
+                setState(() {
+                  flaggedOnly = v ?? false;
+                  page = 1;
+                });
+                query.load();
+              },
+              title: const Text('Only deliveries flagged for a long detour'),
+            ),
+            if (items.isEmpty)
+              Text(flaggedOnly ? 'No flagged deliveries.' : 'No orders yet.', style: TextStyle(fontSize: 13, color: p.faint))
+            else
+              for (final row in items) _row(context, row),
+            if (items.isNotEmpty)
+              Pager.of(data, onPage: (n) {
+                setState(() => page = n);
+                query.load();
+              }),
+          ]));
+        },
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, Json row) {
+    final p = Palette.of(context);
+    final monitor = jmap(row['route_monitoring']);
+    final tracked = monitor['tracked_distance_m'] != null && jnum(monitor['tracked_distance_m']) > 0;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.divider))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(jstr(row['order_number']), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.text))),
+          Text(formatRwf(row['fee_rwf']), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: p.text)),
+        ]),
+        Hint('${jstr(jmap(row['vendor'])['name'], '—')} · ${formatDate(row['priced_at'])}'),
+        const SizedBox(height: 4),
+        Text('${formatDistance(jnum(row['distance_m']))} · ${_feeSources[jstr(row['distance_source'])] ?? jstr(row['distance_source'])}', style: TextStyle(fontSize: 12, color: p.text)),
+        Text('${_price(row)} · ${_feeModes[jstr(row['mode'])] ?? jstr(row['mode'])}', style: TextStyle(fontSize: 12, color: p.muted)),
+        const SizedBox(height: 4),
+        if (!tracked)
+          const Hint('Not tracked yet')
+        else
+          Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Text(
+              '${trn('Worker’s trip')}: ${formatDistance(jnum(monitor['tracked_distance_m']))}${monitor['deviation_ratio'] != null ? ' (×${jstr(monitor['deviation_ratio'])})' : ''}',
+              style: TextStyle(fontSize: 12, color: p.text),
+            ),
+            if (monitor['flagged_at'] != null) const ToneBadge('Long detour', tone: Tone.red),
+          ]),
+      ]),
     );
   }
 }

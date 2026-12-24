@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../api/api_client.dart';
-import '../ui/vendor_types.dart' show serviceOfType;
+import '../ui/vendor_types.dart' show serviceOfType, vendorTypeOf;
 
 /// Every SMS / action code in demo mode.
 const demoCode = '123456';
@@ -484,17 +484,40 @@ class DemoServer {
   /// Like the backend: approved (or suspended) kitchens change type only on request.
   static bool _typeLocked(Json v) => const ['approved', 'suspended'].contains(v['status'] ?? 'approved');
 
-  Json _adminVendor(Json v) {
+  List<Json> get _devices => s.putIfAbsent('admin_sessions', () => <Json>[
+        {'id': 'sess-1', 'device': 'KitchenLink app on Android', 'client': 'app', 'current': true, 'last_used_at': _now, 'expires_at': DateTime.now().add(const Duration(hours: 12)).toUtc().toIso8601String()},
+        {'id': 'sess-2', 'device': 'Chrome on macOS', 'client': 'web', 'current': false, 'last_used_at': _ago(const Duration(hours: 3)), 'expires_at': DateTime.now().add(const Duration(hours: 9)).toUtc().toIso8601String()},
+      ]) as List<Json>;
+
+  /// Like the backend's nationwideFor: on only with the kitchen's consent, or flagged legacy.
+  Json _nationwideConsent(Json v) {
     final override = v['nationwide_override'];
+    final saved = v['nationwide_consent'] is Map ? Map<String, dynamic>.from(v['nationwide_consent'] as Map) : null;
+    final legacyOn = override ?? v['vendor_type'] == 'caterer';
+    final status = jstr(saved?['status']).isNotEmpty ? jstr(saved!['status']) : (legacyOn == true ? 'legacy_unconfirmed' : 'not_given');
+    return {'status': status, 'needs_review': status == 'legacy_unconfirmed', 'at': saved?['at'], 'by': saved?['by'], 'request_id': saved?['request_id']};
+  }
+
+  List<Json> get _consent => s.putIfAbsent('consent_requests', () => <Json>[]) as List<Json>;
+
+  Json _consentView(Json r) {
+    String label(Object? value) => r['kind'] == 'vendor_type' ? vendorTypeOf(value).label : (value == true ? 'Taking part' : 'Not taking part');
+    return {...r, 'vendor_name': _find('vendors', r['vendor_id'])?['name'] ?? '', 'current_label': label(r['current_value']), 'proposed_label': label(r['proposed_value'])};
+  }
+
+  Json _adminVendor(Json v) {
     final byType = v['vendor_type'] == 'caterer';
+    final consent = _nationwideConsent(v);
+    final status = consent['status'];
     return {
       ...v,
       // Approved kitchens: the type only changes through the vendor's request.
       'vendor_type_locked': _typeLocked(v),
       'nationwide': {
-        'enabled': override ?? byType,
-        'source': override == null ? 'type' : 'admin',
+        'enabled': status == 'opted_in' || status == 'legacy_unconfirmed',
+        'source': status == 'opted_in' || status == 'opted_out' ? 'vendor' : status == 'legacy_unconfirmed' ? (v['nationwide_override'] != null ? 'admin' : 'type') : 'none',
         'by_type': byType,
+        'consent': consent,
         'travel_base_fee_rwf': 2000,
         'travel_per_km_rwf': 300,
       },
@@ -518,8 +541,21 @@ class DemoServer {
     final customer = _find('customers', o['customer_id']);
     final driver = _find('drivers', o['driver_id']);
     final pickup = o['fulfillment'] == 'pickup';
+    // Commission: the rules' percent unless an admin set one for this order (food only).
+    final override = o['commission_override'] as Map?;
+    final percent = (override?['percent'] as num?) ?? _commissionPercent;
+    final food = (o['subtotal_rwf'] as num?) ?? 0;
+    final settlement = o['payment_status'] != 'paid' ? 'unpaid' : o['status'] == 'cancelled' ? 'refunded' : 'pending';
+    final keeps = (food * percent / 100).round();
     return {
       ...o,
+      'commission_percent': _commissionPercent,
+      'commission_override': override,
+      'commission_history': o['commission_history'] ?? <Json>[],
+      'settlement_status': settlement,
+      'commission_editable': settlement == 'unpaid' || settlement == 'pending',
+      'commission_rwf': keeps,
+      'vendor_payout_rwf': food - keeps + (o['fulfillment'] == 'vendor_delivery' ? ((o['delivery_fee_rwf'] as num?) ?? 0) : 0),
       'status_label': _labels[o['status']],
       'fulfillment_label': pickup ? 'Customer pickup' : 'Delivery',
       'order_type_label': o['order_type'] == 'scheduled' ? 'Scheduled' : 'Immediate',
@@ -734,10 +770,23 @@ class DemoServer {
     String seg(int i) => i < p.length ? p[i] : '';
     final id = seg(2);
 
+    if (method == 'DELETE' && seg(1) == 'auth' && seg(2) == 'sessions' && p.length == 4) {
+      final before = _devices.length;
+      _devices.removeWhere((d) => d['id'] == p[3]);
+      if (_devices.length == before) _fail(404, 'This device is not signed in.', 'SESSION_NOT_FOUND');
+      return {'ok': true};
+    }
     switch (route) {
       // ---- Account ----
       case 'GET /admin/auth/me':
         return {'admin': admin, 'limits': {'large_money_action_rwf': 50000}, 'idle_timeout_minutes': 120};
+      // Trusted devices: this one and a laptop.
+      case 'GET /admin/auth/sessions':
+        return {'sessions': _devices};
+      case 'POST /admin/auth/sessions/revoke-others':
+        final before = _devices.length;
+        _devices.removeWhere((d) => d['current'] != true);
+        return {'revoked': before - _devices.length};
       case 'POST /admin/auth/change-password':
         if (jstr(body['current_password']).isEmpty) _fail(400, 'Enter your current password.');
         admin['uses_default_password'] = false;
@@ -939,6 +988,24 @@ class DemoServer {
         s['fees'] = {'ranges': body['ranges'], 'updated_at': _now};
         _log('settings.delivery_fees', 'settings', 'Delivery fee by distance');
         return s['fees'];
+      case 'GET /admin/settings/delivery-fees/records':
+        final records = <Json>[
+          {'order_id': 'o1', 'order_number': 'KL-2001', 'vendor': {'name': 'Inzu Heritage Kitchen'}, 'priced_at': _ago(const Duration(hours: 3)), 'distance_m': 3400, 'distance_source': 'osrm', 'mode': 'ranges', 'range': {'from_km': 3, 'to_km': 5}, 'fee_rwf': 1500, 'route_monitoring': {'tracked_distance_m': 3600, 'deviation_ratio': 1.06}},
+          {'order_id': 'o2', 'order_number': 'KL-2002', 'vendor': {'name': 'Kigali Fresh Market'}, 'priced_at': _ago(const Duration(hours: 6)), 'distance_m': 6100, 'distance_source': 'osrm', 'mode': 'ranges', 'range': {'from_km': 5, 'to_km': null}, 'fee_rwf': 2500, 'route_monitoring': {'tracked_distance_m': 11800, 'deviation_ratio': 1.93, 'flagged_at': _ago(const Duration(hours: 5))}},
+        ];
+        final flagged = _q(uri, 'flagged') == 'true';
+        final shown = flagged ? records.where((r) => (r['route_monitoring'] as Map)['flagged_at'] != null).toList() : records;
+        return {..._page(shown, uri), 'summary': {'orders': shown.length, 'avg_distance_m': shown.isEmpty ? null : shown.fold<int>(0, (t, r) => t + (r['distance_m'] as int)) ~/ shown.length, 'avg_fee_rwf': shown.isEmpty ? null : shown.fold<int>(0, (t, r) => t + (r['fee_rwf'] as int)) ~/ shown.length, 'fees_rwf': shown.fold<int>(0, (t, r) => t + (r['fee_rwf'] as int))}};
+      case 'GET /admin/settings/big-event-delivery':
+        return s.putIfAbsent('big_event_delivery', () => <String, dynamic>{'enabled': true, 'starting_fee_rwf': 5000, 'per_meter_rwf': 0.5, 'min_fee_rwf': 5000, 'auto_ceiling_rwf': 50000, 'quotation_validity_hours': 48, 'saved': false, 'updated_at': null});
+      case 'PUT /admin/settings/big-event-delivery':
+        for (final key in ['starting_fee_rwf', 'per_meter_rwf', 'min_fee_rwf', 'auto_ceiling_rwf', 'quotation_validity_hours']) {
+          if (body[key] is! num || (body[key] as num) < 0) _fail(400, 'Every price must be a number of zero or more.');
+        }
+        final pricing = <String, dynamic>{...body, 'saved': true, 'updated_at': _ago(Duration.zero)};
+        s['big_event_delivery'] = pricing;
+        _log('settings.big_event_delivery', 'settings', 'Big-event delivery pricing');
+        return pricing;
       case 'GET /admin/settings/approvals':
         return {'required': s['approvals_required'] ?? false, 'updated_at': s['approvals_updated_at']};
       case 'PUT /admin/settings/approvals':
@@ -1288,6 +1355,29 @@ class DemoServer {
         return {'ok': true, 'account_changed': changed};
     }
 
+    if (seg(1) == 'consent-requests') {
+      if (method == 'GET' && p.length == 2) {
+        var rows = _consent.toList();
+        final status = _q(uri, 'status');
+        final kind = _q(uri, 'kind');
+        if (status.isNotEmpty) rows = rows.where((r) => r['status'] == status).toList();
+        if (kind.isNotEmpty) rows = rows.where((r) => r['kind'] == kind).toList();
+        final review = _list('vendors')
+            .where((v) => _nationwideConsent(v)['needs_review'] == true)
+            .map((v) => {'vendor_id': v['id'], 'name': v['name'], 'vendor_type': v['vendor_type'], 'source': _adminVendor(v)['nationwide']['source']})
+            .toList();
+        final paged = _page(rows.map(_consentView).toList(), uri, 30);
+        return {'requests': paged['items'], 'needs_review': review, 'meta': {'page': paged['page'], 'limit': paged['limit'], 'total': paged['total']}};
+      }
+      if (method == 'POST' && seg(3) == 'withdraw') {
+        final r = _consent.where((x) => x['id'] == seg(2)).firstOrNull ?? _fail(404, 'This request was not found.', 'CONSENT_REQUEST_NOT_FOUND');
+        if (r['status'] != 'pending') _fail(409, 'This request has already been answered or withdrawn.', 'CONSENT_REQUEST_CLOSED');
+        r['status'] = 'withdrawn';
+        r['closed_reason'] = 'cancelled';
+        r['response_note'] = jstr(body['note']);
+        return {'request': _consentView(r)};
+      }
+    }
     // Routes with an id in the path.
     if (p.length >= 3) {
       final tail = p.sublist(3).join('/');
@@ -1328,10 +1418,54 @@ class DemoServer {
           _log('vendor.type_changed', 'vendor', vendor['name']);
           return {'vendor': _adminVendor(vendor)};
         case ('PATCH', 'vendors', 'nationwide'):
+          // Like the backend: nationwide events are the kitchen's own choice.
+          _fail(403, 'Taking part in nationwide events is the kitchen\'s choice. Send it an invitation instead.', 'CONSENT_REQUIRED');
+        case ('GET', 'vendors', 'consent-requests'):
+          _must('vendors', id, 'Vendor');
+          return {'requests': _consent.where((r) => r['vendor_id'] == id).map(_consentView).toList()};
+        case ('POST', 'vendors', 'consent-requests'):
           final vendor = _must('vendors', id, 'Vendor');
-          vendor['nationwide_override'] = body['enabled'];
-          _log('vendor.nationwide', 'vendor', vendor['name']);
-          return {'vendor': _adminVendor(vendor)};
+          final kind = jstr(body['kind']);
+          if (kind != 'vendor_type' && kind != 'nationwide') _fail(400, 'kind must be vendor_type or nationwide.', 'VALIDATION_ERROR');
+          final reason = jstr(body['reason']).trim();
+          if (reason.length > 300) _fail(400, 'The reason is too long.', 'VALIDATION_ERROR');
+          Object? current;
+          Object? proposed;
+          if (kind == 'vendor_type') {
+            proposed = body['proposed_value'];
+            if (proposed == vendor['vendor_type']) _fail(400, 'The kitchen already has this type.', 'VALIDATION_ERROR');
+            if (serviceOfType(jstr(proposed)) != serviceOfType(jstr(vendor['vendor_type']))) _fail(400, 'A kitchen and a shop cannot switch into each other.', 'VALIDATION_ERROR');
+            if (vendor['vendor_type_request'] is Map) _fail(409, 'The kitchen has asked for a type change itself. Approve or decline it first.', 'TYPE_REQUEST_PENDING');
+            current = vendor['vendor_type'];
+          } else {
+            if (body['proposed_value'] != true) _fail(400, 'An invitation can only ask the kitchen to take part.', 'VALIDATION_ERROR');
+            if (_nationwideConsent(vendor)['status'] == 'opted_in') _fail(409, 'This kitchen already takes part in nationwide events.', 'ALREADY_OPTED_IN');
+            current = _adminVendor(vendor)['nationwide']['enabled'];
+            proposed = true;
+          }
+          if (_consent.any((r) => r['vendor_id'] == id && r['kind'] == kind && r['status'] == 'pending')) {
+            _fail(409, 'A request is already waiting for this kitchen. Withdraw it first.', 'CONSENT_REQUEST_PENDING');
+          }
+          final request = <String, dynamic>{
+            'id': _id('consent'),
+            'vendor_id': id,
+            'kind': kind,
+            'origin': 'admin',
+            'current_value': current,
+            'proposed_value': proposed,
+            'reason': reason,
+            'requested_by': {'type': 'admin', 'name': 'Demo Owner'},
+            'created_at': _now,
+            'expires_at': DateTime.now().add(const Duration(days: 14)).toUtc().toIso8601String(),
+            'status': 'pending',
+            'closed_reason': null,
+            'responded_at': null,
+            'responded_by': null,
+            'response_note': '',
+          };
+          _consent.insert(0, request);
+          _log('vendor.consent_requested', 'vendor', vendor['name']);
+          return {'request': _consentView(request)};
         case ('POST', 'vendors', 'documents/review'):
           final vendor = _must('vendors', id, 'Vendor');
           vendor['documents_reviewed_at'] = _now;
@@ -1385,6 +1519,20 @@ class DemoServer {
                     ],
                   },
           };
+        case ('PUT', 'orders', 'commission'):
+          final order = _must('orders', id, 'Order');
+          final reason = jstr(body['reason']).trim();
+          if (reason.isEmpty) _fail(400, 'Write why the commission changes.');
+          final next = body['percent'] as num?;
+          if (next != null && (next < 0 || next > 100)) _fail(400, 'The commission is 0 to 100%.');
+          final before = (order['commission_override'] as Map?)?['percent'] ?? _commissionPercent;
+          order['commission_override'] = next == null ? null : <String, dynamic>{'percent': next, 'reason': reason};
+          order['commission_history'] = [
+            ...((order['commission_history'] as List?) ?? const []),
+            <String, dynamic>{'at': _ago(Duration.zero), 'from_percent': before, 'to_percent': next, 'reason': reason},
+          ];
+          _log('order.commission', 'order', order['order_number']);
+          return {'order': _adminOrder(order)};
         case ('PATCH', 'orders', 'status'):
           final order = _must('orders', id, 'Order');
           _setStatus(order, jstr(body['status']), jstr(body['note'], 'Changed by an admin'));
@@ -1684,6 +1832,99 @@ class DemoServer {
           payout['failure_reason'] = body['reason'];
         }
         return {'payout': payout};
+      }
+    }
+    // ---- Special delivery negotiations (Deliveries → Big events) ----
+    if (seg(1) == 'special-deliveries') {
+      final list = s.putIfAbsent('special_deliveries', () => <Json>[
+            {
+              'id': 'sd1', 'reference': 'SD-000124', 'status': 'disputed', 'status_label': 'Disputed',
+              'customer': {'name': 'Patrick M.', 'phone': '0788500501'}, 'vendor': {'name': 'Inzu Heritage Kitchen', 'phone': '0788100001'},
+              'delivery_location': {'address': 'Musanze, near the stadium', 'latitude': -1.4996, 'longitude': 29.6344}, 'destination_district': {'name': 'Musanze'},
+              'requested_delivery_at': _ago(const Duration(days: 1)), 'event': {'package_name': 'Wedding buffet', 'guests': 120, 'event_at': _ago(const Duration(days: 1))},
+              'agreed_fee_rwf': 60000, 'agreed_at': _ago(const Duration(days: 4)),
+              'order': <String, dynamic>{'order_number': 'KL-2041', 'status': 'delivered', 'payment_status': 'paid', 'delivery_fee_rwf': 60000, 'payout_on_hold': true},
+              'dispute': <String, dynamic>{'raised_by': 'customer', 'raised_at': _ago(const Duration(hours: 20)), 'reason': 'The food arrived two hours late.'},
+              'quotations': [{'id': 'q1', 'reference': 'Q-1', 'fee_rwf': 60000, 'status': 'accepted', 'proposed_delivery_at': _ago(const Duration(days: 1)), 'arrangements': [{'label': 'Refrigerated van'}], 'destination': {'address': 'Musanze, near the stadium'}}],
+              'messages': [{'id': 'm1', 'author_role': 'customer', 'kind': 'text', 'body': 'Can you deliver by 2pm?', 'created_at': _ago(const Duration(days: 5))}],
+              'status_history': [{'to': 'disputed', 'actor_role': 'customer', 'at': _ago(const Duration(hours: 20)), 'reason': 'The food arrived two hours late.'}],
+              'refunds': <Json>[], 'updated_at': _ago(const Duration(hours: 20)),
+            },
+            {
+              'id': 'sd2', 'reference': 'SD-000125', 'status': 'quotation_submitted', 'status_label': 'Quotation sent',
+              'customer': {'name': 'Aline U.', 'phone': '0788500502'}, 'vendor': {'name': 'Inzu Heritage Kitchen', 'phone': '0788100001'},
+              'delivery_location': {'address': 'Rubavu beach'}, 'destination_district': {'name': 'Rubavu'},
+              'requested_delivery_at': _ago(const Duration(days: -6)), 'event': {'package_name': 'Party trays', 'guests': 60},
+              'active_quotation': {'fee_rwf': 85000}, 'quotations': <Json>[], 'messages': <Json>[], 'status_history': <Json>[], 'refunds': <Json>[], 'updated_at': _ago(const Duration(hours: 5)),
+            },
+          ]) as List<Json>;
+      if (method == 'GET' && p.length == 2) {
+        final status = _q(uri, 'status');
+        final q = _q(uri, 'search').toLowerCase();
+        return _page(list.where((r) => (status.isEmpty || r['status'] == status) && (q.isEmpty || _match(r['reference'], q))).toList(), uri);
+      }
+      final request = list.where((r) => r['id'] == seg(2)).firstOrNull ?? _fail(404, 'Special delivery not found.');
+      if (method == 'GET' && p.length == 3) return request;
+      if (method == 'POST' && seg(3) == 'resolve-dispute') {
+        if (request['status'] != 'disputed') _fail(409, 'This request is not disputed.');
+        if (jstr(body['resolution']).isEmpty) _fail(400, 'Write what was decided.');
+        final outcome = jstr(body['outcome']);
+        final cut = (body['fee_reduction_rwf'] as num?)?.toInt() ?? 0;
+        request['status'] = outcome;
+        request['status_label'] = outcome == 'completed' ? 'Completed' : outcome == 'delivery_confirmed' ? 'Delivery confirmed' : 'Cancelled';
+        (request['dispute'] as Map)['resolution'] = body['resolution'];
+        if (cut > 0) {
+          (request['dispute'] as Map)['fee_reduced_by_rwf'] = cut;
+          (request['dispute'] as Map)['refund_rwf'] = cut;
+        }
+        (request['order'] as Map)['payout_on_hold'] = false;
+        return request;
+      }
+    }
+    // ---- Partnerships: host applications, host events, host withdrawals (AdminHostsPage) ----
+    if (seg(1) == 'hosts' || seg(1) == 'host-withdrawals') {
+      final hosts = s.putIfAbsent('hosts', () => <Json>[
+            {'id': 'h1', 'name': 'Aline Events', 'phone': '0788400401', 'location': 'Kimironko', 'status': 'pending', 'rejection_reason': null},
+            {'id': 'h2', 'name': 'Kigali Nights', 'phone': '0788400402', 'location': 'Nyarutarama', 'status': 'approved', 'rejection_reason': null},
+          ]) as List<Json>;
+      final events = s.putIfAbsent('host_events', () => <Json>[
+            {'id': 'he1', 'title': 'Friday dinner club', 'host_name': 'Kigali Nights', 'vendor_name': 'Inzu Heritage Kitchen', 'scheduled_for': _ago(const Duration(days: 2)), 'expected_attendance': 40, 'actual_attendance': null, 'status': 'completed_pending_verification'},
+          ]) as List<Json>;
+      final withdrawals = s.putIfAbsent('host_withdrawals', () => <Json>[
+            {'id': 'hw1', 'host_name': 'Kigali Nights', 'amount_rwf': 25000, 'method': 'mobile_money', 'account_name': 'Kigali Nights', 'account_number': '0788400402', 'status': 'processing', 'created_at': _ago(const Duration(hours: 3))},
+          ]) as List<Json>;
+      if (seg(1) == 'host-withdrawals') {
+        if (method == 'GET') return {'withdrawals': withdrawals};
+        if (method == 'POST' && seg(3) == 'status') {
+          final w = withdrawals.where((x) => x['id'] == seg(2)).firstOrNull ?? _fail(404, 'Withdrawal not found.');
+          final status = jstr(body['status']);
+          if (status != 'completed' && status != 'failed') _fail(400, 'Choose completed or failed.');
+          if (status == 'failed' && jstr(body['reason']).isEmpty) _fail(400, 'Write why the payout failed.');
+          w['status'] = status;
+          w['reference'] = body['reference'];
+          w['failure_reason'] = body['reason'];
+          return {'withdrawal': w};
+        }
+      }
+      if (seg(2) == 'events') {
+        if (method == 'GET' && p.length == 3) return {'events': events};
+        if (method == 'POST' && seg(4) == 'verify') {
+          final e = events.where((x) => x['id'] == seg(3)).firstOrNull ?? _fail(404, 'Event not found.');
+          final count = body['actual_attendance'];
+          if (count is! int || count < 0) _fail(400, 'Attendance must be a whole number of zero or more.');
+          e['actual_attendance'] = count;
+          e['status'] = 'verified';
+          return {'event': e};
+        }
+      }
+      if (method == 'GET' && p.length == 2) return {'hosts': hosts};
+      if (method == 'POST' && seg(3) == 'status') {
+        final h = hosts.where((x) => x['id'] == seg(2)).firstOrNull ?? _fail(404, 'Host not found.');
+        final status = jstr(body['status']);
+        if (status == 'rejected' && jstr(body['reason']).isEmpty) _fail(400, 'Write a reason so the applicant knows what to fix.');
+        h['status'] = status;
+        h['rejection_reason'] = status == 'approved' ? null : body['reason'];
+        return {'host': h};
       }
     }
     // ---- Marketplace catalogue: the global categories, attributes, templates, shops' requests ----

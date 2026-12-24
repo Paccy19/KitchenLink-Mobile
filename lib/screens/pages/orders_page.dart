@@ -1,6 +1,7 @@
 import '../../i18n/language.dart';
 import 'package:flutter/material.dart' hide Text;
 import '../../i18n/kl_text.dart';
+import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
@@ -240,6 +241,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               : 'No delivery yet — it is created and offered to nearby delivery workers once the order is paid.',
           tone: Tone.slate,
         ),
+      _CommissionSection(order: order, onSaved: query.load),
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const SectionLabel('Items'),
         RecordList(children: [
@@ -537,6 +539,142 @@ class _CancelSheetState extends State<_CancelSheet> with BusyState {
         ),
         if (actionError != null) ErrorNote(error: actionError),
       ],
+    );
+  }
+}
+
+/// The platform commission on this order: what the rules gave, or the admin's
+/// own percentage for this order, editable until the kitchen is paid (the
+/// website's CommissionSection). The preview repeats the server's rule
+/// (commission on the food only); the server computes what is kept.
+class _CommissionSection extends StatefulWidget {
+  const _CommissionSection({required this.order, required this.onSaved});
+
+  final Json order;
+  final Future<void> Function() onSaved;
+
+  @override
+  State<_CommissionSection> createState() => _CommissionSectionState();
+}
+
+class _CommissionSectionState extends State<_CommissionSection> with BusyState {
+  late final session = context.read<AdminSession>();
+  bool open = false;
+  final percent = TextEditingController();
+  final reason = TextEditingController();
+
+  @override
+  void dispose() {
+    percent.dispose();
+    reason.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save(num? value) async {
+    final ok = await run(() => session.api.setOrderCommission(jstr(widget.order['id']), {'percent': value, 'reason': reason.text.trim()}));
+    if (ok && mounted) {
+      setState(() {
+        open = false;
+        reason.clear();
+      });
+      await widget.onSaved();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final order = widget.order;
+    final override = order['commission_override'] is Map ? jmap(order['commission_override']) : null;
+    final unpaid = order['settlement_status'] == 'unpaid';
+    final kitchenDelivers = order['fulfillment'] == 'vendor_delivery';
+    final food = jnum(order['subtotal_rwf']);
+    final value = num.tryParse(percent.text.trim());
+    final valid = percent.text.trim().isNotEmpty && value != null && value >= 0 && value <= 100;
+    final keeps = valid ? (food * value / 100).round() : 0;
+    final receives = valid ? food - keeps + (kitchenDelivers ? jnum(order['delivery_fee_rwf']) : 0) : 0;
+    final locked = order['settlement_status'] == 'settled'
+        ? 'Locked: the kitchen has been paid for this order.'
+        : order['settlement_status'] == 'refunded'
+            ? 'Locked: this order was refunded.'
+            : null;
+    final history = jlist(order['commission_history']);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: p.divider)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          const Expanded(child: SectionLabel('Commission')),
+          override != null ? const ToneBadge('Set for this order', tone: Tone.amber) : const ToneBadge('Commission rules', tone: Tone.slate),
+        ]),
+        ResponsiveGrid(minWidth: 120, children: [
+          InfoTile('Commission', '${jstr(override?['percent'] ?? order['commission_percent'])}%'),
+          InfoTile('Platform keeps', unpaid ? 'Set at payment' : formatRwf(order['commission_rwf'])),
+          InfoTile('Kitchen receives', unpaid ? 'Set at payment' : formatRwf(order['vendor_payout_rwf'])),
+        ]),
+        if (jstr(override?['reason']).isNotEmpty) Hint('Reason: ${jstr(override?['reason'])}'),
+        if (locked != null) Hint(locked),
+        if (order['commission_editable'] == true && session.can('commissions:write')) ...[
+          const SizedBox(height: 8),
+          if (!open)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: SmallButton('Set commission for this order', onPressed: () {
+                setState(() {
+                  percent.text = jstr(override?['percent'] ?? order['commission_percent']);
+                  open = true;
+                });
+              }),
+            )
+          else ...[
+            WebField(
+              label: 'Commission (%)',
+              hint: const Text('0–100, up to 2 decimals. On the food only.'),
+              child: WebInput(
+                controller: percent,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')), LengthLimitingTextInputFormatter(6)],
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            const SizedBox(height: 8),
+            WebField(
+              label: 'Reason',
+              hint: const Text('Kept on the order and in the audit log; the kitchen sees it.'),
+              child: WebInput(controller: reason, hint: 'e.g. Launch promotion', inputFormatters: [LengthLimitingTextInputFormatter(300)], onChanged: (_) => setState(() {})),
+            ),
+            if (valid)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  '${trn('Platform keeps')} ${formatRwf(keeps)} · ${trn('kitchen receives')} ${formatRwf(receives)}${kitchenDelivers ? ' ${trn('(including its delivery fee)')}' : ''}.',
+                  style: TextStyle(fontSize: 12, color: p.muted),
+                ),
+              ),
+            if (actionError != null) ErrorNote(error: actionError),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 6, children: [
+              SmallButton(busy ? 'Saving…' : 'Save', primary: true, onPressed: !valid || reason.text.trim().isEmpty || busy ? null : () => _save(value)),
+              if (override != null) SmallButton('Back to the commission rules', ghost: true, onPressed: reason.text.trim().isEmpty || busy ? null : () => _save(null)),
+              SmallButton('Cancel', ghost: true, onPressed: () => setState(() => open = false)),
+            ]),
+          ],
+        ],
+        if (history.isNotEmpty)
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: Text('${trn('Changes')} (${history.length})', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: p.muted)),
+            children: [
+              for (final entry in history)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Hint(
+                    '${formatDate(entry['at'])}: ${jstr(entry['from_percent']).isEmpty ? '—' : jstr(entry['from_percent'])}% → ${entry['to_percent'] == null ? trn('commission rules') : '${jstr(entry['to_percent'])}%'} · ${jstr(entry['reason'])}',
+                  ),
+                ),
+            ],
+          ),
+      ]),
     );
   }
 }

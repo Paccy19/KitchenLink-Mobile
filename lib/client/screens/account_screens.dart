@@ -20,6 +20,7 @@ import '../widgets/cards.dart';
 import '../widgets/market_ui.dart';
 import '../widgets/password_sign_in.dart' show LoginSettingsPanel;
 import '../widgets/sign_out.dart';
+import '../../design/trusted_devices.dart';
 import 'account_switch.dart';
 import 'cart_sheet.dart';
 import 'checkout_screen.dart';
@@ -793,6 +794,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                 ],
               ),
+            ),
+          ),
+          // Where this account is signed in (the website's TrustedDevices).
+          const SizedBox(height: 14),
+          Panel(
+            child: TrustedDevicesCard(
+              client: context.read<CustomerSession>().client,
+              framed: false,
+              onSignedOutHere: () => context.read<CustomerSession>().logout(),
             ),
           ),
           // Signing out from the profile too (not only from the account menu).

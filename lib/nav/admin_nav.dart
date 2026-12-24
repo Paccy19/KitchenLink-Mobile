@@ -34,6 +34,8 @@ class Pages {
   static const categories = AdminPage('categories', 'Categories', Icons.sell_outlined, permission: 'categories:read');
   static const marketCatalog = AdminPage('marketplace', 'Marketplace catalogue', Icons.account_tree_outlined, permission: 'categories:read');
   static const modules = AdminPage('modules', 'Kitchen modules', Icons.extension_outlined, permission: 'vendors:read');
+  static const bigEvents = AdminPage('big-events', 'Big events', Icons.celebration_outlined, permission: 'deliveries:read');
+  static const partnerships = AdminPage('partnerships', 'Hosts & events', Icons.handshake_outlined, permission: 'hosts:read');
   static const groceryProducts = AdminPage('grocery-products', 'Grocery products', Icons.shopping_basket_outlined, permission: 'vendors:read');
   static const taxi = AdminPage('taxi', 'Taxi', Icons.local_taxi_outlined, permission: 'drivers:read');
   static const complaints = AdminPage('complaints', 'Support & Complaints', Icons.report_outlined, permission: 'complaints:read');
@@ -62,10 +64,11 @@ class Pages {
 
   static const sections = [
     AdminSection('overview', 'Overview', [overview]),
-    AdminSection('operations', 'Operations', [orders, deliveries, vendors, groceryProducts, drivers, taxi, users, categories, marketCatalog, modules]),
+    AdminSection('operations', 'Operations', [orders, deliveries, bigEvents, vendors, groceryProducts, drivers, taxi, users, categories, marketCatalog, modules]),
     AdminSection('support', 'Support', [complaints, chats, neighbourReports]),
     // Named and grouped like the website's sidebar: Analytics sits under Money.
     AdminSection('finance', 'Money', [payments, payouts, refunds, serviceBookings, servicePayouts, books, analytics]),
+    AdminSection('partnerships', 'Partnerships', [partnerships]),
     AdminSection('owner', 'Owner', [team, platform, audit]),
     AdminSection('account', 'Account', settings),
   ];
@@ -90,6 +93,8 @@ class AdminRoute {
   /// Parses a website link such as `/admin-dashboard/orders?order=123`, as
   /// carried by notifications, into the matching page.
   static const _grouped = {
+    'deliveries/big-events': 'big-events',
+    'delivery-management': 'big-events',
     'people/kitchens': 'vendors',
     'people/grocery-products': 'grocery-products',
     'people/taxi-drivers': 'taxi',

@@ -16,6 +16,7 @@ import '../../core/widgets/components.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/forms.dart';
 import '../../core/widgets/neighbour_entry.dart';
+import '../../core/widgets/devices_entry.dart';
 import '../../core/widgets/pickers.dart';
 import '../../core/widgets/server_address.dart';
 import '../../root/role_switcher.dart';
@@ -387,6 +388,12 @@ class AccountScreen extends ConsumerWidget {
           const GroupLabel('Sign out'),
           _Group(
             children: [
+              _Row(
+                icon: Icons.phonelink_lock_outlined,
+                title: 'Signed-in devices',
+                subtitle: 'Where this account is signed in',
+                onTap: () => openRoleDevices(context, ref, prefix: '/driver', onSignedOutHere: () => ref.read(driverSessionProvider.notifier).logout()),
+              ),
               _Row(
                 icon: Icons.logout_rounded,
                 title: 'Sign out',

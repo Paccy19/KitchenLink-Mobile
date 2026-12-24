@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' hide Text;
 import '../../i18n/kl_text.dart';
+import '../../i18n/language.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -51,6 +52,8 @@ class _VendorsPageState extends State<VendorsPage> {
     client: session.client,
   );
   late final countsQuery = Query<Json>(() async => jmap(await session.api.vendorCounts()), client: session.client);
+  // Kitchens whose nationwide consent needs review (the website's ConsentReviewList).
+  late final reviewQuery = Query<Json>(() async => jmap(await session.api.consentRequests({'status': 'pending', 'limit': 1})), client: session.client);
 
   @override
   void initState() {
@@ -64,6 +67,7 @@ class _VendorsPageState extends State<VendorsPage> {
   void dispose() {
     listQuery.dispose();
     countsQuery.dispose();
+    reviewQuery.dispose();
     super.dispose();
   }
 
@@ -112,7 +116,7 @@ class _VendorsPageState extends State<VendorsPage> {
 
     return PageBody(
       onRefresh: () async {
-        await Future.wait([listQuery.load(), countsQuery.load(silent: true)]);
+        await Future.wait([listQuery.load(), countsQuery.load(silent: true), reviewQuery.load(silent: true)]);
       },
       children: [
         const PageHeader(title: 'Vendors', description: 'Approve, suspend and inspect marketplace kitchens.'),
@@ -129,6 +133,30 @@ class _VendorsPageState extends State<VendorsPage> {
               StatCard(label: 'Rejected', value: formatNumber(counts['rejected'])),
               StatCard(label: 'Suspended', value: formatNumber(counts['suspended'])),
             ]);
+          },
+        ),
+        ListenableBuilder(
+          listenable: reviewQuery,
+          builder: (context, _) {
+            final kitchens = jlist(reviewQuery.data?['needs_review']);
+            if (kitchens.isEmpty) return const SizedBox.shrink();
+            final n = kitchens.length;
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(color: Tone.amber.background(context), borderRadius: BorderRadius.circular(16)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(
+                  '$n ${n == 1 ? 'kitchen takes' : 'kitchens take'} nationwide orders without having agreed to it (switched on before consent was asked). They stay on until the kitchen confirms or stops. Open one to ask it to confirm.',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Tone.amber.foreground(context)),
+                ),
+                const SizedBox(height: 8),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final k in kitchens.take(30))
+                    ActionChip(label: Text(jstr(k['name'])), onPressed: () => _openVendor(jstr(k['vendor_id']))),
+                  if (n > 30) Text('and ${n - 30} more', style: const TextStyle(fontSize: 11)),
+                ]),
+              ]),
+            );
           },
         ),
         SectionCard(
@@ -249,6 +277,7 @@ class _VendorsPageState extends State<VendorsPage> {
         Wrap(spacing: 4, runSpacing: 4, children: [
           VendorTypeBadge(vendor['vendor_type'], small: true),
           if (jmap(vendor['nationwide'])['enabled'] == true) const ToneBadge('Nationwide', tone: Tone.violet),
+          if (jmap(jmap(vendor['nationwide'])['consent'])['needs_review'] == true) const ToneBadge('Consent to review', tone: Tone.amber),
           if (request != null) ToneBadge('Wants ${jstr(request['vendor_type_label'])}', tone: Tone.amber),
         ]),
       ]),
@@ -291,6 +320,10 @@ class VendorDetailScreen extends StatefulWidget {
 class _VendorDetailScreenState extends State<VendorDetailScreen> {
   late final session = context.read<AdminSession>();
   late final query = Query<Json>(() async => jmap(await session.api.getVendor(widget.vendorId)), client: session.client);
+  // The kitchen's consent requests (newest first): vendor type proposals and nationwide invitations.
+  late final consent = Query<Json>(() async => jmap(await session.api.vendorConsentRequests(widget.vendorId)), client: session.client);
+  final typeReason = TextEditingController();
+  final nationwideReason = TextEditingController();
   final viewedDocs = <int>{};
   String docError = '';
   String? newType;
@@ -300,8 +333,27 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
   @override
   void dispose() {
     query.dispose();
+    consent.dispose();
+    typeReason.dispose();
+    nationwideReason.dispose();
     super.dispose();
   }
+
+  /// Propose a type or invite to nationwide events: nothing changes unless the kitchen accepts.
+  Future<void> propose(Json body, String message, VoidCallback clear) => act(() async {
+        final result = await session.api.proposeVendorChange(widget.vendorId, body);
+        clear();
+        await Future.wait([query.load(), consent.load()]);
+        return result;
+      }, (_) => message);
+
+  Future<void> withdraw(String requestId) => act(() async {
+        final result = await session.api.withdrawConsentRequest(requestId);
+        await Future.wait([query.load(), consent.load()]);
+        return result;
+      }, (_) => 'Request withdrawn. Nothing changed.');
+
+  List<Json> get _requests => jlist(consent.data?['requests']);
 
   Future<void> act(Future<dynamic> Function() action, String Function(dynamic result) message) async {
     setState(() {
@@ -375,8 +427,14 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
         InfoTile('Balance', formatRwf(vendor['available_balance_rwf'])),
         InfoTile('Phone', jstr(vendor['phone'], '—')),
       ]),
-      _typeCard(vendor, canWrite),
-      _nationwideCard(vendor, canWrite),
+      ListenableBuilder(
+        listenable: consent,
+        builder: (context, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
+          _typeCard(vendor, canWrite),
+          _nationwideCard(vendor, canWrite),
+          if (_requests.isNotEmpty) _consentHistory(),
+        ], 16)),
+      ),
       _locationCard(vendor),
       if (reason.isNotEmpty) Note(reason),
       SectionCard(
@@ -448,23 +506,44 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
     ]);
   }
 
-  /// Answer the vendor's type change request, or set the type directly while
-  /// the application is still being reviewed. Once the kitchen is approved
-  /// (`vendor_type_locked`), the type only changes through the vendor's request.
+  /// A proposal still waiting for the kitchen (not active).
+  Widget _pending(Json request, bool canWrite) => Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: Tone.amber.background(context), borderRadius: BorderRadius.circular(12)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: spaced([
+          Text('${trn('Proposed (not active)')}: ${jstr(request['current_label'])} → ${jstr(request['proposed_label'])}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+          Hint(
+            '${trn('Sent by')} ${jstr(jmap(request['requested_by'])['name'], tr('an administrator'))} ${trn('on')} ${formatDate(request['created_at'])}'
+            '${request['expires_at'] != null ? ' · ${trn('expires')} ${formatDate(request['expires_at'])}' : ''}'
+            '${jstr(request['reason']).isNotEmpty ? ' · “${jstr(request['reason'])}”' : ''}',
+          ),
+          if (canWrite) OutlinedButton(onPressed: busy ? null : () => withdraw(jstr(request['id'])), child: const Text('Withdraw request')),
+        ], 6)),
+      );
+
+  /// Vendor type: the kitchen's own request (approve / decline), or the
+  /// admin's proposal, which the kitchen accepts or rejects. Never set
+  /// directly (the website's VendorTypeAdmin).
   Widget _typeCard(Json vendor, bool canWrite) {
     final request = vendor['vendor_type_request'] is Map ? jmap(vendor['vendor_type_request']) : null;
     final currentCode = vendorTypeOf(vendor['vendor_type']).code;
-    final locked = vendor['vendor_type_locked'] == true;
+    final pending = _requests.where((r) => r['kind'] == 'vendor_type' && r['status'] == 'pending').firstOrNull;
+    final accepted = _requests.where((r) => r['kind'] == 'vendor_type' && r['status'] == 'accepted').firstOrNull;
     return SectionCard(
       title: 'Vendor type',
+      action: VendorTypeBadge(vendor['vendor_type']),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
+        if (accepted != null)
+          Hint(
+            '${trn('Approved by the kitchen')}: ${jstr(accepted['current_label'])} → ${jstr(accepted['proposed_label'])}, ${trn('by')} ${jstr(jmap(accepted['responded_by'])['name'], tr('the kitchen'))} ${trn('on')} ${formatDate(accepted['responded_at'])}.',
+          ),
         if (request != null)
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(color: Tone.amber.background(context), borderRadius: BorderRadius.circular(12)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: spaced([
               Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                const Text('Asked to change from', style: TextStyle(fontSize: 12.5)),
+                const Text('The kitchen asked to change from', style: TextStyle(fontSize: 12.5)),
                 VendorTypeBadge(vendor['vendor_type']),
                 const Text('to', style: TextStyle(fontSize: 12.5)),
                 VendorTypeBadge(request['vendor_type']),
@@ -484,73 +563,124 @@ class _VendorDetailScreenState extends State<VendorDetailScreen> {
                 ]),
             ], 8)),
           ),
-        if (locked && request == null)
-          Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            VendorTypeBadge(vendor['vendor_type']),
-            const Hint('This kitchen is approved, so its type only changes when the vendor asks for it from their profile.'),
-          ]),
-        if (canWrite && !locked)
-          Row(children: [
-            Expanded(
-              child: Dropdown<String>(
-                value: newType ?? '',
-                options: {
-                  '': 'Change type to…',
-                  for (final type in vendorTypes.where((t) => t.code != currentCode)) type.code: type.label,
-                },
-                onChanged: (value) => setState(() => newType = value.isEmpty ? null : value),
-              ),
-            ),
-            const SizedBox(width: 8),
-            OutlinedButton(
+        if (pending != null) _pending(pending, canWrite),
+        if (request == null && pending == null && canWrite) ...[
+          const Hint('The kitchen chose its type. You can propose another one: it changes only if the kitchen accepts.'),
+          Dropdown<String>(
+            value: newType ?? '',
+            options: {
+              '': 'Propose type…',
+              for (final type in vendorTypes.where((t) => t.code != currentCode)) type.code: type.label,
+            },
+            onChanged: (value) => setState(() => newType = value.isEmpty ? null : value),
+          ),
+          TextField(controller: typeReason, maxLength: 300, decoration: InputDecoration(hintText: trn('Why? (shown to the kitchen)'))),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton(
               onPressed: newType == null || busy
                   ? null
-                  : () => act(() async {
-                        final result = await session.api.setVendorType(widget.vendorId, {'vendor_type': newType});
-                        setState(() => newType = null);
-                        return result;
-                      }, (_) => 'Vendor type updated.'),
-              child: const Text('Save type'),
+                  : () => propose(
+                        {'kind': 'vendor_type', 'proposed_value': newType, 'reason': typeReason.text.trim()},
+                        'Proposal sent. The type changes only if the kitchen accepts.',
+                        () => setState(() {
+                          newType = null;
+                          typeReason.clear();
+                        }),
+                      ),
+              child: Text(busy ? 'Sending…' : 'Send proposal'),
             ),
-          ]),
+          ),
+        ],
       ], 10)),
     );
   }
 
-  /// Nationwide events: the kitchen takes orders anywhere in Rwanda and brings
-  /// orders beyond the delivery workers' range itself.
+  static const _consentText = {
+    'opted_in': 'The kitchen agreed',
+    'opted_out': 'The kitchen stopped taking part',
+    'not_given': 'Not taking part',
+    'legacy_unconfirmed': 'On without the kitchen’s consent (from before consent was asked): needs review',
+  };
+
+  /// Nationwide events: the kitchen's own choice. The admin invites; the
+  /// kitchen accepts, declines or stops (the website's NationwideAdmin).
   Widget _nationwideCard(Json vendor, bool canWrite) {
     final nationwide = jmap(vendor['nationwide']);
-    final choice = nationwide['source'] == 'admin' ? (nationwide['enabled'] == true ? 'on' : 'off') : 'default';
-    final options = [
-      ('default', 'Type default (${nationwide['by_type'] == true ? 'on' : 'off'})', null),
-      ('on', 'On', true),
-      ('off', 'Off', false),
-    ];
+    final consentInfo = jmap(nationwide['consent']);
+    final status = jstr(consentInfo['status']).isNotEmpty ? jstr(consentInfo['status']) : (nationwide['enabled'] == true ? 'legacy_unconfirmed' : 'not_given');
+    final pending = _requests.where((r) => r['kind'] == 'nationwide' && r['status'] == 'pending').firstOrNull;
+    final confirm = status == 'legacy_unconfirmed';
+    final by = jstr(jmap(consentInfo['by'])['name']);
     return SectionCard(
       title: 'Nationwide events',
       action: ToneBadge(nationwide['enabled'] == true ? 'On' : 'Off', tone: nationwide['enabled'] == true ? Tone.violet : Tone.slate),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
+        Text(
+          '${trn(_consentText[status] ?? _consentText['not_given']!)}${by.isNotEmpty && (status == 'opted_in' || status == 'opted_out') ? ' ($by, ${formatDate(consentInfo['at'])})' : ''}.',
+          style: TextStyle(fontSize: 12.5, fontWeight: confirm ? FontWeight.w700 : FontWeight.w400, color: confirm ? Tone.amber.foreground(context) : null),
+        ),
         Hint("Takes orders anywhere in Rwanda. Orders beyond the delivery workers' range are brought by the kitchen itself, for its travel fee "
-            '(${formatNumber(nationwide['travel_base_fee_rwf'])} RWF + ${formatNumber(nationwide['travel_per_km_rwf'])} RWF/km). Caterers are on by default.'),
-        if (canWrite)
-          Wrap(spacing: 8, children: [
-            for (final (value, label, enabled) in options)
-              choice == value
-                  ? FilledButton(onPressed: null, child: Text(label))
-                  : OutlinedButton(
-                      onPressed: busy
-                          ? null
-                          : () => act(
-                                () => session.api.setVendorNationwide(widget.vendorId, enabled),
-                                (result) => jmap(jmap(result)['vendor'])['nationwide']?['enabled'] == true
-                                    ? 'Nationwide orders switched on.'
-                                    : 'Nationwide orders switched off.',
-                              ),
-                      child: Text(label),
-                    ),
-          ]),
+            '(${formatNumber(nationwide['travel_base_fee_rwf'])} RWF + ${formatNumber(nationwide['travel_per_km_rwf'])} RWF/km). Optional for every kitchen${nationwide['by_type'] == true ? '; Caterers are good candidates' : ''}.'),
+        if (pending != null) _pending(pending, canWrite),
+        if (pending == null && status != 'opted_in' && canWrite) ...[
+          TextField(controller: nationwideReason, maxLength: 300, decoration: InputDecoration(hintText: trn('Why? (shown to the kitchen)'))),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton(
+              onPressed: busy
+                  ? null
+                  : () => propose(
+                        {'kind': 'nationwide', 'proposed_value': true, 'reason': nationwideReason.text.trim()},
+                        'Invitation sent. Nothing changes unless the kitchen accepts.',
+                        nationwideReason.clear,
+                      ),
+              child: Text(busy ? 'Sending…' : confirm ? 'Ask the kitchen to confirm' : 'Invite to nationwide events'),
+            ),
+          ),
+        ],
       ], 10)),
+    );
+  }
+
+  static const _requestTone = {'pending': Tone.amber, 'accepted': Tone.green, 'rejected': Tone.red, 'withdrawn': Tone.slate, 'expired': Tone.slate};
+  static const _requestLabel = {'pending': 'Waiting for the kitchen', 'accepted': 'Accepted', 'rejected': 'Rejected', 'withdrawn': 'Withdrawn', 'expired': 'Expired'};
+
+  /// Every request for this kitchen: who asked, what, who answered and when.
+  Widget _consentHistory() {
+    String closed(Json r) => switch (jstr(r['closed_reason'])) {
+          'outdated' => tr('no longer applied'),
+          'time_limit' => tr('not answered in time'),
+          'cancelled' => tr('withdrawn by KitchenLink'),
+          _ => '',
+        };
+    return SectionCard(
+      title: 'Consent requests',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final r in _requests)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(
+                    '${r['kind'] == 'vendor_type' ? trn('Vendor type') : trn('Nationwide events')}: ${r['origin'] == 'vendor' ? trn('the kitchen stopped taking part') : '${jstr(r['current_label'])} → ${jstr(r['proposed_label'])}'}',
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                  Hint(
+                    '${r['origin'] == 'vendor' ? trn('By') : trn('Asked by')} ${jstr(jmap(r['requested_by'])['name'], '—')} · ${formatDate(r['created_at'])}'
+                    '${r['responded_by'] != null && r['origin'] != 'vendor' ? ' · ${trn('answered by')} ${jstr(jmap(r['responded_by'])['name'])} (${jmap(r['responded_by'])['type'] == 'staff' ? trn('kitchen administrator') : trn('kitchen account')}) ${formatDate(r['responded_at'])}' : ''}'
+                    '${closed(r).isNotEmpty ? ' · ${closed(r)}' : ''}',
+                  ),
+                  if (jstr(r['reason']).isNotEmpty || jstr(r['response_note']).isNotEmpty)
+                    Hint('${jstr(r['reason']).isNotEmpty ? '“${jstr(r['reason'])}”' : ''} ${jstr(r['response_note']).isNotEmpty ? '${trn('Kitchen')}: “${jstr(r['response_note'])}”' : ''}'.trim()),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              ToneBadge(_requestLabel[jstr(r['status'])] ?? jstr(r['status']), tone: _requestTone[jstr(r['status'])] ?? Tone.slate),
+            ]),
+          ),
+      ]),
     );
   }
 

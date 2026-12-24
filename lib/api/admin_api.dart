@@ -19,6 +19,10 @@ class AdminApi {
   Future<dynamic> login(String email, String password) =>
       _post('/admin/auth/login', {'email': email, 'password': password});
   Future<dynamic> me() => _get('/admin/auth/me');
+  // Trusted devices: where this account is signed in; sign one or all others out.
+  Future<dynamic> devices() => _get('/admin/auth/sessions');
+  Future<dynamic> revokeDevice(String id) => _delete('/admin/auth/sessions/${ApiClient.id(id)}');
+  Future<dynamic> revokeOtherDevices() => _post('/admin/auth/sessions/revoke-others', {});
   Future<dynamic> changePassword(Json payload) => _post('/admin/auth/change-password', payload);
   // SMS codes: second sign-in step, setup, and codes confirming money actions.
   Future<dynamic> verifyTwoFactor(String challengeToken, String code) =>
@@ -77,6 +81,34 @@ class AdminApi {
   // GROCERIES: products of every grocery shop; hide one (with a reason the shop sees) or show it again.
   Future<dynamic> groceryProducts([Map<String, Object?>? params]) => _get('/admin/grocery/products', params);
   Future<dynamic> setGroceryProductStatus(String id, Json body) => _patch('/admin/grocery/products/${ApiClient.id(id)}', body);
+
+  // This order's commission % (null = back to the commission rules), until the kitchen is paid.
+  Future<dynamic> setOrderCommission(String id, Json body) => _put('/admin/orders/${ApiClient.id(id)}/commission', body);
+
+  // Every order charged the standard delivery fee: distance, calculation and the worker's trip.
+  Future<dynamic> deliveryFeeRecords([Map<String, Object?>? params]) => _get('/admin/settings/delivery-fees/records', params);
+
+  // Changes that need the kitchen's consent: {kind: 'vendor_type' | 'nationwide', proposed_value, reason}.
+  Future<dynamic> proposeVendorChange(String id, Json body) => _post('/admin/vendors/${ApiClient.id(id)}/consent-requests', body);
+  Future<dynamic> vendorConsentRequests(String id) => _get('/admin/vendors/${ApiClient.id(id)}/consent-requests');
+  // Every request ({status, kind, vendor_id, page, limit}) and the kitchens whose nationwide consent needs review.
+  Future<dynamic> consentRequests([Map<String, Object?>? params]) => _get('/admin/consent-requests', params);
+  Future<dynamic> withdrawConsentRequest(String requestId, [String note = '']) => _post('/admin/consent-requests/${ApiClient.id(requestId)}/withdraw', {'note': note});
+
+  // DELIVERIES → Big events: big-event delivery pricing and special delivery negotiations (AdminDeliveryManagementPage).
+  Future<dynamic> bigEventDelivery() => _get('/admin/settings/big-event-delivery');
+  Future<dynamic> saveBigEventDelivery(Json body) => _put('/admin/settings/big-event-delivery', body);
+  Future<dynamic> specialDeliveries([Map<String, Object?>? params]) => _get('/admin/special-deliveries', params);
+  Future<dynamic> specialDelivery(String id) => _get('/admin/special-deliveries/${ApiClient.id(id)}');
+  Future<dynamic> resolveSpecialDeliveryDispute(String id, Json body) => _post('/admin/special-deliveries/${ApiClient.id(id)}/resolve-dispute', body);
+
+  // PARTNERSHIPS: host applications, host events to verify and host payouts (the website's AdminHostsPage).
+  Future<dynamic> listHosts([Map<String, Object?>? params]) => _get('/admin/hosts', params);
+  Future<dynamic> setHostStatus(String id, Json body) => _post('/admin/hosts/${ApiClient.id(id)}/status', body);
+  Future<dynamic> listHostEvents([Map<String, Object?>? params]) => _get('/admin/hosts/events', params);
+  Future<dynamic> verifyHostEvent(String id, Json body) => _post('/admin/hosts/events/${ApiClient.id(id)}/verify', body);
+  Future<dynamic> listHostWithdrawals([Map<String, Object?>? params]) => _get('/admin/host-withdrawals', params);
+  Future<dynamic> setHostWithdrawalStatus(String id, Json body) => _post('/admin/host-withdrawals/${ApiClient.id(id)}/status', body);
 
   // TAXI: the website's `adminTaxiApi` (src/api/taxiApi.js), one for one.
   Future<dynamic> taxiDrivers([Map<String, Object?>? params]) => _get('/admin/taxi/drivers', params);
