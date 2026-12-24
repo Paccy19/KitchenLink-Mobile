@@ -21,6 +21,7 @@ import '../widgets/cards.dart';
 import '../widgets/market_ui.dart';
 import 'cart_sheet.dart';
 import 'module_screens.dart';
+import 'table_booking_screens.dart';
 import 'table_pay_screen.dart';
 
 /// What each kitchen type is like (the website's vendor type notes).
@@ -57,11 +58,16 @@ class _KitchenScreenState extends State<KitchenScreen> {
   Object? _error;
   bool _loading = true;
   String _category = 'All';
+  // Table bookings: offered only when the kitchen takes them online (the server says).
+  bool _bookable = false;
 
   @override
   void initState() {
     super.initState();
     _load();
+    kitchenTakesBookings(context, widget.vendorId).then((yes) {
+      if (mounted && yes) setState(() => _bookable = true);
+    });
   }
 
   Future<void> _load() async {
@@ -335,6 +341,21 @@ class _KitchenScreenState extends State<KitchenScreen> {
                             subtitle: Text('Pay your bill, or pay for someone else at the table.', style: kText(12, color: K.stone500)),
                             trailing: const Icon(Icons.chevron_right),
                             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TablePayScreen(vendorId: vendor.id, vendorName: vendor.name))),
+                          ),
+                        ),
+                      ),
+                    if (_bookable)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Panel(
+                          padding: EdgeInsets.zero,
+                          child: ListTile(
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                            leading: CircleAvatar(backgroundColor: K.stone100, child: Icon(Icons.calendar_month_outlined, color: K.brown700)),
+                            title: Text('Book a table', style: kText(15, weight: FontWeight.w900)),
+                            subtitle: Text('Pick a day and a free time.', style: kText(12, color: K.stone500)),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => showBookTable(context, vendorId: vendor.id, kitchenName: vendor.name),
                           ),
                         ),
                       ),

@@ -219,6 +219,12 @@ class CustomerApi {
   /// GROCERIES ("ask me first"): yes or no to the replacement the shop offered.
   Future<Json> answerSubstitution(String orderId, String itemId, bool accept) =>
       _json('/orders/${_id(orderId)}/items/${_id(itemId)}/substitution', method: 'POST', body: {'accept': accept});
+  /// The kitchen can't make a dish: the customer's choice (`remove`, `swap`, `cancel`: what the issue offers). Returns the order.
+  Future<Json> respondToIssue(String orderId, String issueId, String choice) =>
+      _json('/orders/${_id(orderId)}/issues/${_id(issueId)}/respond', method: 'POST', body: {'choice': choice});
+  /// Fewer of a dish, or take it off (0): now, or the kitchen answers if it's being made. Returns the order with `change_result`.
+  Future<Json> changeOrderItem(String orderId, String lineId, int quantity) =>
+      _json('/orders/${_id(orderId)}/changes', method: 'POST', body: {'item_id': lineId, 'quantity': quantity});
   Future<Json> removeFromCart(String dishId) => _json('/cart/${_id(dishId)}', method: 'DELETE');
   Future<Json> clearCart({String service = 'food'}) => _json('/cart${ApiClient.qs({'service': service})}', method: 'DELETE');
   Future<Json> replaceCart(List<Json> items) => _json('/cart', method: 'PUT', body: {'items': items});

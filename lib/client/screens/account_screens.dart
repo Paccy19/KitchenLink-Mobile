@@ -767,6 +767,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       () => MarketNav.myApplications(context),
                     ),
                     (
+                      Icons.event_seat_outlined,
+                      'My table bookings',
+                      () => MarketNav.tableBookings(context),
+                    ),
+                    (
                       Icons.chat_bubble_outline,
                       'Messages',
                       () => MarketNav.messages(context),

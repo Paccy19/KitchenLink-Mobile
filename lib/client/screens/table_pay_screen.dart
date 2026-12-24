@@ -193,7 +193,176 @@ class _SeatEntryState extends State<_SeatEntry> {
       if (_error != null) ...[const SizedBox(height: 12), Notice(_error!)],
       const SizedBox(height: 16),
       FilledButton(onPressed: _busy ? null : _open, child: Text(_busy ? 'Opening…' : 'Open my seat')),
+      const SizedBox(height: 24),
+      _WaiterAssistance(vendorId: widget.vendorId, onOpened: widget.onOpened),
     ]);
+  }
+}
+
+/// "Ask a waiter" (the website's WaiterAssistance): not sure of the table or
+/// seat, the guest calls a waiter, who gives them a seat. The request is
+/// followed every 4 s; once a seat is assigned it opens here, with the
+/// request's key as the seat's private key (the server binds them).
+class _WaiterAssistance extends StatefulWidget {
+  const _WaiterAssistance({required this.vendorId, required this.onOpened});
+  final String vendorId;
+  final ValueChanged<_Seat> onOpened;
+
+  @override
+  State<_WaiterAssistance> createState() => _WaiterAssistanceState();
+}
+
+class _WaiterAssistanceState extends State<_WaiterAssistance> {
+  static const _storage = FlutterSecureStorage();
+  String get _storeKey => 'kl_table_assist_${widget.vendorId}';
+  ({String id, String key})? _pending;
+  Json? _request;
+  final _name = TextEditingController();
+  final _note = TextEditingController();
+  String? _error;
+  String? _notice;
+  bool _busy = false;
+  bool _opened = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    // A guest already waiting for a waiter comes back to that request.
+    _storage.read(key: _storeKey).then((raw) {
+      final saved = raw == null ? null : jsonDecode(raw);
+      if (saved is Map && saved['id'] is String && saved['key'] is String && mounted) {
+        setState(() => _pending = (id: saved['id'] as String, key: saved['key'] as String));
+        _follow();
+      }
+    }).catchError((_) {});
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _name.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _forget({String? notice}) async {
+    _timer?.cancel();
+    try {
+      await _storage.delete(key: _storeKey);
+    } catch (_) {}
+    if (mounted) {
+      setState(() {
+        _pending = null;
+        _request = null;
+        _notice = notice;
+      });
+    }
+  }
+
+  void _follow() {
+    _timer?.cancel();
+    _check();
+    _timer = Timer.periodic(const Duration(seconds: 4), (_) => _check());
+  }
+
+  Future<void> _check() async {
+    final pending = _pending;
+    if (pending == null) return;
+    try {
+      final result = await context.read<TableApi>().assistance(pending.id, pending.key);
+      final current = result['request'] is Map ? (result['request'] as Map).cast<String, dynamic>() : <String, dynamic>{};
+      if (!mounted) return;
+      setState(() => _request = current);
+      final assignment = current['assignment'] is Map ? (current['assignment'] as Map).cast<String, dynamic>() : null;
+      if (current['status'] == 'assigned' && assignment != null && !_opened) {
+        _opened = true;
+        final seat = _Seat(token: _s(assignment['seat_token']), key: pending.key, table: _s(assignment['table_label']), seat: _i(assignment['seat_number']));
+        await _SeatStore.write(widget.vendorId, seat);
+        await _forget();
+        widget.onOpened(seat);
+      } else if (current['status'] == 'closed' || current['status'] == 'cancelled') {
+        await _forget(notice: current['status'] == 'closed' ? 'Your request was closed by the staff. Ask again if you still need a seat.' : null);
+      }
+    } on ApiException catch (e) {
+      if (e.status == 404) await _forget(notice: 'We could not find your request. Please ask again.');
+    } catch (_) {
+      // A network hiccup: try again on the next tick.
+    }
+  }
+
+  Future<void> _ask() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _notice = null;
+    });
+    try {
+      final result = await context.read<TableApi>().askWaiter(widget.vendorId, name: _name.text.trim(), note: _note.text.trim());
+      final request = result['request'] is Map ? (result['request'] as Map).cast<String, dynamic>() : <String, dynamic>{};
+      final saved = (id: _s(request['id']), key: _s(result['assistance_key']));
+      try {
+        await _storage.write(key: _storeKey, value: jsonEncode({'id': saved.id, 'key': saved.key}));
+      } catch (_) {}
+      if (!mounted) return;
+      setState(() {
+        _pending = saved;
+        _request = request;
+      });
+      _follow();
+    } catch (e) {
+      if (mounted) setState(() => _error = _message(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _cancel() async {
+    final pending = _pending;
+    if (pending == null) return;
+    setState(() => _busy = true);
+    try {
+      await context.read<TableApi>().cancelAssistance(pending.id, pending.key);
+    } catch (_) {
+      // Already closed: nothing left to cancel.
+    }
+    await _forget();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_pending != null) {
+      final onTheWay = _request?['status'] == 'acknowledged';
+      return Panel(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Icon(Icons.notifications_active_outlined, color: K.brown700),
+            const SizedBox(width: 10),
+            Expanded(child: Text(onTheWay ? 'A waiter is on the way' : 'A waiter has been notified', style: kText(15, weight: FontWeight.w900))),
+          ]),
+          const SizedBox(height: 6),
+          Text('Stay on this screen. When the waiter assigns your table and seat, your seat opens here automatically.', style: kText(12.5, color: K.stone600)),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(onPressed: _busy ? null : _cancel, icon: const Icon(Icons.close, size: 18), label: const Text('I no longer need help')),
+        ]),
+      );
+    }
+    return Panel(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Not sure of your table or seat?', style: kText(15, weight: FontWeight.w900)),
+        const SizedBox(height: 4),
+        Text('A waiter will come to you and connect this phone to your seat.', style: kText(12.5, color: K.stone600)),
+        const SizedBox(height: 12),
+        TextField(controller: _name, maxLength: 40, decoration: InputDecoration(labelText: trn('Your name (optional)'), counterText: '')),
+        const SizedBox(height: 8),
+        TextField(controller: _note, maxLength: 140, decoration: InputDecoration(labelText: trn('Where are you? (optional)'), counterText: '')),
+        if (_notice != null) ...[const SizedBox(height: 8), Notice(_notice!, tone: NoticeTone.info)],
+        if (_error != null) ...[const SizedBox(height: 8), Notice(_error!)],
+        const SizedBox(height: 12),
+        FilledButton.icon(onPressed: _busy ? null : _ask, icon: const Icon(Icons.pan_tool_outlined, size: 18), label: Text(_busy ? 'Calling a waiter…' : 'Call a waiter')),
+      ]),
+    );
   }
 }
 

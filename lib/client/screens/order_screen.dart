@@ -253,11 +253,15 @@ class _OrderScreenState extends State<OrderScreen> {
                 ),
               ]),
             ),
+          // The kitchen's news: a dish running late, or one it can't make (with the server's choices).
+          if (_list(order.raw['issues']).isNotEmpty) ...[const SizedBox(height: 14), _OrderIssues(order: order)],
           // Groceries ("ask me first"): a replacement the shop offers, waiting for a yes or no.
           for (final item in order.items.where((i) => !i.cancelled && i.proposedSubstitute != null)) ...[
             const SizedBox(height: 14),
             _SubstitutionCard(order: order, item: item, onAnswered: () => _refresh(order.id)),
           ],
+          // Fewer of a dish or take it off (the server says what's possible); more is another order.
+          if (!cancelled && order.status != 'delivered') _OrderChanges(order: order),
           if (done) ...[const SizedBox(height: 14), _ReviewCard(order: order)],
           const SizedBox(height: 14),
           _receipt(order),
@@ -331,6 +335,252 @@ extension on String {
 /// The step-by-step progress (a vertical list on a phone).
 /// After a delivered order: rate the kitchen or shop (1–5 stars, a comment), once.
 /// "Ask me first": an item ran out and the shop offers another. Yes packs it (never for more), no takes the item off and refunds it.
+List<Map<String, dynamic>> _list(Object? v) => v is List ? v.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList() : const [];
+
+/// The website's OrderIssues: what the kitchen told the customer (a dish
+/// running late, or one it can't make with the choices the server allows).
+/// The server decides the choices and what each costs; this sends the one picked.
+class _OrderIssues extends StatefulWidget {
+  const _OrderIssues({required this.order});
+  final CustomerOrder order;
+
+  @override
+  State<_OrderIssues> createState() => _OrderIssuesState();
+}
+
+class _OrderIssuesState extends State<_OrderIssues> {
+  String _busy = '';
+  String? _error;
+
+  Future<void> _answer(Map<String, dynamic> issue, String choice) async {
+    if (choice == 'cancel') {
+      final sure = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          backgroundColor: K.surface,
+          title: Text('Cancel this order?', style: kText(17, weight: w900)),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Keep order')),
+            FilledButton(style: FilledButton.styleFrom(backgroundColor: K.red500), onPressed: () => Navigator.pop(d, true), child: const Text('Cancel order')),
+          ],
+        ),
+      );
+      if (sure != true || !mounted) return;
+    }
+    setState(() {
+      _busy = '${issue['id']}:$choice';
+      _error = null;
+    });
+    try {
+      final orders = context.read<Orders>();
+      final updated = await context.read<CustomerApi>().respondToIssue(widget.order.id, '${issue['id']}', choice);
+      orders.put(CustomerOrder(updated));
+      if (choice == 'swap' && mounted && widget.order.vendorId.isNotEmpty) await MarketNav.kitchen(context, widget.order.vendorId);
+    } catch (e) {
+      if (mounted) setState(() => _error = e is ApiException ? e.message : 'That did not work. Try again.');
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final issues = _list(widget.order.raw['issues']);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final issue in issues) () {
+        final choices = _list(issue['choices']);
+        final waiting = issue['status'] == 'open' && choices.isNotEmpty;
+        final delayed = issue['kind'] == 'delayed';
+        final answered = issue['status'] == 'answered';
+        final bg = delayed ? Colors.amber.shade50 : waiting ? Colors.red.shade50 : K.surface;
+        final border = delayed ? Colors.amber.shade300 : waiting ? Colors.red.shade200 : K.stone200;
+        final refund = (issue['refund_rwf'] as num?) ?? 0;
+        return Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(18), border: Border.all(color: border)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(delayed ? Icons.schedule : answered ? Icons.check_circle_outline : Icons.warning_amber_rounded, size: 18, color: delayed ? Colors.amber.shade900 : waiting ? K.red500 : K.stone600),
+              const SizedBox(width: 8),
+              Expanded(child: Text('${issue['message'] ?? ''}', style: kText(13.5, weight: w900))),
+            ]),
+            if ('${issue['note'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(left: 26, top: 4), child: Text('${issue['note']}', style: kText(12, color: K.stone600))),
+            if (answered)
+              Padding(
+                padding: const EdgeInsets.only(left: 26, top: 4),
+                child: Text('${tr('You chose')}: ${issue['choice_label'] ?? ''}${refund > 0 ? ' · ${rwf(refund)} ${tr('goes back to you')}' : ''}', style: kText(12, weight: FontWeight.w700)),
+              ),
+            if (waiting)
+              Padding(
+                padding: const EdgeInsets.only(left: 26, top: 10),
+                child: Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final c in choices)
+                    c['id'] == 'cancel'
+                        ? OutlinedButton(
+                            style: OutlinedButton.styleFrom(foregroundColor: K.red500, side: BorderSide(color: Colors.red.shade300)),
+                            onPressed: _busy.isNotEmpty ? null : () => _answer(issue, '${c['id']}'),
+                            child: Text(_busy == '${issue['id']}:${c['id']}' ? 'Sending…' : '${c['label'] ?? ''}'),
+                          )
+                        : FilledButton(
+                            onPressed: _busy.isNotEmpty ? null : () => _answer(issue, '${c['id']}'),
+                            child: Text(_busy == '${issue['id']}:${c['id']}' ? 'Sending…' : '${c['label'] ?? ''}'),
+                          ),
+                ]),
+              ),
+          ]),
+        );
+      }(),
+      if (_error != null) Text(_error!, style: kText(12, weight: FontWeight.w700, color: K.red500)),
+    ]);
+  }
+}
+
+/// The website's OrderChanges ("Change my order"): fewer of a dish, or take
+/// it off. The server says per dish whether that happens now (`change.mode`
+/// 'now'), goes to the kitchen to answer ('ask'), or can't (null, with the
+/// reason). Adding is ordering more.
+class _OrderChanges extends StatefulWidget {
+  const _OrderChanges({required this.order});
+  final CustomerOrder order;
+
+  @override
+  State<_OrderChanges> createState() => _OrderChangesState();
+}
+
+class _OrderChangesState extends State<_OrderChanges> {
+  bool _open = false;
+  String _busy = '';
+  String? _message;
+  String? _error;
+
+  Future<void> _send(Map<String, dynamic> item, int quantity) async {
+    final name = '${item['name'] ?? ''}';
+    if (quantity == 0) {
+      final sure = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          backgroundColor: K.surface,
+          title: Text('${tr('Take')} $name ${tr('off your order?')}', style: kText(17, weight: w900)),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Keep it')),
+            FilledButton(style: FilledButton.styleFrom(backgroundColor: K.red500), onPressed: () => Navigator.pop(d, true), child: const Text('Take it off')),
+          ],
+        ),
+      );
+      if (sure != true || !mounted) return;
+    }
+    setState(() {
+      _busy = '${item['id']}:$quantity';
+      _error = null;
+      _message = null;
+    });
+    try {
+      final orders = context.read<Orders>();
+      final result = await context.read<CustomerApi>().changeOrderItem(widget.order.id, '${item['id']}', quantity);
+      orders.put(CustomerOrder(result));
+      final outcome = result['change_result'] is Map ? (result['change_result'] as Map).cast<String, dynamic>() : const <String, dynamic>{};
+      final refund = (outcome['refund_rwf'] as num?) ?? 0;
+      if (mounted) {
+        setState(() => _message = outcome['result'] == 'asked'
+            ? '$name ${tr("is already being made. We asked the kitchen; you'll see its answer here.")}'
+            : outcome['result'] == 'cancelled'
+                ? tr('That was the only dish, so the order is cancelled.')
+                : refund > 0
+                    ? '${tr('Done.')} ${rwf(refund)} ${tr('goes back to you')}.'
+                    : tr('Done. Your bill was updated.'));
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e is ApiException ? e.message : 'That did not work. Try again.');
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final order = widget.order;
+    final items = _list(order.raw['items']).where((i) => i['cancelled'] != true && i['change'] is Map).toList();
+    final changes = _list(order.raw['changes']);
+    final anyChange = items.any((i) => (i['change'] as Map)['mode'] != null);
+    final addMore = order.vendorId.isNotEmpty;
+    if (items.isEmpty && changes.isEmpty && !addMore) return const SizedBox.shrink();
+    final addLabel = tr('Order something else');
+    Widget pill(String label, IconData icon, VoidCallback onTap, {bool strong = false}) => strong
+        ? FilledButton.icon(onPressed: onTap, icon: Icon(icon, size: 16), label: Text(label))
+        : OutlinedButton.icon(onPressed: onTap, icon: Icon(icon, size: 16), label: Text(label));
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final c in changes.reversed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(c['status'] == 'approved' ? Icons.check_circle_outline : c['status'] == 'declined' ? Icons.cancel_outlined : Icons.schedule, size: 15,
+                  color: c['status'] == 'approved' ? Colors.green.shade700 : c['status'] == 'declined' ? K.stone600 : Colors.amber.shade800),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '${c['summary'] ?? ''} · ${c['status_label'] ?? ''}${((c['refund_rwf'] as num?) ?? 0) > 0 ? ' · ${rwf(c['refund_rwf'] as num)} ${tr('back to you')}' : ''}${'${c['answer_note'] ?? ''}'.isNotEmpty ? ' (${c['answer_note']})' : ''}',
+                  style: kText(12),
+                ),
+              ),
+            ]),
+          ),
+        if (!_open)
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            if (anyChange) pill(tr('Change my order'), Icons.edit_outlined, () => setState(() => _open = true)),
+            if (addMore) pill(addLabel, Icons.add, () => MarketNav.kitchen(context, order.vendorId)),
+          ])
+        else
+          Panel(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final item in items) () {
+                final change = (item['change'] as Map).cast<String, dynamic>();
+                final mode = change['mode'];
+                final qty = (item['quantity'] as num?)?.toInt() ?? 1;
+                final name = '${item['name'] ?? ''}';
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('$qty× $name', style: kText(13.5, weight: w900), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        if (mode == 'ask') Text('Being made: the kitchen will answer', style: kText(11.5, color: Colors.amber.shade900)),
+                        if (mode == null) Text('${change['reason'] ?? ''}', style: kText(11.5, color: K.stone500)),
+                      ]),
+                    ),
+                    if (mode != null) ...[
+                      if (qty > 1)
+                        IconButton(
+                          tooltip: '${trn('One less')} $name',
+                          onPressed: _busy.isNotEmpty ? null : () => _send(item, qty - 1),
+                          icon: _busy == '${item['id']}:${qty - 1}' ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.remove_circle_outline),
+                        ),
+                      IconButton(
+                        tooltip: '${trn('Remove')} $name',
+                        color: K.red500,
+                        onPressed: _busy.isNotEmpty ? null : () => _send(item, 0),
+                        icon: _busy == '${item['id']}:0' ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.delete_outline),
+                      ),
+                    ],
+                  ]),
+                );
+              }(),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                if (addMore) pill(addLabel, Icons.add, () => MarketNav.kitchen(context, order.vendorId), strong: true),
+                TextButton(onPressed: () => setState(() => _open = false), child: const Text('Done')),
+              ]),
+            ]),
+          ),
+        if (_message != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(_message!, style: kText(12, weight: FontWeight.w700, color: Colors.green.shade800))),
+        if (_error != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(_error!, style: kText(12, weight: FontWeight.w700, color: K.red500))),
+      ]),
+    );
+  }
+}
+
 class _SubstitutionCard extends StatefulWidget {
   const _SubstitutionCard({required this.order, required this.item, required this.onAnswered});
   final CustomerOrder order;

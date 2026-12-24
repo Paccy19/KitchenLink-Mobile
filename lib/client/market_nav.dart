@@ -20,6 +20,7 @@ import 'screens/module_screens.dart';
 import 'screens/order_screen.dart';
 import 'screens/service_screens.dart';
 import 'screens/support_screens.dart';
+import 'screens/table_booking_screens.dart';
 import 'screens/taxi_screens.dart';
 import 'screens/special_delivery_screens.dart';
 import 'widgets/customer_auth_sheet.dart';
@@ -78,6 +79,9 @@ class MarketNav {
   static Future<void> orders(BuildContext context) => _push(context, const OrdersScreen());
 
   static Future<void> wishlist(BuildContext context) => _push(context, const WishlistScreen());
+
+  /// The table bookings made on this phone.
+  static Future<void> tableBookings(BuildContext context) => _push(context, const MyTableBookingsScreen());
 
   static Future<void> profile(BuildContext context) => _push(context, const ProfileScreen());
 
