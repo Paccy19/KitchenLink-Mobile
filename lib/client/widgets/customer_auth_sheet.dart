@@ -19,7 +19,10 @@ import 'password_sign_in.dart';
 /// When the server says the verified phone is an admin's, the admin step
 /// (their email + password) opens instead: it either opens the admin screens
 /// or, if they choose, signs in to the customer account.
-Future<bool> showCustomerSignIn(BuildContext context) async {
+///
+/// [fromHome]: signed in from the header (not to finish something), so a My
+/// Neighbour account starts in My Neighbour, as on the website.
+Future<bool> showCustomerSignIn(BuildContext context, {bool fromHome = false}) async {
   final session = context.read<CustomerSession>();
   final result = await showMarketDialog<Object>(
     context,
@@ -32,7 +35,7 @@ Future<bool> showCustomerSignIn(BuildContext context) async {
     return await openAdminVerification(context, result);
   }
   // A new My Neighbour account starts in My Neighbour (the website's /neighbour/join).
-  if (result == 'neighbour' && context.mounted) {
+  if ((result == 'neighbour' || (result == true && fromHome && session.homeApp == 'neighbour')) && context.mounted) {
     MarketNav.neighbour(context);
     return true;
   }

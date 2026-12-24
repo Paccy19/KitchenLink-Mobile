@@ -169,7 +169,11 @@ class WishlistScreen extends StatelessWidget {
 /// The customer's profile (the website's `/profile`): photo, name, phone and
 /// email, order history, and the saved delivery addresses.
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.myAccounts = false});
+
+  /// "My accounts" from the account menu: opens on that card (the website's
+  /// `/profile#my-accounts`), where Switch account is.
+  final bool myAccounts;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -185,10 +189,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _email = TextEditingController();
   final _code = TextEditingController();
 
+  final _myAccountsKey = GlobalKey();
+
   /// A new phone or email waiting for its code (the old one stays until then).
   _PendingContact? _pending;
   bool _verifying = false;
   String? _verifyError;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.myAccounts) {
+      // After the first frames, so the card is laid out before scrolling to it.
+      Future<void>.delayed(const Duration(milliseconds: 150), () {
+        final target = _myAccountsKey.currentContext;
+        if (mounted && target != null && target.mounted) {
+          Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 300), alignment: 0.05);
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -491,7 +511,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
           const SizedBox(height: 14),
-          const IdentityWorkspacesPanel(),
+          IdentityWorkspacesPanel(key: _myAccountsKey),
           if (_pending != null) ...[
             const SizedBox(height: 14),
             Panel(
@@ -928,7 +948,7 @@ class _IdentityWorkspacesPanelState extends State<IdentityWorkspacesPanel> {
         Row(
           children: [
             Expanded(
-              child: Text('My workspaces', style: kText(15, weight: w900)),
+              child: Text('My accounts', style: kText(15, weight: w900)),
             ),
             IconButton(
               tooltip: 'Refresh workspaces',
@@ -938,7 +958,7 @@ class _IdentityWorkspacesPanelState extends State<IdentityWorkspacesPanel> {
           ],
         ),
         Text(
-          'Use one verified phone number to move between your KitchenLink accounts.',
+          'Everything on your phone number: open any of them without signing in again.',
           style: kText(12, color: K.stone500),
         ),
         const SizedBox(height: 8),

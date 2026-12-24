@@ -232,7 +232,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     Future<bool> customerSignIn() async {
-      final signedIn = await showCustomerSignIn(context);
+      final signedIn = await showCustomerSignIn(context, fromHome: true);
       if (signedIn && mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
@@ -312,6 +312,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       (Icons.chat_bubble_outline_rounded, 'Messages', MarketNav.messages),
                       (Icons.people_alt_outlined, 'My Neighbour', MarketNav.neighbour),
                       (Icons.favorite_border_rounded, 'Saved dishes', MarketNav.wishlist),
+                      (Icons.repeat_rounded, 'My accounts', MarketNav.myAccounts),
                       (Icons.school_outlined, 'My programme applications', MarketNav.myApplications),
                       (Icons.support_agent_rounded, 'Help & Support', (BuildContext c) => MarketNav.support(c)),
                     ].indexed) ...[

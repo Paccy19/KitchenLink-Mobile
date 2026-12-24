@@ -10,18 +10,42 @@ import 'neighbour_api.dart';
 import 'neighbour_screen.dart' show NbPeopleList;
 import 'neighbour_ui.dart';
 
-/// One chat, direct or group (the website's Conversation). Refreshes every
-/// 4 s; opening it marks it read on the server.
-class NbConversationScreen extends StatefulWidget {
+/// One chat on a page of its own (opened from Nearby services). My Neighbour
+/// itself shows [NbConversationView] in its body, like the website.
+class NbConversationScreen extends StatelessWidget {
   const NbConversationScreen({super.key, required this.api, required this.id});
   final NeighbourApi api;
   final String id;
 
   @override
-  State<NbConversationScreen> createState() => _NbConversationScreenState();
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: nbColors(context).surface,
+        body: SafeArea(
+          child: NbConversationView(api: api, id: id, onBack: () => Navigator.of(context).pop(), onClosed: () => Navigator.of(context).pop()),
+        ),
+      );
 }
 
-class _NbConversationScreenState extends State<NbConversationScreen> with NbPolling<NbConversationScreen> {
+/// One chat, direct or group (the website's Conversation): its header (back
+/// on narrow screens, the name, the menu), the messages and the composer. It
+/// sits in the body of whatever shows it. Refreshes every 4 s; opening it
+/// marks it read on the server.
+class NbConversationView extends StatefulWidget {
+  const NbConversationView({super.key, required this.api, required this.id, this.onBack, this.onClosed});
+  final NeighbourApi api;
+  final String id;
+
+  /// Shows the back arrow (narrow screens); wide screens keep the list beside the chat.
+  final VoidCallback? onBack;
+
+  /// After leaving the group: the chat is gone.
+  final VoidCallback? onClosed;
+
+  @override
+  State<NbConversationView> createState() => _NbConversationViewState();
+}
+
+class _NbConversationViewState extends State<NbConversationView> with NbPolling<NbConversationView> {
   final _draft = TextEditingController();
   Json? _conversation;
   List<Json> _latest = [];
@@ -131,7 +155,7 @@ class _NbConversationScreenState extends State<NbConversationScreen> with NbPoll
         case 'leave':
           if (!await nbConfirm(context, tr('Leave this group?'), yes: 'Leave group')) return;
           await api.leaveGroup(widget.id);
-          if (mounted) Navigator.of(context).pop();
+          if (mounted) widget.onClosed?.call();
           return;
         case 'block':
           await api.block(handle);
@@ -145,7 +169,7 @@ class _NbConversationScreenState extends State<NbConversationScreen> with NbPoll
 
   Future<void> _groupInfo() async {
     final left = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => NbGroupInfoScreen(api: api, id: widget.id)));
-    if (left == true && mounted) Navigator.of(context).pop();
+    if (left == true && mounted) widget.onClosed?.call();
   }
 
   Future<void> _report({String? messageId, String? handle, String? name}) async {
@@ -167,13 +191,16 @@ class _NbConversationScreenState extends State<NbConversationScreen> with NbPoll
     final c = nbColors(context);
     final conversation = _conversation;
     if (conversation == null) {
-      return Scaffold(
-        appBar: AppBar(),
-        body: Center(
-          child: _loadError.isEmpty
-              ? const CircularProgressIndicator()
-              : Padding(padding: const EdgeInsets.all(24), child: Text(_loadError, textAlign: TextAlign.center, style: TextStyle(color: c.danger))),
-        ),
+      return Center(
+        child: _loadError.isEmpty
+            ? const CircularProgressIndicator()
+            : Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(_loadError, textAlign: TextAlign.center, style: TextStyle(color: c.danger)),
+                  if (widget.onBack != null) TextButton(onPressed: widget.onBack, child: const Text('Back')),
+                ]),
+              ),
       );
     }
     final isGroup = nbStr(conversation['category']) == 'group';
@@ -193,74 +220,74 @@ class _NbConversationScreenState extends State<NbConversationScreen> with NbPoll
     final messages = _messages.reversed.toList();
     final showOlder = !_noMoreOlder && (_older.isNotEmpty || _hasMoreBefore);
     final canSend = conversation['can_send'] != false;
-    return Scaffold(
-      backgroundColor: c.canvas,
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: InkWell(
-          onTap: isGroup ? _groupInfo : null,
-          child: Row(children: [
-            NbAvatar(name: nbStr(conversation['title']), online: other['online'] == true, group: isGroup, size: 36),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text(nbStr(conversation['title']), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c.ink)),
-                if (subtitle.isNotEmpty)
-                  Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: typing ? c.success : c.inkSecondary, fontWeight: typing ? FontWeight.w600 : FontWeight.w400)),
-              ]),
-            ),
-          ]),
+    final menu = PopupMenuButton<String>(
+      tooltip: tr('More options'),
+      icon: const Icon(Icons.more_vert_rounded),
+      onSelected: (value) => switch (value) {
+        'info' => _groupInfo(),
+        'report' => _report(),
+        _ => _act(value),
+      },
+      itemBuilder: (_) => [
+        if (isGroup) PopupMenuItem(value: 'info', child: _MenuRow(Icons.info_outline_rounded, 'Group info')),
+        PopupMenuItem(
+          value: 'archive',
+          child: conversation['archived'] == true ? _MenuRow(Icons.unarchive_outlined, 'Move back to inbox') : _MenuRow(Icons.archive_outlined, 'Archive'),
         ),
-        actions: [
-          PopupMenuButton<String>(
-            tooltip: tr('More options'),
-            onSelected: (value) => switch (value) {
-              'info' => _groupInfo(),
-              'report' => _report(),
-              _ => _act(value),
-            },
-            itemBuilder: (_) => [
-              if (isGroup) PopupMenuItem(value: 'info', child: _MenuRow(Icons.info_outline_rounded, 'Group info')),
-              PopupMenuItem(
-                value: 'archive',
-                child: conversation['archived'] == true ? _MenuRow(Icons.unarchive_outlined, 'Move back to inbox') : _MenuRow(Icons.archive_outlined, 'Archive'),
-              ),
-              if (isGroup) PopupMenuItem(value: 'leave', child: _MenuRow(Icons.logout_rounded, 'Leave group', danger: true)),
-              if (!isGroup && nbStr(other['handle']).isNotEmpty) ...[
-                PopupMenuItem(value: conversation['blocked_by_me'] == true ? 'unblock' : 'block', child: _MenuRow(Icons.block_rounded, conversation['blocked_by_me'] == true ? 'Unblock' : 'Block')),
-                PopupMenuItem(value: 'report', child: _MenuRow(Icons.flag_outlined, 'Report', danger: true)),
-              ],
-            ],
-          ),
+        if (isGroup) PopupMenuItem(value: 'leave', child: _MenuRow(Icons.logout_rounded, 'Leave group', danger: true)),
+        if (!isGroup && nbStr(other['handle']).isNotEmpty) ...[
+          PopupMenuItem(value: conversation['blocked_by_me'] == true ? 'unblock' : 'block', child: _MenuRow(Icons.block_rounded, conversation['blocked_by_me'] == true ? 'Unblock' : 'Block')),
+          PopupMenuItem(value: 'report', child: _MenuRow(Icons.flag_outlined, 'Report', danger: true)),
         ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: Column(children: [
-          Expanded(
-            child: ListView(
-              reverse: true,
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-              children: [
-                for (final message in messages) _bubble(context, message, isGroup, other),
-                if (messages.isEmpty) Padding(padding: const EdgeInsets.only(top: 24), child: Text('Say hello 👋', textAlign: TextAlign.center, style: KLType.body(c.inkTertiary))),
-                Center(
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(vertical: 8),
-                    constraints: const BoxConstraints(maxWidth: 420),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(color: c.surface, border: Border.all(color: c.line), borderRadius: BorderRadius.circular(12)),
-                    child: Text('Be kind. Never share passwords, payment codes or your PIN.', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: c.inkSecondary)),
-                  ),
-                ),
-                if (showOlder) Center(child: TextButton(onPressed: _loadOlder, child: const Text('Load older messages'))),
-              ],
-            ),
-          ),
-          if (canSend) _composer(context) else _cannotSend(context, conversation),
+      ],
+    );
+    final who = Row(children: [
+      NbAvatar(name: nbStr(conversation['title']), online: other['online'] == true, group: isGroup, size: 40),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text(nbStr(conversation['title']), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: c.ink)),
+          if (subtitle.isNotEmpty)
+            Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: typing ? c.success : c.inkSecondary, fontWeight: typing ? FontWeight.w600 : FontWeight.w400)),
         ]),
       ),
-    );
+    ]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      // The website's chat header: back (narrow screens), who, the menu.
+      Container(
+        decoration: BoxDecoration(color: c.surface, border: Border(bottom: BorderSide(color: c.line))),
+        padding: EdgeInsets.fromLTRB(widget.onBack != null ? 4 : 14, 8, 4, 8),
+        child: Row(children: [
+          if (widget.onBack != null) IconButton(tooltip: tr('Back'), onPressed: widget.onBack, icon: const Icon(Icons.arrow_back_rounded)),
+          Expanded(child: isGroup ? InkWell(onTap: _groupInfo, borderRadius: BorderRadius.circular(12), child: who) : who),
+          menu,
+        ]),
+      ),
+      Expanded(
+        child: ColoredBox(
+          color: KLChat.background(c),
+          child: ListView(
+            reverse: true,
+            padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+            children: [
+              for (final message in messages) _bubble(context, message, isGroup, other),
+              if (messages.isEmpty) Padding(padding: const EdgeInsets.only(top: 24), child: Text('Say hello 👋', textAlign: TextAlign.center, style: KLType.body(c.inkTertiary))),
+              Center(
+                child: Container(
+                  margin: const EdgeInsets.symmetric(vertical: 8),
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(color: c.surface, border: Border.all(color: c.line), borderRadius: BorderRadius.circular(12)),
+                  child: Text('Be kind. Never share passwords, payment codes or your PIN.', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: c.inkSecondary)),
+                ),
+              ),
+              if (showOlder) Center(child: TextButton(onPressed: _loadOlder, child: const Text('Load older messages'))),
+            ],
+          ),
+        ),
+      ),
+      if (canSend) _composer(context) else _cannotSend(context, conversation),
+    ]);
   }
 
   Widget _bubble(BuildContext context, Json message, bool isGroup, Json other) {
@@ -281,19 +308,21 @@ class _NbConversationScreenState extends State<NbConversationScreen> with NbPoll
     final body = nbStr(message['body']);
     final status = nbStr(message['status']);
     final reportHandle = isGroup ? nbStr(author['handle']) : nbStr(other['handle']);
-    final fg = mine ? c.onEspresso : c.ink;
+    final fg = mine ? (c.isDark ? c.onPrimary : Colors.white) : c.ink;
     final bubble = Container(
-      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78),
+      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.8),
       margin: const EdgeInsets.symmetric(vertical: 3),
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
       decoration: BoxDecoration(
-        color: mine ? c.espresso : c.surface,
+        color: mine ? (c.isDark ? c.primary : null) : c.surface,
+        gradient: mine && !c.isDark ? KLChat.mineGradient : null,
         border: mine ? null : Border.all(color: c.line),
+        boxShadow: const [BoxShadow(color: Color(0x0D000000), blurRadius: 2, offset: Offset(0, 1))],
         borderRadius: BorderRadius.only(
-          topLeft: const Radius.circular(18),
-          topRight: const Radius.circular(18),
-          bottomLeft: Radius.circular(mine ? 18 : 6),
-          bottomRight: Radius.circular(mine ? 6 : 18),
+          topLeft: const Radius.circular(16),
+          topRight: const Radius.circular(16),
+          bottomLeft: Radius.circular(mine ? 16 : 6),
+          bottomRight: Radius.circular(mine ? 6 : 16),
         ),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -383,10 +412,31 @@ class _NbConversationScreenState extends State<NbConversationScreen> with NbPoll
             ),
           ),
           const SizedBox(width: 6),
-          IconButton.filled(
-            tooltip: tr('Send message'),
-            onPressed: canSubmit ? _send : null,
-            icon: _sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send_rounded, size: 20),
+          Opacity(
+            opacity: canSubmit || _sending ? 1 : 0.4,
+            child: Material(
+              color: c.isDark ? c.primary : null,
+              borderRadius: BorderRadius.circular(16),
+              child: Ink(
+                decoration: BoxDecoration(gradient: c.isDark ? null : KLChat.mineGradient, borderRadius: BorderRadius.circular(16)),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: canSubmit ? _send : null,
+                  child: Tooltip(
+                    message: tr('Send message'),
+                    child: SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: Center(
+                        child: _sending
+                            ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: c.isDark ? c.onPrimary : Colors.white))
+                            : Icon(Icons.send_rounded, size: 18, color: c.isDark ? c.onPrimary : Colors.white),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ]),
       ]),
@@ -421,7 +471,7 @@ class _MenuRow extends StatelessWidget {
   }
 }
 
-/// Find people from the top bar; picking one opens the chat.
+/// Find people from the top bar; picking one returns that chat to My Neighbour.
 class NbFindPeopleScreen extends StatelessWidget {
   const NbFindPeopleScreen({super.key, required this.api});
   final NeighbourApi api;
@@ -433,7 +483,7 @@ class NbFindPeopleScreen extends StatelessWidget {
         body: NbPeopleList(
           api: api,
           autofocus: true,
-          onOpened: (id) => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => NbConversationScreen(api: api, id: id))),
+          onOpened: (id) async => Navigator.of(context).pop(id),
         ),
       );
 }

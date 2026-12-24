@@ -80,6 +80,9 @@ class MarketNav {
   static Future<void> wishlist(BuildContext context) => _push(context, const WishlistScreen());
 
   static Future<void> profile(BuildContext context) => _push(context, const ProfileScreen());
+
+  /// The account menu's "My accounts" (the website's `/profile#my-accounts`): Switch account is there.
+  static Future<void> myAccounts(BuildContext context) => _push(context, const ProfileScreen(myAccounts: true));
   static Future<void> hostDashboard(BuildContext context, {bool replaceStack = false}) async {
     final route = MaterialPageRoute<void>(builder: (_) => const HostDashboardScreen());
     if (replaceStack) {

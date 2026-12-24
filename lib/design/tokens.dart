@@ -270,3 +270,12 @@ class KLShadow {
       ? const [BoxShadow(color: Color(0x66000000), blurRadius: 30, offset: Offset(0, 12))]
       : const [BoxShadow(color: Color(0x1F2B1206), blurRadius: 30, offset: Offset(0, 12))];
 }
+
+/// Chats, as on the website (My Neighbour): a cream page behind the messages
+/// by day, and my own bubbles in the espresso button gradient (caramel at night).
+class KLChat {
+  static const lightBackground = Color(0xFFFDFAF6);
+  static const mineGradient = LinearGradient(colors: [Color(0xFF2B1206), Color(0xFF481F0D), Color(0xFF200D05)]);
+
+  static Color background(KLColors c) => c.isDark ? c.canvas : lightBackground;
+}

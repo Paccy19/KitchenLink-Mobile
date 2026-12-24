@@ -62,6 +62,9 @@ class CustomerSession extends ChangeNotifier {
   /// The username for password sign-in (empty: none), and whether a password is set.
   String username = '';
   bool hasPassword = false;
+
+  /// `neighbour` for a My Neighbour account: it starts in My Neighbour, like the website.
+  String homeApp = '';
   List<SavedAddress> addresses = [];
 
   /// True after the server signed this customer out (shown once on screen).
@@ -105,6 +108,7 @@ class CustomerSession extends ChangeNotifier {
     pendingPhone = (customer['pending_phone_number'] ?? '').toString();
     username = (customer['username'] ?? '').toString();
     hasPassword = customer['has_password'] == true;
+    homeApp = (customer['home_app'] ?? '').toString();
   }
 
   /// GET /auth/me: the latest name, phone, email and photo.
@@ -380,6 +384,7 @@ class CustomerSession extends ChangeNotifier {
     pendingPhone = '';
     username = '';
     hasPassword = false;
+    homeApp = '';
     addresses = [];
     notifyListeners();
     // Sign the token out on the server too, so a copy of it stops working.

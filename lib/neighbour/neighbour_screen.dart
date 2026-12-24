@@ -36,6 +36,13 @@ class _NeighbourScreenState extends State<NeighbourScreen> {
   String _tab = 'chats';
   bool _autoSwitched = false;
 
+  /// The open chat, shown in the body like the website (`?c=`): in place of
+  /// the list on a phone, beside it on a wide screen.
+  String? _selected;
+
+  /// The website's `md` breakpoint: from here the list and the chat sit side by side.
+  static const _wide = 768.0;
+
   NeighbourApi get api => widget.api;
 
   void _onInboxEmpty() {
@@ -49,83 +56,138 @@ class _NeighbourScreenState extends State<NeighbourScreen> {
         _tab = tab;
       });
 
-  Future<void> _openConversation(String id) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NbConversationScreen(api: api, id: id)));
+  Future<void> _openConversation(String id) async {
+    if (mounted) setState(() => _selected = id);
+  }
+
+  void _closeConversation() => setState(() => _selected = null);
+
+  Future<void> _findPeople() async {
+    final id = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => NbFindPeopleScreen(api: api)));
+    if (id != null && id.isNotEmpty) await _openConversation(id);
+  }
+
+  Widget _conversation(String id, {required bool narrow}) => NbConversationView(
+        key: ValueKey(id),
+        api: api,
+        id: id,
+        onBack: narrow ? _closeConversation : null,
+        onClosed: _closeConversation,
+      );
+
+  Widget _list(BuildContext context) {
+    final c = nbColors(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+          child: Row(children: [
+            for (final (key, label, icon) in const [
+              ('chats', 'Chats', Icons.chat_bubble_outline_rounded),
+              ('people', 'Everyone', Icons.people_outline_rounded),
+              ('groups', 'Groups', Icons.groups_outlined),
+              ('posts', 'Posts', Icons.campaign_outlined),
+            ])
+              Expanded(child: _Tab(label: label, icon: icon, selected: _tab == key, onTap: () => _setTab(key))),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+          child: Material(
+            color: c.warningSoft,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NbServicesScreen(api: api, phone: widget.phone, here: widget.here))),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Row(children: [
+                  Icon(Icons.content_cut_rounded, size: 16, color: c.ink),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('Nearby services: book and pay', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.ink))),
+                  Icon(Icons.chevron_right_rounded, size: 18, color: c.ink),
+                ]),
+              ),
+            ),
+          ),
+        ),
+        Expanded(
+          child: switch (_tab) {
+            'people' => NbPeopleList(api: api, onOpened: _openConversation),
+            'groups' => _GroupsList(api: api, onOpen: _openConversation),
+            'posts' => NbPostsFeed(api: api, onOpened: _openConversation),
+            _ => _Inbox(
+                api: api,
+                onOpen: _openConversation,
+                onOpenLink: widget.onOpenLink,
+                onFind: () => _setTab('people'),
+                onEmpty: _onInboxEmpty,
+              ),
+          },
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = nbColors(context);
-    return Scaffold(
-      backgroundColor: c.canvas,
-      appBar: AppBar(
-        title: const Text('My Neighbour'),
-        actions: [
-          IconButton(
-            tooltip: tr('Find people'),
-            icon: const Icon(Icons.person_add_alt_1_outlined),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NbFindPeopleScreen(api: api))),
-          ),
-          IconButton(
-            tooltip: tr('My Neighbour settings'),
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NbSettingsScreen(api: api))),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-              child: Row(children: [
-                for (final (key, label, icon) in const [
-                  ('chats', 'Chats', Icons.chat_bubble_outline_rounded),
-                  ('people', 'Everyone', Icons.people_outline_rounded),
-                  ('groups', 'Groups', Icons.groups_outlined),
-                  ('posts', 'Posts', Icons.campaign_outlined),
-                ])
-                  Expanded(child: _Tab(label: label, icon: icon, selected: _tab == key, onTap: () => _setTab(key))),
-              ]),
-            ),
-            Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-                child: Material(
-                  color: c.warningSoft,
-                  borderRadius: BorderRadius.circular(12),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NbServicesScreen(api: api, phone: widget.phone, here: widget.here))),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      child: Row(children: [
-                        Icon(Icons.content_cut_rounded, size: 16, color: c.ink),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text('Nearby services: book and pay', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.ink))),
-                        Icon(Icons.chevron_right_rounded, size: 18, color: c.ink),
-                      ]),
-                    ),
-                  ),
-                ),
+    final selected = _selected;
+    return LayoutBuilder(builder: (context, constraints) {
+      final wide = constraints.maxWidth >= _wide;
+      return PopScope(
+        // Back closes an open chat first (a phone shows it in place of the list).
+        canPop: selected == null || wide,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && _selected != null) _closeConversation();
+        },
+        child: Scaffold(
+          backgroundColor: c.canvas,
+          appBar: AppBar(
+            title: const Text('My Neighbour'),
+            actions: [
+              IconButton(tooltip: tr('Find people'), icon: const Icon(Icons.person_add_alt_1_outlined), onPressed: _findPeople),
+              IconButton(
+                tooltip: tr('My Neighbour settings'),
+                icon: const Icon(Icons.settings_outlined),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NbSettingsScreen(api: api))),
               ),
-            Expanded(
-              child: switch (_tab) {
-                'people' => NbPeopleList(api: api, onOpened: _openConversation),
-                'groups' => _GroupsList(api: api, onOpen: _openConversation),
-                'posts' => NbPostsFeed(api: api, onOpened: _openConversation),
-                _ => _Inbox(
-                    api: api,
-                    onOpen: _openConversation,
-                    onOpenLink: widget.onOpenLink,
-                    onFind: () => _setTab('people'),
-                    onEmpty: _onInboxEmpty,
+            ],
+          ),
+          body: SafeArea(
+            top: false,
+            child: wide
+                ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    SizedBox(width: 360, child: _list(context)),
+                    VerticalDivider(width: 1, thickness: 1, color: c.line),
+                    Expanded(
+                      child: ColoredBox(
+                        color: c.surface,
+                        child: selected != null
+                            ? _conversation(selected, narrow: false)
+                            // Wide screens, as on the website: people offering a service beside
+                            // the posts, otherwise the posts so everyone sees them straight away.
+                            : _tab == 'posts'
+                                ? NbPeopleList(api: api, providers: true, onOpened: _openConversation)
+                                : NbPostsFeed(api: api, onOpened: _openConversation),
+                      ),
+                    ),
+                  ])
+                // A phone: the chat takes the list's place in the body; the list keeps
+                // its tab, filter and search for when the person comes back.
+                : IndexedStack(
+                    index: selected == null ? 0 : 1,
+                    sizing: StackFit.expand,
+                    children: [
+                      _list(context),
+                      if (selected != null) ColoredBox(color: c.surface, child: _conversation(selected, narrow: true)) else const SizedBox.shrink(),
+                    ],
                   ),
-              },
-            ),
-          ],
+          ),
         ),
-      ),
-    );
+      );
+    });
   }
 }
 
