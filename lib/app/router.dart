@@ -29,6 +29,18 @@ import '../features/wallet/presentation/wallet_screen.dart';
 import '../features/wallet/presentation/withdraw_screen.dart';
 import '../features/deliveries/deliveries_screen.dart';
 import '../features/bookings/bookings_screen.dart';
+import '../features/ops/cooking_screen.dart';
+import '../features/ops/floor_screens.dart';
+import '../features/ops/packing_screen.dart';
+import '../features/ops/invoices_screen.dart';
+import '../features/ops/reservations_screen.dart';
+import '../features/ops/team_queue_screen.dart';
+import '../features/ops/customers_screen.dart';
+import '../features/ops/departments_screen.dart';
+import '../features/ops/staff_screen.dart';
+import '../features/ops/service_screen.dart';
+import '../features/ops/tables_screen.dart';
+import '../features/ops/take_order_screen.dart';
 import '../features/hosts/hosts_screen.dart';
 import '../features/inbox/team_inbox.dart';
 import '../features/modules/programmes_screen.dart';
@@ -129,6 +141,22 @@ final routerProvider = Provider<GoRouter>((ref) {
       // The kitchen's own couriers, and the optional modules.
       _full('/deliveries', (_, _) => const DeliveriesScreen()),
       _full('/bookings', (_, _) => const BookingsScreen()),
+      // The website's floor and kitchen pages (lib/features/ops/).
+      _full('/cooking', (_, _) => const CookingScreen()),
+      _full('/floor', (_, _) => const FloorScreen()),
+      _full('/my-tables', (_, _) => const MyTablesScreen()),
+      _full('/take-order', (_, state) => TakeOrderScreen(tableId: state.uri.queryParameters['table'])),
+      _full('/service', (_, _) => const ServiceScreen()),
+      _full('/tables', (_, _) => const TablesScreen()),
+      _full('/packing', (_, _) => const PackingScreen()),
+      _full('/reservations', (_, _) => const ReservationsScreen()),
+      _full('/invoices', (_, state) => InvoicesScreen(invoiceId: state.uri.queryParameters['invoice'])),
+      _full('/cashier', (_, _) => const CashierScreen()),
+      _full('/team-queue', (_, _) => const TeamQueueScreen()),
+      _full('/staff', (_, _) => const StaffScreen()),
+      _full('/departments', (_, _) => const DepartmentsScreen()),
+      _full('/activity', (_, _) => const ActivityScreen()),
+      _full('/customers', (_, _) => const CustomersScreen()),
       _full('/hosts', (_, _) => const HostsScreen()),
       _full('/add-business', (_, _) => const RegisterScreen(addToAccount: true)),
       _full('/inbox', (_, _) => const TeamInboxScreen()),

@@ -240,6 +240,36 @@ class MoreScreen extends ConsumerWidget {
                       const <String>{};
                   if (ws == null) return const SizedBox.shrink();
                   final rows = <Widget>[
+                    // The website's floor and kitchen pages, for whoever may open them.
+                    tile(Icons.assignment_turned_in_outlined, 'Team queue', '/team-queue', subtitle: 'Tickets to accept, collect and serve'),
+                    if (ws.canAny(const ['kitchen.view_queue']))
+                      tile(Icons.soup_kitchen_outlined, 'Cooking', '/cooking', badge: ws.count('queue'), subtitle: 'Tickets for your department'),
+                    if (ws.canAny(const ['tables.seat', 'tables.waitlist', 'tables.sessions_view', 'reservations.check_in']))
+                      tile(Icons.grid_view_outlined, 'Floor', '/floor', badge: ws.count('waiting_list'), subtitle: 'Tables, waiting list and arrivals'),
+                    if (ws.canAny(const ['service.view_assigned', 'service.order_for_guests']))
+                      tile(Icons.room_service_outlined, 'My tables', '/my-tables', badge: ws.count('my_tables'), subtitle: 'Your guests, ready items and bills'),
+                    if (ws.canAny(const ['service.order_for_guests']))
+                      tile(Icons.edit_note_outlined, 'Take order', '/take-order', subtitle: 'Order for a guest at their seat'),
+                    if (ws.canAny(const ['service.view_ready', 'service.takeaway', 'service.dine_in', 'delivery.view_orders', 'service.view_assigned', 'service.customer_requests']))
+                      tile(Icons.notifications_active_outlined, 'Service & pickup', '/service', badge: ws.count('ready_orders'), subtitle: 'Collect and serve what is ready'),
+                    if (ws.canAny(const ['tables.view']))
+                      tile(Icons.qr_code_2, 'Tables & QR', '/tables', subtitle: 'Tables, seats and their QR codes'),
+                    if (ws.canAny(const ['packing.view']))
+                      tile(Icons.inventory_2_outlined, 'Packing', '/packing', badge: ws.count('to_pack'), subtitle: 'Takeaway, leftovers and deliveries'),
+                    if (ws.canAny(const ['reservations.view', 'reservations.active_sessions', 'reservations.table_availability']))
+                      tile(Icons.event_note_outlined, 'Reservations', '/reservations', badge: ws.count('bookings_to_confirm'), subtitle: 'Table bookings, free tables, dining now'),
+                    if (ws.canAny(const ['invoices.view', 'invoices.outstanding']))
+                      tile(Icons.receipt_long_outlined, 'Invoices & payments', '/invoices', badge: ws.count('open_invoices'), subtitle: 'Bills, payments and refunds'),
+                    if (ws.canAny(const ['invoices.cashier_sessions', 'invoices.cashier_reports', 'invoices.process_payment', 'invoices.cash']))
+                      tile(Icons.point_of_sale_outlined, 'Cashier till', '/cashier', subtitle: 'Open and close your till'),
+                    if (ws.canAny(const ['customers.view', 'customers.feedback', 'customers.reviews']))
+                      tile(Icons.handshake_outlined, 'Customers', '/customers', subtitle: 'Regulars, loyalty points and feedback'),
+                    if (ws.canAny(const ['staff.view', 'roles.view', 'staff.schedules', 'staff.attendance']))
+                      tile(Icons.badge_outlined, 'Staff & roles', '/staff', subtitle: 'Employees, roles and schedules'),
+                    if (ws.canAny(const ['departments.view']))
+                      tile(Icons.layers_outlined, 'Departments', '/departments', subtitle: 'Kitchen, coffee, bakery… each with its queue'),
+                    if (ws.canAny(const ['audit.kitchen_logs', 'audit.employee_logs', 'audit.financial_logs', 'audit.permission_changes', 'audit.login_history', 'audit.security_events', 'overview.activity_logs', 'staff.view_activity', 'roles.history']))
+                      tile(Icons.history, 'Activity log', '/activity', subtitle: 'Who did what, newest first'),
                     if (ws.seesBookings)
                       tile(
                         Icons.event_available_outlined,

@@ -7,17 +7,45 @@ import '../../core/providers.dart';
 /// What the signed-in person may do in the kitchen and what is waiting for
 /// them (`GET /vendor/workspace`, the website's `useVendor().workspace`).
 class KitchenWorkspace {
-  const KitchenWorkspace({this.isAdmin = true, this.permissions = const {}, this.counts = const {}});
+  const KitchenWorkspace({this.isAdmin = true, this.permissions = const {}, this.counts = const {}, this.grants = const {}, this.departments = const [], this.raw = const {}});
 
   factory KitchenWorkspace.fromJson(Json json) => KitchenWorkspace(
         isAdmin: boolOf(json['is_admin'], true),
         permissions: asJson(json['permissions']).keys.toSet(),
         counts: {for (final e in asJson(json['counts']).entries) e.key: intOf(e.value)},
+        grants: asJson(json['permissions']),
+        departments: asJsonList(json['departments']),
+        raw: json,
       );
 
   final bool isAdmin;
   final Set<String> permissions;
   final Map<String, int> counts;
+
+  /// Each permission's scope: 'all' or the department ids it holds for.
+  final Json grants;
+
+  /// The kitchen's departments (`{id, name, ...}`).
+  final List<Json> departments;
+
+  /// The whole `/vendor/workspace` answer.
+  final Json raw;
+
+  /// The website's `canDo(workspace, permission, departmentId)`.
+  bool canIn(String permission, [String? departmentId]) {
+    if (isAdmin) return true;
+    final grant = grants[permission];
+    if (grant == null || grant == false) return false;
+    if (grant == 'all' || grant == true) return true;
+    if (departmentId == null) return true;
+    return grant is List && grant.contains(departmentId);
+  }
+
+  /// Departments whose [permission] this person holds (all for admins).
+  List<Json> departmentsFor(String permission) => [
+        for (final d in departments)
+          if (isAdmin || grants[permission] == 'all' || (grants[permission] is List && (grants[permission] as List).contains(d['id']))) d,
+      ];
 
   bool can(String permission) => isAdmin || permissions.contains(permission);
   bool canAny(Iterable<String> list) => isAdmin || list.any(permissions.contains);

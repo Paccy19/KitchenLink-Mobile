@@ -137,7 +137,17 @@ The EN / RW switch (marketplace header, "How do you want to sign in?", kitchen M
 - **Customers** (`lib/client/screens/module_screens.dart`): a kitchen page links to its store (products go into the same basket, signed-in only) and its programmes (apply, also without dates: "Next intake"); the account menu has "My programme applications".
 - **Admin**: Operations → Kitchen modules (`lib/screens/pages/modules_page.dart`), answered by the demo server too.
 - **Bookings** (`lib/features/bookings/`, More → Bookings): `GET /vendor/bookings`, tables in use now, table bookings and big events with their exact times.
-- **Team inbox** (`lib/features/inbox/`, More → Team inbox): `/vendor/inbox`, the alerts for the person's role (a new big event, an event tomorrow, a table booking an hour away…) and team messages. `teamAlertProvider` polls it every 15 s and the shell rings for a new one; `appRouteFor` maps the website link in an alert to an app route.
+- **Team inbox** (`lib/features/inbox/`, More → Team inbox): `/vendor/inbox`, the alerts for the person's role (a new big event, an event tomorrow, a table booking an hour away…) and team messages: the website's *Team messages* page, with its Everything / Messages / Alerts filter, "Send a message" (`POST /vendor/inbox`, `notifications.internal`) and "Alerts I get" (staff, `/vendor/inbox/preferences`). `teamAlertProvider` polls it every 15 s and the shell rings for a new one; `appRouteFor` maps the website link in an alert to an app route.
+
+## Kitchen operations pages (`lib/features/ops/`)
+
+The website's floor, money and team pages (`src/pages/vendor/Vendor*Page.jsx`, `kitchenApi.js`), one file per page, shown in More → Work only to whoever the website's menu (`VendorLayout.jsx` `perm`) shows them to:
+- Cooking (`/cooking`), Floor and a table's visit (`/floor`), My tables, Take order (`/take-order?table=`), Service & pickup, Tables & QR (seat balances: `SeatBalancesScreen`), Packing.
+- Team queue (`/team-queue`, the website's *Team inbox* `VendorTeamQueuePage`, `/vendor/team/queue`, for everyone; the buttons are the server's `actions`).
+- Reservations (Bookings / Free tables / Dining now; times are Rwanda time whatever the phone's zone: `rwandaTime`, `pickRwandaDateTime`), Invoices & payments (`/invoices?invoice=`: a payment keeps its `idempotency_key` until the server answers), Cashier till.
+- Staff & roles (employees, the once-shown password, roles from the permission catalogue, schedules; Attendance opens the existing `/attendance`), Departments ("Who makes what"), Activity log, Customers (profile, points, discount, feedback, reviews, message customers).
+- `ops_kit.dart` is their shared kit: `OpsPage` (one GET, polled; a failed background refresh keeps what is shown; `run()` does one write and shows the server's message), `allowed(route)` (the server's `GET /vendor/permissions` routes, the website's `canRoute`), `askText`, `pickOne`, `Segments`, `Note`, `saveDownload`. `KitchenWorkspace.canIn(permission, [departmentId])` is the website's `canDo`.
+- `test/e2e/kitchen_floor_e2e_test.dart`, `kitchen_bills_e2e_test.dart` and `kitchen_team_e2e_test.dart` drive them against a real scratch backend.
 
 ## Groceries and Taxi (the marketplace's other two services)
 
