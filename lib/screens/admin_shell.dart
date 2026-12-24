@@ -196,6 +196,7 @@ class _AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
       'settings/profile' => const ProfileSettingsPage(),
       'settings/rules' => const DeliveryRulesPage(),
       'settings/bank-accounts' => const BankFormatsPage(),
+      'settings/approvals' => const ApprovalSwitchPage(),
       'settings/delivery-fees' => const DeliveryFeesPage(),
       'settings/delivery-timing' => const DeliveryTimingPage(),
       _ => const OverviewPage(),

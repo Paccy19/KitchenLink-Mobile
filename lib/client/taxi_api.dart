@@ -54,7 +54,61 @@ class TaxiApi {
         method: 'POST',
         body: {'seats': seats, 'pickup': ?point(pickup), 'dropoff': ?point(dropoff), 'phone': phone},
       );
-  Future<Json> bookings([String scope = 'active']) => _json('/taxi/bookings${_qs({'scope': scope})}');
+  /// My rides: `scope` active | past | all; `service` ride | taxi | move narrows it.
+  Future<Json> bookings([String scope = 'active', String service = '']) => _json('/taxi/bookings${_qs({'scope': scope, 'service': service})}');
+
+  // TAXI and MOVE IN/OUT hires.
+  /// The trip's price (road km x the vehicle's price per km, plus loaders for a move)
+  /// and the vehicles of that type near the pickup.
+  Future<Json> hireVehicles({required String service, required String kind, required TaxiPlace pickup, required TaxiPlace dropoff, String? when, int? loaders, String? items}) => _json(
+        '/taxi/hire/vehicles',
+        method: 'POST',
+        body: {'service': service, 'kind': kind, 'pickup': place(pickup), 'dropoff': place(dropoff), 'when': ?when, 'loaders': ?loaders, 'items': ?items},
+      );
+  /// Hire one of them: paid in the app like a seat (mobile money prompt to `phone`).
+  Future<Json> hire({
+    required String service,
+    required String kind,
+    required String driverId,
+    required TaxiPlace pickup,
+    required TaxiPlace dropoff,
+    required String phone,
+    String? when,
+    int? loaders,
+    String? items,
+  }) =>
+      _json('/taxi/hire', method: 'POST', body: {
+        'service': service,
+        'kind': kind,
+        'driver_id': driverId,
+        'pickup': place(pickup),
+        'dropoff': place(dropoff),
+        'phone': phone,
+        'when': ?when,
+        'loaders': ?loaders,
+        'items': ?items,
+      });
+  /// TAXI: every taxi near a point, always listed (available, in use, off duty).
+  Future<Json> taxis([({double lat, double lng})? near]) =>
+      _json('/taxi/taxis${_qs(near == null ? const {} : {'latitude': near.lat, 'longitude': near.lng})}');
+  /// MOVE IN/OUT: the three vehicles with what each fits and costs, and the loader price.
+  Future<Json> moveOptions() => _json('/taxi/move/vehicles');
+  /// A move's customer adds a photo of what is moved.
+  Future<Json> itemsPhoto(String bookingId, String name, Uint8List bytes) async {
+    final data = await client.multipart('/taxi/bookings/${_id(bookingId)}/items-photo', fields: const {}, files: {'photo': (name, bytes)});
+    return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
+  }
+  /// Driver: switch Ride / Taxi (cars), set the taxi's stage.
+  Future<Json> updateDriver({String? service, TaxiPlace? stage}) =>
+      _json('/taxi/driver', method: 'PATCH', body: {'service': ?service, if (stage != null) 'stage': place(stage)});
+  /// Driver: accept a move.
+  Future<Json> acceptJourney(String id) => _json('/taxi/journeys/${_id(id)}/accept', method: 'POST', body: <String, dynamic>{});
+  /// Driver: on duty (with the current position) or off duty.
+  Future<Json> setAvailability(bool available, [({double lat, double lng})? position]) => _json(
+        '/taxi/driver/availability',
+        method: 'PUT',
+        body: {'available': available, if (position != null) 'latitude': position.lat, if (position != null) 'longitude': position.lng},
+      );
   Future<Json> booking(String id) => _json('/taxi/bookings/${_id(id)}');
   Future<Json> bookingAction(String id, String action, [Json body = const {}]) => _json('/taxi/bookings/${_id(id)}/$action', method: 'POST', body: body);
   Future<Json> pay(String id, String phone) => _json('/taxi/bookings/${_id(id)}/pay', method: 'POST', body: {'phone': phone});

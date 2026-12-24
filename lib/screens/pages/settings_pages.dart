@@ -823,6 +823,88 @@ class _BankFormatsPageState extends State<BankFormatsPage> with BusyState {
   }
 }
 
+// ---- Admin approval ---------------------------------------------------------
+
+/// The website's ApprovalSwitchCard: switch admin approval on or off. Off (for
+/// testing), new shops and restaurants, hosts, taxi drivers, business-type
+/// changes and finished host events are approved at once, and switching off
+/// approves everything waiting. Withdrawals always wait for an admin. Only the
+/// owner (super admin) can switch it.
+class ApprovalSwitchPage extends StatefulWidget {
+  const ApprovalSwitchPage({super.key});
+
+  @override
+  State<ApprovalSwitchPage> createState() => _ApprovalSwitchPageState();
+}
+
+class _ApprovalSwitchPageState extends State<ApprovalSwitchPage> with BusyState {
+  late final session = context.read<AdminSession>();
+  late final query = Query<Json>(() async => jmap(await session.api.approvalSettings()));
+  Json? released;
+
+  @override
+  void dispose() {
+    query.dispose();
+    super.dispose();
+  }
+
+  Future<void> toggle(bool required) async {
+    await run(() async {
+      final data = jmap(await session.api.saveApprovalSettings({'required': required}));
+      query.data = {'required': data['required'], 'updated_at': data['updated_at']};
+      setState(() => released = data['required'] == true ? null : (data['released'] is Map ? jmap(data['released']) : null));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return QueryView<Json>(
+      query: query,
+      builder: (context, data) {
+        final required = data['required'] == true;
+        final total = released == null ? 0 : released!.values.fold<int>(0, (t, n) => t + (n is num ? n.toInt() : int.tryParse('$n') ?? 0));
+        return PageBody(children: [
+          const PageHeader(title: 'Settings', description: 'Admin approval'),
+          SectionCard(
+            title: 'Admin approval',
+            description: 'Choose whether new accounts wait for an admin to approve them.',
+            action: Icon(Icons.verified_user_outlined, size: 20, color: p.faint),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: spaced([
+              Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                required ? const ToneBadge('Approval is on', tone: Tone.green) : const ToneBadge('Approval is off', tone: Tone.amber),
+                if (data['updated_at'] != null) Text('Last changed ${formatDate(data['updated_at'])}', style: TextStyle(fontSize: 12, color: p.textSecondary)),
+              ]),
+              Text(
+                required
+                    ? 'New shops and restaurants, hosts and taxi drivers wait until an admin approves them.'
+                    : 'New shops and restaurants, hosts and taxi drivers are approved at once, so people can test the system.',
+                style: TextStyle(fontSize: 14, height: 1.45, color: p.textSecondary),
+              ),
+              Text('Withdrawals always wait for an admin.', style: TextStyle(fontSize: 12, color: p.faint)),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: session.isOwner
+                    ? WebButton(
+                        label: busy ? 'Saving…' : required ? 'Turn approval off' : 'Turn approval on',
+                        onPressed: busy ? null : () => toggle(!required),
+                      )
+                    : const ToneBadge('Only the owner can change this'),
+              ),
+              if (actionError != null) ErrorNote(error: actionError),
+              if (released != null)
+                Text(
+                  total == 0 ? 'Nothing was waiting.' : 'Approved $total waiting.',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Tone.green.foreground(context)),
+                ),
+            ], 16)),
+          ),
+        ]);
+      },
+    );
+  }
+}
+
 // ---- Delivery fee by distance ---------------------------------------------
 
 const _minFee = 500;

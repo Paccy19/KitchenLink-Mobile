@@ -1,3 +1,4 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kitchenlink_mobile/root/role_switcher.dart';
@@ -8,6 +9,19 @@ void main() {
     expect(AppRole.parse('vendor'), AppRole.vendor);
     expect(AppRole.parse(null), AppRole.marketplace);
     expect(AppRole.parse('nonsense'), AppRole.marketplace);
+  });
+
+  test('the app opens on the homepage unless the remembered role is still signed in', () async {
+    FlutterSecureStorage.setMockInitialValues({'ofk_app_role': 'driver'});
+    expect(await const RoleStore().read(), AppRole.marketplace);
+    FlutterSecureStorage.setMockInitialValues({'ofk_app_role': 'driver', 'ofk_driver_token': 't'});
+    expect(await const RoleStore().read(), AppRole.driver);
+    FlutterSecureStorage.setMockInitialValues({'ofk_app_role': 'vendor', 'ofk_vendor_token': ''});
+    expect(await const RoleStore().read(), AppRole.marketplace);
+    FlutterSecureStorage.setMockInitialValues({'ofk_app_role': 'admin', 'ofk_admin_token': 'a'});
+    expect(await const RoleStore().read(), AppRole.admin);
+    FlutterSecureStorage.setMockInitialValues({});
+    expect(await const RoleStore().read(), AppRole.marketplace);
   });
 
   Future<List<AppRole>> pumpChooser(WidgetTester tester, {Future<void> Function()? onCustomerSignIn}) async {

@@ -122,6 +122,9 @@ class AdminApi {
   // Banks for withdrawals and each bank's account-number length.
   Future<dynamic> bankFormats() => _get('/admin/settings/banks');
   Future<dynamic> saveBankFormats(Json body) => _put('/admin/settings/banks', body);
+  // Admin approval on or off (owner only). Off: new businesses, hosts and taxi drivers are approved at once.
+  Future<dynamic> approvalSettings() => _get('/admin/settings/approvals');
+  Future<dynamic> saveApprovalSettings(Json body) => _put('/admin/settings/approvals', body);
   // Delivery timing rules (warning / late / automatic reassign), in minutes.
   Future<dynamic> deliveryTiming() => _get('/admin/operations/delivery-timing');
   Future<dynamic> saveDeliveryTiming(Json body) => _put('/admin/operations/delivery-timing', body);

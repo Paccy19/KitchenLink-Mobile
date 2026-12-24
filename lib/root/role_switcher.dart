@@ -25,9 +25,23 @@ class RoleStore {
   static const _key = 'ofk_app_role';
   final FlutterSecureStorage _storage;
 
+  /// Each role's saved sign-in (the same keys its own app reads).
+  static const _tokenKeys = {
+    AppRole.vendor: 'ofk_vendor_token',
+    AppRole.driver: 'ofk_driver_token',
+    AppRole.admin: 'ofk_admin_token',
+  };
+
+  /// The role to open at launch. Like the website, the app opens on the
+  /// homepage: a kitchen, delivery worker or admin goes straight back to their
+  /// screens only while still signed in there, never to a sign-in screen.
   Future<AppRole> read() async {
     try {
-      return AppRole.parse(await _storage.read(key: _key));
+      final role = AppRole.parse(await _storage.read(key: _key));
+      final tokenKey = _tokenKeys[role];
+      if (tokenKey == null) return role;
+      final token = await _storage.read(key: tokenKey);
+      return token == null || token.isEmpty ? AppRole.marketplace : role;
     } catch (_) {
       return AppRole.marketplace;
     }

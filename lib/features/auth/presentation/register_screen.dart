@@ -53,7 +53,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _name = TextEditingController();
   final _description = TextEditingController();
   String? _vendorType;
-  // What the seller sells: 'food' (a kitchen) or 'grocery' (a shop).
+  // What the seller sells: 'food' (a kitchen), 'grocery' (a grocery shop) or
+  // 'shop' (a Marketplace shop: the kitchen store on its own, no kitchen needed).
   String _service = 'food';
   PickedUpload? _banner;
 
@@ -314,24 +315,36 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   Widget _kitchenStep() {
     final allTypes = ref.watch(vendorTypesProvider);
-    final grocery = _service == 'grocery';
-    // Only the chosen service's types: kitchens or grocery shops.
-    final types = allTypes.whenData((list) => list.where((t) => t.service == _service).toList());
+    // A Marketplace shop runs like a grocery shop (products, not a menu).
+    final grocery = _service != 'food';
+    final shop = _service == 'shop';
+    // Only the chosen service's types: kitchens, grocery shops or Marketplace shops.
+    final types = allTypes.whenData((list) => list.where((t) => t.signUpService == _service).toList());
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text('What do you sell?', style: Theme.of(context).textTheme.titleSmall),
       const SizedBox(height: 8),
-      SegmentedButton<String>(
-        showSelectedIcon: false,
-        segments: const [
-          ButtonSegment(value: 'food', icon: Icon(Icons.restaurant_rounded), label: Text('Food (a kitchen)')),
-          ButtonSegment(value: 'grocery', icon: Icon(Icons.shopping_basket_outlined), label: Text('Groceries (a shop)')),
-        ],
-        selected: {_service},
-        onSelectionChanged: (value) => setState(() {
-          if (_service != value.first) _vendorType = null;
-          _service = value.first;
-        }),
-      ),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final (value, icon, label) in const [
+          ('food', Icons.restaurant_rounded, 'Food (a kitchen)'),
+          ('grocery', Icons.shopping_basket_outlined, 'Groceries (a shop)'),
+          ('shop', Icons.shopping_bag_outlined, 'Products (a shop)'),
+        ])
+          ChoiceChip(
+            avatar: Icon(icon, size: 18),
+            label: Text(label),
+            selected: _service == value,
+            showCheckmark: false,
+            onSelected: (_) => setState(() {
+              if (_service != value) _vendorType = null;
+              _service = value;
+            }),
+          ),
+      ]),
+      if (shop)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text('Clothes, phones, beauty, home products and more, sold in the Marketplace.', style: Theme.of(context).textTheme.bodySmall),
+        ),
       const SizedBox(height: 16),
       AppTextField(
         label: grocery ? 'Shop name' : 'Kitchen name',
@@ -357,7 +370,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             for (final type in list) DropdownMenuItem(value: type.code, child: Text(type.label)),
           ],
           onChanged: (value) => setState(() => _vendorType = value),
-          validator: (value) => value == null ? (grocery ? 'Choose your shop type.' : 'Choose your kitchen type.') : null,
+          validator: (value) => value == null ? (shop ? 'Choose the type of shop you run.' : grocery ? 'Choose your shop type.' : 'Choose your kitchen type.') : null,
         ),
       ),
       if (_vendorType != null)

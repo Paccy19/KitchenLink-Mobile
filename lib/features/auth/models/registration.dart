@@ -26,7 +26,7 @@ class RegistrationData {
     this.service = 'food',
   });
 
-  /// What the seller sells: 'food' (a kitchen) or 'grocery' (a shop).
+  /// What the seller sells: 'food' (a kitchen), 'grocery' (a grocery shop) or 'shop' (a Marketplace shop).
   final String service;
   final String name;
   final String ownerName;

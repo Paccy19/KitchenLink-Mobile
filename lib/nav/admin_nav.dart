@@ -57,7 +57,8 @@ class Pages {
   static const settingsFees = AdminPage('settings/delivery-fees', 'Delivery fee by distance', Icons.route_outlined, permission: 'deliveries:read');
   static const settingsTiming = AdminPage('settings/delivery-timing', 'Delivery timing', Icons.timer_outlined, permission: 'deliveries:read');
 
-  static const settings = [settingsProfile, settingsRules, settingsBanks, settingsFees, settingsTiming];
+  static const settingsApprovals = AdminPage('settings/approvals', 'Admin approval', Icons.verified_user_outlined);
+  static const settings = [settingsProfile, settingsRules, settingsBanks, settingsFees, settingsTiming, settingsApprovals];
 
   static const sections = [
     AdminSection('overview', 'Overview', [overview]),

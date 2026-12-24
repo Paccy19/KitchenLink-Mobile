@@ -122,8 +122,8 @@ class CustomerApi {
       _json('/host/partners/${_id(partnershipId)}/decline', method: 'POST', body: <String, dynamic>{});
   Future<Json> hostEvents() => _json('/host/events');
   Future<Json> proposeHostEvent(Json body) => _json('/host/events', method: 'POST', body: body);
-  Future<Json> searchHostPartners(String query) =>
-      _json('/home/search${ApiClient.qs({'q': query})}');
+  /// GET /host/businesses?q= — kitchens, grocery shops and Marketplace shops to partner with.
+  Future<Json> searchHostBusinesses(String query) => _json('/host/businesses${ApiClient.qs({'q': query})}');
   Future<Json> hostEarnings() => _json('/host/earnings');
   Future<Json> hostReferrals() => _json('/host/referrals');
   Future<Json> generateHostReferral(Json body) =>

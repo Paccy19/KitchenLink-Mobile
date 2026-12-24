@@ -939,6 +939,18 @@ class DemoServer {
         s['fees'] = {'ranges': body['ranges'], 'updated_at': _now};
         _log('settings.delivery_fees', 'settings', 'Delivery fee by distance');
         return s['fees'];
+      case 'GET /admin/settings/approvals':
+        return {'required': s['approvals_required'] ?? false, 'updated_at': s['approvals_updated_at']};
+      case 'PUT /admin/settings/approvals':
+        if (body['required'] is! bool) _fail(400, 'Choose on or off.');
+        s['approvals_required'] = body['required'];
+        s['approvals_updated_at'] = _now;
+        _log('settings.approvals', 'settings', 'Admin approval');
+        return {
+          'required': body['required'],
+          'updated_at': _now,
+          'released': {'businesses': 0, 'hosts': 0, 'taxi_drivers': 0, 'type_changes': 0, 'host_events': 0},
+        };
       case 'GET /admin/settings/banks':
         return s['banks'];
       case 'PUT /admin/settings/banks':
