@@ -21,6 +21,7 @@ import 'screens/order_screen.dart';
 import 'screens/service_screens.dart';
 import 'screens/support_screens.dart';
 import 'screens/table_booking_screens.dart';
+import 'screens/table_menu_screen.dart';
 import 'screens/taxi_screens.dart';
 import 'screens/special_delivery_screens.dart';
 import 'widgets/customer_auth_sheet.dart';
@@ -82,6 +83,9 @@ class MarketNav {
 
   /// The table bookings made on this phone.
   static Future<void> tableBookings(BuildContext context) => _push(context, const MyTableBookingsScreen());
+
+  /// Scan a restaurant table's QR code and order from its menu.
+  static Future<void> scanTable(BuildContext context) => scanTableQr(context);
 
   static Future<void> profile(BuildContext context) => _push(context, const ProfileScreen());
 

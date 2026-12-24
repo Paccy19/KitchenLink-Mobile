@@ -69,7 +69,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>KitchenLink uses your location while you are online to offer deliveries near you, and during a delivery so the customer can follow it.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>KitchenLink uses the camera for dish photos, your profile picture and delivery proof photos.</string>
+	<string>KitchenLink uses the camera for dish photos, your profile picture, delivery proof photos and scanning a restaurant table's QR code.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>KitchenLink lets you choose photos for dishes, documents and your profile.</string>
 	<key>LSApplicationQueriesSchemes</key>

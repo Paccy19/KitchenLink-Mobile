@@ -58,4 +58,47 @@ class TableApi {
   /// POST /tables/:token/payments/:id/check — the mobile money result.
   Future<Json> checkPayment(String token, String sessionKey, String paymentId) =>
       _json('/tables/${_id(token)}/payments/${_id(paymentId)}/check', method: 'POST', body: <String, dynamic>{}, sessionKey: sessionKey);
+
+  // ─── The table menu (the website's TableMenuPage, `/menu/:token`) ───
+
+  Map<String, String> _guest(String guestKey) => guestKey.isEmpty ? const {} : {'X-Guest-Key': guestKey};
+
+  /// GET /tables/:token — the kitchen's menu, the table (and seat), ordering rules, departments and promotions.
+  Future<Json> tableMenu(String token) => _json('/tables/${_id(token)}');
+
+  /// POST /tables/:token/session — opens (or reopens with the saved key) the guest's seat session.
+  Future<Json> openSession(String token, String sessionKey) =>
+      _json('/tables/${_id(token)}/session', method: 'POST', body: <String, dynamic>{}, sessionKey: sessionKey);
+
+  /// POST /tables/:token/orders — { guest_name, items: [{ menu_item_id, quantity, option_ids, note }] } → { order, guest_key }.
+  Future<Json> placeOrder(String token, Json body, String sessionKey) => _json('/tables/${_id(token)}/orders', method: 'POST', body: body, sessionKey: sessionKey);
+
+  /// GET /tables/:token/orders/:id — the guest's order, followed with its guest key.
+  Future<Json> tableOrder(String token, String orderId, String guestKey) => _json('/tables/${_id(token)}/orders/${_id(orderId)}', headers: _guest(guestKey));
+
+  /// POST /tables/:token/orders/:id/issues/:issueId/respond — { choice }.
+  Future<Json> respondIssue(String token, String orderId, String issueId, String choice, String guestKey) => _json(
+        '/tables/${_id(token)}/orders/${_id(orderId)}/issues/${_id(issueId)}/respond',
+        method: 'POST',
+        body: {'choice': choice},
+        headers: _guest(guestKey),
+      );
+
+  /// POST /tables/:token/orders/:id/changes — { item_id, quantity } → { order, change_result }.
+  Future<Json> changeItem(String token, String orderId, String itemId, int quantity, String guestKey) => _json(
+        '/tables/${_id(token)}/orders/${_id(orderId)}/changes',
+        method: 'POST',
+        body: {'item_id': itemId, 'quantity': quantity},
+        headers: _guest(guestKey),
+      );
+
+  /// POST /tables/:token/orders/:id/feedback — { rating, comment, is_public }.
+  Future<Json> feedback(String token, String orderId, String guestKey, Json body) =>
+      _json('/tables/${_id(token)}/orders/${_id(orderId)}/feedback', method: 'POST', body: body, headers: _guest(guestKey));
+
+  /// GET /tables/:token/requests — the table's open waiter / bill requests.
+  Future<Json> tableRequests(String token) => _json('/tables/${_id(token)}/requests');
+
+  /// POST /tables/:token/requests — { kind: call_waiter | request_bill }.
+  Future<Json> sendRequest(String token, String kind) => _json('/tables/${_id(token)}/requests', method: 'POST', body: {'kind': kind});
 }

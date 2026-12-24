@@ -14,6 +14,7 @@ import '../client_theme.dart';
 import '../models.dart';
 import '../table_api.dart';
 import '../widgets/market_ui.dart';
+import 'table_menu_screen.dart';
 
 /// Paying at a restaurant table: the website's DineInEntry (typing the table
 /// and seat numbers) and the table menu's "Pay for Others" panel. The guest
@@ -127,6 +128,15 @@ class _TablePayScreenState extends State<TablePayScreen> {
   }
 }
 
+/// Paying a seat opened elsewhere (the table menu's "Pay for Others").
+Future<void> openSeatPayments(BuildContext context, {required String token, required String key, required String table, required int seat}) =>
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (c) => MarketPage(
+        title: 'Pay at the table',
+        body: _SeatPayments(seat: _Seat(token: token, key: key, table: table, seat: seat), onLeave: () => Navigator.of(c).pop()),
+      ),
+    ));
+
 /// "Which seat are you at?": the numbers on the table's sign or sticker.
 class _SeatEntry extends StatefulWidget {
   const _SeatEntry({required this.vendorId, required this.onOpened});
@@ -193,6 +203,8 @@ class _SeatEntryState extends State<_SeatEntry> {
       if (_error != null) ...[const SizedBox(height: 12), Notice(_error!)],
       const SizedBox(height: 16),
       FilledButton(onPressed: _busy ? null : _open, child: Text(_busy ? 'Opening…' : 'Open my seat')),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(onPressed: () => scanTableQr(context), icon: const Icon(Icons.qr_code_scanner, size: 18), label: const Text('Scan the table’s QR code')),
       const SizedBox(height: 24),
       _WaiterAssistance(vendorId: widget.vendorId, onOpened: widget.onOpened),
     ]);
@@ -572,6 +584,12 @@ class _SeatPaymentsState extends State<_SeatPayments> {
           Expanded(child: Text('Table ${widget.seat.table} · Seat ${widget.seat.seat}', style: kText(16, weight: FontWeight.w900))),
           TextButton(onPressed: _busy || _processing ? null : widget.onLeave, child: const Text('Change seat')),
         ]),
+        const SizedBox(height: 4),
+        FilledButton.icon(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TableMenuScreen(token: widget.seat.token, sessionKey: widget.seat.key))),
+          icon: const Icon(Icons.restaurant_menu, size: 18),
+          label: const Text('Order from the menu'),
+        ),
         if (_info != null) ...[const SizedBox(height: 8), Notice(_info!, tone: NoticeTone.success)],
         if (_error != null) ...[const SizedBox(height: 8), Notice(_error!)],
         if (_processing) ...[const SizedBox(height: 8), const Notice('Payment pending: approve the prompt on your phone. Do not send another payment.', tone: NoticeTone.warning)],

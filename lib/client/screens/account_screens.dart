@@ -772,6 +772,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       () => MarketNav.tableBookings(context),
                     ),
                     (
+                      Icons.qr_code_scanner,
+                      'Scan a table QR code',
+                      () => MarketNav.scanTable(context),
+                    ),
+                    (
                       Icons.chat_bubble_outline,
                       'Messages',
                       () => MarketNav.messages(context),
