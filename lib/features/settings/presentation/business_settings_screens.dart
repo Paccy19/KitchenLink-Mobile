@@ -15,6 +15,9 @@ import '../../auth/application/session.dart';
 import '../../auth/models/vendor_account.dart';
 import '../application/settings_providers.dart';
 import '../../../ui/vendor_types.dart' show serviceOfType;
+import '../../../core/providers.dart';
+import '../../workspace/workspace.dart';
+import 'consent_requests_card.dart';
 
 Widget _pendingNote(bool canAct) => canAct
     ? const SizedBox.shrink()
@@ -87,6 +90,12 @@ class _VendorTypeScreenState extends ConsumerState<VendorTypeScreen> {
           ]),
         ),
         const SizedBox(height: 12),
+        // A type KitchenLink proposes: it only changes if the kitchen accepts.
+        ConsentRequestsCard(
+          kind: 'vendor_type',
+          intro: 'KitchenLink suggests listing your kitchen under another type. Your type only changes if you accept.',
+          onAnswered: () => ref.read(sessionProvider.notifier).refreshVendor(),
+        ),
         if (request != null) ...[
           NoteBox(
             title: 'Change requested: ${request.label}',
@@ -265,12 +274,49 @@ class _NationwideScreenState extends ConsumerState<NationwideScreen> {
   final _perKm = TextEditingController();
   bool _filled = false;
   bool _saving = false;
+  bool _stopping = false;
 
   @override
   void dispose() {
     _base.dispose();
     _perKm.dispose();
     super.dispose();
+  }
+
+  /// The kitchen stops taking nationwide orders (`POST /vendor/nationwide/withdraw`); placed orders are kept.
+  Future<void> _stop() async {
+    final note = TextEditingController();
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Stop nationwide orders?'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('New customers far away will no longer be able to order from you. Orders already placed are not affected. To take part again later, KitchenLink has to invite you again.'),
+          const SizedBox(height: 10),
+          TextField(controller: note, maxLength: 300, decoration: InputDecoration(hintText: trn('Why are you stopping? (optional)'))),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep them')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Stop nationwide orders'),
+          ),
+        ],
+      ),
+    );
+    final text = note.text.trim();
+    note.dispose();
+    if (yes != true || !mounted) return;
+    setState(() => _stopping = true);
+    await runAction(
+      context,
+      () => ref.read(apiClientProvider).post('/vendor/nationwide/withdraw', data: {'note': text}),
+      success: 'You stopped taking nationwide orders. Orders already placed stay as they are.',
+    );
+    ref.invalidate(nationwideProvider);
+    ref.invalidate(consentRequestsProvider('nationwide'));
+    if (mounted) setState(() => _stopping = false);
   }
 
   Future<void> _save() async {
@@ -330,6 +376,25 @@ class _NationwideScreenState extends ConsumerState<NationwideScreen> {
                   ],
                 ]),
               ),
+              const SizedBox(height: 12),
+              ConsentRequestsCard(kind: 'nationwide', onAnswered: () => ref.invalidate(nationwideProvider)),
+              if (info.needsReview)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 12),
+                  child: NoteBox(
+                    message: 'Your kitchen takes nationwide orders since before KitchenLink asked kitchens to agree to it. It is optional: keep it, or stop below.',
+                    tone: Tone.warning,
+                  ),
+                ),
+              if (info.enabled && (ref.watch(workspaceProvider).value ?? const KitchenWorkspace()).canIn('settings.kitchen_settings'))
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+                    onPressed: _stopping ? null : _stop,
+                    child: const Text('Stop taking nationwide orders'),
+                  ),
+                ),
               const SectionHeader('Your travel fee'),
               AppTextField(
                 label: 'Base fee (RWF)',

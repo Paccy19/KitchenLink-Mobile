@@ -146,8 +146,10 @@ The website's floor, money and team pages (`src/pages/vendor/Vendor*Page.jsx`, `
 - Team queue (`/team-queue`, the website's *Team inbox* `VendorTeamQueuePage`, `/vendor/team/queue`, for everyone; the buttons are the server's `actions`).
 - Reservations (Bookings / Free tables / Dining now; times are Rwanda time whatever the phone's zone: `rwandaTime`, `pickRwandaDateTime`), Invoices & payments (`/invoices?invoice=`: a payment keeps its `idempotency_key` until the server answers), Cashier till.
 - Staff & roles (employees, the once-shown password, roles from the permission catalogue, schedules; Attendance opens the existing `/attendance`), Departments ("Who makes what"), Activity log, Customers (profile, points, discount, feedback, reviews, message customers).
+- Inventory (`/inventory`: Stock, History, Purchase orders, Suppliers; a grocery shop sees only "Suppliers & purchases", its stock is its products; receiving a purchase order is the only thing that adds its stock), Finance (`/finance`: Profit & loss, Expenses, Money in & out), Reports (`/kitchen-reports`, the website's period reports with PDF / CSV; the Report builder stays `/reports/builder`), Operations settings (`/operations`: each part is sent only when the role may change it, like the website).
+- Kitchen consent: Settings → Kitchen type and Nationwide events show KitchenLink's requests (`ConsentRequestsCard`, Accept / Reject with a note) and "Stop taking nationwide orders" (`POST /vendor/nationwide/withdraw`).
 - `ops_kit.dart` is their shared kit: `OpsPage` (one GET, polled; a failed background refresh keeps what is shown; `run()` does one write and shows the server's message), `allowed(route)` (the server's `GET /vendor/permissions` routes, the website's `canRoute`), `askText`, `pickOne`, `Segments`, `Note`, `saveDownload`. `KitchenWorkspace.canIn(permission, [departmentId])` is the website's `canDo`.
-- `test/e2e/kitchen_floor_e2e_test.dart`, `kitchen_bills_e2e_test.dart` and `kitchen_team_e2e_test.dart` drive them against a real scratch backend.
+- `test/e2e/kitchen_floor_e2e_test.dart`, `kitchen_bills_e2e_test.dart`, `kitchen_team_e2e_test.dart` and `kitchen_money_e2e_test.dart` drive them against a real scratch backend.
 
 ## Groceries and Taxi (the marketplace's other two services)
 

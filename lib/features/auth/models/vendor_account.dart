@@ -263,6 +263,7 @@ class NationwideInfo {
     this.platformDeliveryMaxKm,
     this.baseFeeRange = const [0, 0],
     this.perKmRange = const [0, 0],
+    this.needsReview = false,
   });
 
   factory NationwideInfo.fromJson(Json json) {
@@ -278,6 +279,7 @@ class NationwideInfo {
       platformDeliveryMaxKm: doubleOrNull(json['platform_delivery_max_km']),
       baseFeeRange: range(ranges['base_fee_rwf']),
       perKmRange: range(ranges['per_km_rwf']),
+      needsReview: boolOf(asJson(json['consent'])['needs_review']),
     );
   }
 
@@ -291,6 +293,9 @@ class NationwideInfo {
   final double? platformDeliveryMaxKm;
   final List<int> baseFeeRange;
   final List<int> perKmRange;
+
+  /// Takes nationwide orders since before kitchens were asked to agree (`consent.needs_review`).
+  final bool needsReview;
 }
 
 /// The signed-in kitchen (`GET /vendor/auth/me` → `vendor`).

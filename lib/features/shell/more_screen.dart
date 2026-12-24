@@ -262,12 +262,22 @@ class MoreScreen extends ConsumerWidget {
                       tile(Icons.receipt_long_outlined, 'Invoices & payments', '/invoices', badge: ws.count('open_invoices'), subtitle: 'Bills, payments and refunds'),
                     if (ws.canAny(const ['invoices.cashier_sessions', 'invoices.cashier_reports', 'invoices.process_payment', 'invoices.cash']))
                       tile(Icons.point_of_sale_outlined, 'Cashier till', '/cashier', subtitle: 'Open and close your till'),
+                    if (ws.canAny(const ['finance.expenses_view', 'finance.profit_loss', 'finance.transactions']))
+                      tile(Icons.account_balance_outlined, 'Finance', '/finance', subtitle: 'Expenses, profit and money in & out'),
+                    if (ws.canAny(const ['reports.sales', 'reports.orders', 'reports.products', 'reports.departments', 'reports.employees', 'reports.inventory', 'reports.financial', 'reports.payments', 'reports.customers', 'finance.revenue', 'overview.department_performance', 'overview.financial_summary']))
+                      tile(Icons.bar_chart_outlined, 'Reports', '/kitchen-reports', subtitle: 'Day, week, month and year'),
+                    if (ws.canAny(const ['inventory.view', 'inventory.view_alerts', 'inventory.purchase_orders', 'inventory.receive_deliveries']))
+                      serviceOfType(vendor.vendorType) == 'grocery'
+                          ? tile(Icons.local_shipping_outlined, 'Suppliers & purchases', '/inventory', subtitle: 'Purchase orders and suppliers')
+                          : tile(Icons.warehouse_outlined, 'Inventory', '/inventory', subtitle: 'Stock, purchase orders and suppliers'),
                     if (ws.canAny(const ['customers.view', 'customers.feedback', 'customers.reviews']))
                       tile(Icons.handshake_outlined, 'Customers', '/customers', subtitle: 'Regulars, loyalty points and feedback'),
                     if (ws.canAny(const ['staff.view', 'roles.view', 'staff.schedules', 'staff.attendance']))
                       tile(Icons.badge_outlined, 'Staff & roles', '/staff', subtitle: 'Employees, roles and schedules'),
                     if (ws.canAny(const ['departments.view']))
                       tile(Icons.layers_outlined, 'Departments', '/departments', subtitle: 'Kitchen, coffee, bakery… each with its queue'),
+                    if (ws.canAny(const ['reservations.deposits', 'settings.operational_rules', 'settings.payment_preferences', 'settings.notifications', 'notifications.order_alerts', 'notifications.employee_alerts', 'finance.settings', 'customers.loyalty']))
+                      tile(Icons.tune, 'Operations settings', '/operations', subtitle: 'When guests pay, alerts, loyalty, bookings'),
                     if (ws.canAny(const ['audit.kitchen_logs', 'audit.employee_logs', 'audit.financial_logs', 'audit.permission_changes', 'audit.login_history', 'audit.security_events', 'overview.activity_logs', 'staff.view_activity', 'roles.history']))
                       tile(Icons.history, 'Activity log', '/activity', subtitle: 'Who did what, newest first'),
                     if (ws.seesBookings)

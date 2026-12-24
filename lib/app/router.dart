@@ -36,6 +36,10 @@ import '../features/ops/invoices_screen.dart';
 import '../features/ops/reservations_screen.dart';
 import '../features/ops/team_queue_screen.dart';
 import '../features/ops/customers_screen.dart';
+import '../features/ops/finance_screen.dart';
+import '../features/ops/inventory_screen.dart';
+import '../features/ops/kitchen_reports_screen.dart';
+import '../features/ops/operations_settings_screen.dart';
 import '../features/ops/departments_screen.dart';
 import '../features/ops/staff_screen.dart';
 import '../features/ops/service_screen.dart';
@@ -157,6 +161,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       _full('/departments', (_, _) => const DepartmentsScreen()),
       _full('/activity', (_, _) => const ActivityScreen()),
       _full('/customers', (_, _) => const CustomersScreen()),
+      _full('/inventory', (_, _) => const InventoryScreen()),
+      _full('/finance', (_, _) => const FinanceScreen()),
+      _full('/kitchen-reports', (_, _) => const KitchenReportsScreen()),
+      _full('/operations', (_, _) => const OperationsSettingsScreen()),
       _full('/hosts', (_, _) => const HostsScreen()),
       _full('/add-business', (_, _) => const RegisterScreen(addToAccount: true)),
       _full('/inbox', (_, _) => const TeamInboxScreen()),
