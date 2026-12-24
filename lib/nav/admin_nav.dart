@@ -64,8 +64,8 @@ class Pages {
     AdminSection('overview', 'Overview', [overview]),
     AdminSection('operations', 'Operations', [orders, deliveries, vendors, groceryProducts, drivers, taxi, users, categories, marketCatalog, modules]),
     AdminSection('support', 'Support', [complaints, chats, neighbourReports]),
-    AdminSection('finance', 'Finance', [payments, payouts, refunds, serviceBookings, servicePayouts, books]),
-    AdminSection('reports', 'Reports', [analytics]),
+    // Named and grouped like the website's sidebar: Analytics sits under Money.
+    AdminSection('finance', 'Money', [payments, payouts, refunds, serviceBookings, servicePayouts, books, analytics]),
     AdminSection('owner', 'Owner', [team, platform, audit]),
     AdminSection('account', 'Account', settings),
   ];

@@ -470,13 +470,21 @@ class _Drawer extends StatefulWidget {
 }
 
 class _DrawerState extends State<_Drawer> {
-  // Like the website (`openMenus[item.to] ?? inside`): the Settings dropdown
-  // is open while a settings page is showing, until the admin toggles it.
-  bool? _settingsToggled;
+  // Like the website (`openMenus[key] ?? inside`): every section but Overview
+  // is a dropdown, open while one of its pages is showing, until the admin toggles it.
+  final Map<String, bool> _toggled = {};
 
-  bool get _insideSettings => widget.current.id.startsWith('settings/');
+  static const _sectionIcons = {
+    'operations': Icons.assignment_outlined,
+    'support': Icons.support_agent_outlined,
+    'finance': Icons.payments_outlined,
+    'owner': Icons.workspace_premium_outlined,
+    'account': Icons.settings_outlined,
+  };
 
-  bool get settingsOpen => _settingsToggled ?? _insideSettings;
+  bool _inside(AdminSection section) => section.pages.any((page) => page.id == widget.current.id);
+
+  bool _open(AdminSection section) => _toggled[section.id] ?? _inside(section);
 
   @override
   Widget build(BuildContext context) {
@@ -521,25 +529,15 @@ class _DrawerState extends State<_Drawer> {
               child: ListView(
                 padding: EdgeInsets.zero,
                 children: [
-                  for (final section in widget.sections) ...[
-                    if (section.id != 'overview')
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
-                        child: Text(
-                          section.label.toUpperCase(),
-                          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 0.9, color: AppColors.sidebarMuted),
-                        ),
-                      ),
-                    if (section.id == 'account')
-                      _settingsGroup(section)
-                    else
+                  for (final section in widget.sections)
+                    if (section.id == 'overview')
                       for (final page in section.pages)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 2),
                           child: _NavItem(icon: page.icon, label: page.label, active: page.id == widget.current.id, onTap: () => widget.onSelect(page)),
-                        ),
-                    const SizedBox(height: 14),
-                  ],
+                        )
+                    else
+                      Padding(padding: const EdgeInsets.only(bottom: 2), child: _sectionGroup(section)),
                 ],
               ),
             ),
@@ -617,23 +615,24 @@ class _DrawerState extends State<_Drawer> {
   }
 
   /// "Settings" opens a dropdown; each option is its own page.
-  Widget _settingsGroup(AdminSection section) {
-    final inside = _insideSettings;
+  Widget _sectionGroup(AdminSection section) {
+    final inside = _inside(section);
+    final open = _open(section);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _NavItem(
-          icon: Icons.settings_outlined,
-          label: 'Settings',
-          active: inside && !settingsOpen,
+          icon: _sectionIcons[section.id] ?? Icons.folder_outlined,
+          label: section.label,
+          active: inside && !open,
           trailing: AnimatedRotation(
-            turns: settingsOpen ? 0.5 : 0,
+            turns: open ? 0.5 : 0,
             duration: const Duration(milliseconds: 150),
             child: const Icon(Icons.expand_more, size: 16),
           ),
-          onTap: () => setState(() => _settingsToggled = !settingsOpen),
+          onTap: () => setState(() => _toggled[section.id] = !open),
         ),
-        if (settingsOpen)
+        if (open)
           Container(
             margin: const EdgeInsets.only(left: 22, top: 2),
             padding: const EdgeInsets.only(left: 10),

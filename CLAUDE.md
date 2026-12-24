@@ -101,6 +101,7 @@ It covers the website's delivery worker pages (`src/pages/driver/`, `src/context
 - `AdminSession` (a ChangeNotifier) holds the token and restores it at launch. `lib/screens/admin_app.dart` switches between the splash, `LoginScreen` and `AdminShell`.
 - `lib/api/admin_api.dart` mirrors the website's `src/api/adminApi.js` one for one: the same paths, bodies and query parameters.
 - `lib/nav/admin_nav.dart` maps website notification links (`/admin-dashboard/...`) to the app's pages.
+- The side menu (`_Drawer` in `admin_shell.dart`) is laid out like the website's: Overview, then one dropdown per section of `Pages.sections` (Operations, Support, Money, Owner, Account), open while one of its pages is showing.
 - Pages are in `lib/screens/pages/`, and shared UI (theme, format, validation, vendor types) is in `lib/ui/`.
 - **When you add or change an admin endpoint, update `lib/demo/demo_server.dart` too**, because the admin app runs on it by default.
 

@@ -92,6 +92,9 @@ void main() {
       await settle(tester, 20);
       await tester.tap(find.text('More').last);
       await settle(tester, 10);
+      // The menu's sections are dropdowns: open Operations first.
+      await tester.tap(find.text('Operations').last);
+      await settle(tester, 3);
       final item = find.text('Marketplace catalogue').last;
       await tester.ensureVisible(item);
       await settle(tester, 3);

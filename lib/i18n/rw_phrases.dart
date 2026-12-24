@@ -1242,6 +1242,7 @@ const Map<String, String> rwPhrases = {
   "Gifts, Crafts & Collectibles": "Impano, ubukorikori n’ibyo gukusanya",
   "Give it to…": "Bihe…",
   "Give or take": "Hafi aho",
+  "Give the group a name first (2 letters or more).": "Banza uhe itsinda izina (inyuguti 2 cyangwa zirenga).",
   "Give the product a name.": "Ha igicuruzwa izina.",
   "Give this code to the delivery worker only after you receive your order. Never share it before.": "Iyi kode yihe ugemura gusa umaze kwakira ibyo watumije. Ntuyisangize mbere.",
   "Give to another worker after": "Ha undi nyuma ya",

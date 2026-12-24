@@ -21,6 +21,11 @@ Future<void> settle(WidgetTester tester, [int frames = 15]) async {
 Future<void> openPage(WidgetTester tester, String label) async {
   await tester.tap(find.text('More').last);
   await settle(tester, 10);
+  // The menu's sections are dropdowns: open Operations unless it is open already.
+  if (find.text(label).evaluate().isEmpty) {
+    await tester.tap(find.text('Operations').last);
+    await settle(tester, 3);
+  }
   final item = find.text(label).last;
   await tester.ensureVisible(item);
   await settle(tester, 3);

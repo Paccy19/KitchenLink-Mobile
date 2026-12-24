@@ -593,6 +593,8 @@ class NbNewGroupScreen extends StatefulWidget {
 
 class _NbNewGroupScreenState extends State<NbNewGroupScreen> {
   final _name = TextEditingController();
+  final _nameFocus = FocusNode();
+  bool _nameMissing = false;
   List<Json> _chosen = [];
   bool _busy = false;
   String _error = '';
@@ -600,10 +602,17 @@ class _NbNewGroupScreenState extends State<NbNewGroupScreen> {
   @override
   void dispose() {
     _name.dispose();
+    _nameFocus.dispose();
     super.dispose();
   }
 
   Future<void> _create() async {
+    // Without a name the server refuses the group: say so instead of a dead button.
+    if (_name.text.trim().length < 2) {
+      setState(() => _nameMissing = true);
+      _nameFocus.requestFocus();
+      return;
+    }
     setState(() {
       _busy = true;
       _error = '';
@@ -621,17 +630,22 @@ class _NbNewGroupScreenState extends State<NbNewGroupScreen> {
   @override
   Widget build(BuildContext context) {
     final c = nbColors(context);
-    final ready = _name.text.trim().length >= 2 && !_busy;
     return Scaffold(
       backgroundColor: c.canvas,
       appBar: AppBar(title: const Text('New group')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         TextField(
           controller: _name,
+          focusNode: _nameFocus,
           autofocus: true,
           maxLength: 60,
-          onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(labelText: tr('Group name'), hintText: tr('e.g. Kimironko neighbours')),
+          onChanged: (_) => setState(() => _nameMissing = false),
+          decoration: InputDecoration(
+            labelText: tr('Group name'),
+            hintText: tr('e.g. Kimironko neighbours'),
+            errorText: _nameMissing ? tr('Give the group a name first (2 letters or more).') : null,
+            errorMaxLines: 2,
+          ),
         ),
         const SizedBox(height: 8),
         Text('Add people', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.inkSecondary)),
@@ -645,7 +659,7 @@ class _NbNewGroupScreenState extends State<NbNewGroupScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (_error.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_error, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.danger))),
             FilledButton(
-              onPressed: ready ? _create : null,
+              onPressed: _busy ? null : _create,
               child: Text(_busy
                   ? 'Creating…'
                   : _chosen.isEmpty
