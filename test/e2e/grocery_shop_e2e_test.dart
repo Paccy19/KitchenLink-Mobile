@@ -65,8 +65,11 @@ void main() {
     expect(await tester.until(find.text('Phone Fresh Market'), seconds: 30), isTrue, reason: 'dashboard of THIS shop');
     await tester.tap(find.text('More').last);
     expect(await tester.until(find.text('Shop')), isTrue, reason: 'a grocery shop sees "Shop", not "Store"');
+    // More is a long list: bring the Shop entry on screen before tapping it.
+    await tester.ensureVisible(find.text('Shop'));
+    await tester.settle(rounds: 2);
     await tester.tap(find.text('Shop'));
-    expect(await tester.until(find.text('Orders')), isTrue);
+    expect(await tester.until(find.text('Your products, their stock and your orders. Sell by the piece, the kg or the litre.')), isTrue, reason: 'the Shop screen opened');
     await tester.settle(rounds: 4);
     await tester.tap(find.text('Orders').last);
     expect(await tester.until(find.textContaining('1.5 kg Tomatoes')), isTrue, reason: 'the line is in kilos');
