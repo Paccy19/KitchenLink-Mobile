@@ -8,6 +8,8 @@ import '../core/config/app_config.dart';
 import 'client_theme.dart';
 import 'customer_api.dart';
 import 'table_api.dart';
+import 'table_link.dart';
+import 'screens/table_menu_screen.dart';
 import 'taxi_api.dart';
 import 'customer_session.dart';
 import 'location.dart';
@@ -51,9 +53,53 @@ class KitchenLinkMarketApp extends StatelessWidget {
     final dark = context.watch<MarketTheme>().isDark;
     return _PaletteScope(
       dark: dark,
-      child: MaterialApp(title: 'KitchenLink', debugShowCheckedModeBanner: false, theme: buildClientTheme(dark: dark), home: const HomeScreen()),
+      child: MaterialApp(
+        title: 'KitchenLink',
+        debugShowCheckedModeBanner: false,
+        navigatorKey: _marketNavigator,
+        theme: buildClientTheme(dark: dark),
+        home: const _TableLinkOpener(child: HomeScreen()),
+      ),
     );
   }
+}
+
+final _marketNavigator = GlobalKey<NavigatorState>();
+
+/// Opens a table's menu when its link (`/menu/<token>`) was opened from
+/// outside the app ([TableLinks]), now or while the marketplace is showing.
+class _TableLinkOpener extends StatefulWidget {
+  const _TableLinkOpener({required this.child});
+  final Widget child;
+
+  @override
+  State<_TableLinkOpener> createState() => _TableLinkOpenerState();
+}
+
+class _TableLinkOpenerState extends State<_TableLinkOpener> {
+  @override
+  void initState() {
+    super.initState();
+    TableLinks.pending.addListener(_open);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _open());
+  }
+
+  @override
+  void dispose() {
+    TableLinks.pending.removeListener(_open);
+    super.dispose();
+  }
+
+  void _open() {
+    final token = TableLinks.pending.value;
+    final navigator = _marketNavigator.currentState;
+    if (token == null || navigator == null || !mounted) return;
+    TableLinks.pending.value = null;
+    navigator.push(MaterialPageRoute(builder: (_) => TableMenuScreen(token: token)));
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// The palette ([K]) is read while building, and many widgets are `const`,

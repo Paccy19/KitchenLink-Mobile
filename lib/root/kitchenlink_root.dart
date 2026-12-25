@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/app.dart';
 import '../client/market_app.dart';
+import '../client/table_link.dart';
 import '../driver/app/driver_app.dart';
 import '../screens/admin_app.dart';
 import '../i18n/language.dart';
@@ -13,9 +16,13 @@ import 'role_switcher.dart';
 /// keeps its own sign-in and token, exactly as on the website, and switching
 /// role rebuilds that role's screens from scratch.
 class KitchenLinkRoot extends StatefulWidget {
-  const KitchenLinkRoot({super.key, this.store = const RoleStore()});
+  const KitchenLinkRoot({super.key, this.store = const RoleStore(), this.links});
 
   final RoleStore store;
+
+  /// Links opened from outside the app (`main.dart` passes the phone's).
+  /// A table's `/menu/<token>` link opens its menu in the marketplace.
+  final Stream<Uri>? links;
 
   @override
   State<KitchenLinkRoot> createState() => _KitchenLinkRootState();
@@ -28,12 +35,25 @@ class _KitchenLinkRootState extends State<KitchenLinkRoot> {
   /// The signed-in role visiting the marketplace, if any.
   AppRole? _returnTo;
 
+  StreamSubscription<Uri>? _links;
+
   @override
   void initState() {
     super.initState();
     widget.store.read().then((role) {
-      if (mounted) setState(() => _role = role);
+      if (!mounted) return;
+      setState(() => _role = role);
+      if (TableLinks.pending.value != null) _visitMarketplace();
     });
+    _links = widget.links?.listen((uri) async {
+      if (await TableLinks.open(uri) && mounted) _visitMarketplace();
+    }, onError: (Object _) {});
+  }
+
+  @override
+  void dispose() {
+    _links?.cancel();
+    super.dispose();
   }
 
   void _open(AppRole role) {

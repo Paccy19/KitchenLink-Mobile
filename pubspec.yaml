@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.10.0+17
+version: 1.11.0+18
 
 environment:
   sdk: ^3.10.0
@@ -61,6 +61,8 @@ dependencies:
 
   # Marketplace: scanning a restaurant table's QR code to order from the table menu.
   mobile_scanner: ^7.5.1
+  # Opening a table's /menu/<token> link (its QR code) in the app instead of the browser.
+  app_links: ^7.0.0
 
 dev_dependencies:
   flutter_test:
