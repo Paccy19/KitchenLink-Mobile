@@ -145,6 +145,15 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final phone = _uniquePhone();
+    // This test follows a kitchen waiting for review, so admin approval must be on
+    // (with it off the server approves at once and the app says "Your kitchen is ready").
+    // The server's setting is put back afterwards.
+    final admin = (await tester.runAsync(backend.adminToken))!;
+    final before = (await tester.runAsync(() => backend.ok('GET', '/admin/settings/approvals', token: admin)))!;
+    if (before['required'] != true) {
+      await tester.runAsync(() => backend.ok('PUT', '/admin/settings/approvals', body: {'required': true}, token: admin));
+      addTearDown(() => backend.ok('PUT', '/admin/settings/approvals', body: {'required': before['required']}, token: admin));
+    }
 
     await tester.pumpWidget(_vendorApp(files));
     expect(await tester.until(find.text('Register your kitchen')), isTrue);

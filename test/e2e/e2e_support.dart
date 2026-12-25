@@ -164,8 +164,11 @@ extension E2eTester on WidgetTester {
 
   /// Ends a test cleanly: removes the app and lets idle HTTP keep-alive timers
   /// (created under the test clock by real requests) expire.
+  /// A request a section started in the very last frame (its timeout timer runs on
+  /// the test clock) gets real time to come back first, so no timer is left over.
   Future<void> finish() async {
     await pumpWidget(const SizedBox());
+    await runAsync(() => Future<void>.delayed(const Duration(milliseconds: 600)));
     await pump(const Duration(seconds: 6));
   }
 

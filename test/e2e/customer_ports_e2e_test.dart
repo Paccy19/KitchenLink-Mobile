@@ -161,6 +161,9 @@ void main() {
     await tester.finish();
   });
 
+  // Booking and cancelling share the server's per-network limit (5 in 10 minutes,
+  // BOOKING_RATE_LIMITED: "Too many bookings from this network"), so this test can run
+  // about twice in 10 minutes against one server. Restart the scratch server to reset it.
   testWidgets('kitchen page: book a table for tomorrow, see it, cancel it, and find it in My table bookings', (tester) async {
     final overflows = collectOverflows();
     await start(tester, KitchenScreen(vendorId: vendorId));
