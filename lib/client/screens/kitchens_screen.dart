@@ -56,6 +56,10 @@ class _KitchensScreenState extends State<KitchensScreen> {
   int _request = 0;
 
   List<Category> _categories = [];
+
+  /// Browse categories (Kitchen, Coffee, Bakery…) and the one picked.
+  List<Json> _browse = [];
+  String? _browseCategory;
   List<SpecialEntry>? _specials;
   List<OfferDay>? _offers;
 
@@ -70,7 +74,10 @@ class _KitchensScreenState extends State<KitchensScreen> {
       _loadSpecials();
     } else {
       _api.categories().then((c) => mounted ? setState(() => _categories = c) : null).catchError((_) => null);
-      if (!_events) _reload();
+      if (!_events) {
+        _api.browseCategories().then((c) => mounted ? setState(() => _browse = c) : null).catchError((_) => null);
+        _reload();
+      }
     }
   }
 
@@ -125,6 +132,7 @@ class _KitchensScreenState extends State<KitchensScreen> {
         _location,
         vendorTypes: _types,
         categoryId: _categoryId,
+        browseCategory: _events ? null : _browseCategory,
         sort: _sort,
         page: _page + 1,
         events: _events,
@@ -247,7 +255,7 @@ class _KitchensScreenState extends State<KitchensScreen> {
       }
       return Padding(
         padding: const EdgeInsets.only(bottom: 14),
-        child: VendorCard(vendor: v, media: media, showDistance: _location.isGps, onTap: () => MarketNav.kitchen(context, v.id)),
+        child: VendorCard(vendor: v, media: media, showDistance: _location.isGps, browseCategory: _browseCategory, onTap: () => MarketNav.kitchen(context, v.id)),
       );
     }
 
@@ -312,6 +320,28 @@ class _KitchensScreenState extends State<KitchensScreen> {
               ),
             KitchenTypeFilter(value: _types, onChanged: (types) => _set(() => _types = types)),
             const SizedBox(height: 12),
+            if (!_events && _browse.isNotEmpty) ...[
+              SizedBox(
+                height: 40,
+                child: ListView(scrollDirection: Axis.horizontal, children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(label: const Text('All kitchens'), selected: _browseCategory == null, onSelected: (_) => _set(() => _browseCategory = null)),
+                  ),
+                  for (final c in _browse)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        avatar: Icon(_browseIcon('${c['code']}'), size: 16),
+                        label: Text('${browseCategoryLabel('${c['code']}', '${c['label'] ?? ''}')}${c['vendor_count'] is num ? '  ${c['vendor_count']}' : ''}'),
+                        selected: _browseCategory == c['code'],
+                        onSelected: (_) => _set(() => _browseCategory = _browseCategory == c['code'] ? null : '${c['code']}'),
+                      ),
+                    ),
+                ]),
+              ),
+              const SizedBox(height: 12),
+            ],
             if (_categories.isNotEmpty) ...[
               CategoryBar(
                 categories: _categories,
@@ -541,3 +571,14 @@ class _EventVendorCard extends StatelessWidget {
     );
   }
 }
+
+/// The icon of a browse category (the website's browseCategoryIcon).
+IconData _browseIcon(String code) =>
+    const {
+      'coffee': Icons.coffee_outlined,
+      'bakery': Icons.bakery_dining_outlined,
+      'juice_bar': Icons.local_drink_outlined,
+      'bar': Icons.wine_bar_outlined,
+      'desserts': Icons.icecream_outlined,
+    }[code] ??
+    Icons.restaurant;

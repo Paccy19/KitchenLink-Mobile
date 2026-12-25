@@ -53,6 +53,9 @@ class ClientLocation extends ChangeNotifier {
   LocationSource source = LocationSource.defaultCentre;
   LocationStatus status = LocationStatus.idle;
   int? accuracyM;
+
+  /// When the phone last measured the position (null for a saved or chosen place).
+  DateTime? fixedAt;
   bool primerOpen = false;
   bool restored = false;
 
@@ -133,6 +136,7 @@ class ClientLocation extends ChangeNotifier {
     lat = position.lat;
     lng = position.lng;
     accuracyM = position.accuracyM?.round();
+    fixedAt = DateTime.now();
     label = 'Your current location';
     source = LocationSource.gps;
     status = LocationStatus.idle;
@@ -144,3 +148,31 @@ class ClientLocation extends ChangeNotifier {
 
 /// True when this build can read the device position.
 bool get gpsAvailable => gpsSupported;
+
+/// Sends a signed-in customer's measured position to the server
+/// (`PUT /auth/me/location`, the website's LocationContext report), which
+/// admins see on the customer's profile. Only fresh GPS fixes are sent,
+/// never a saved or chosen neighbourhood.
+class LocationReporter {
+  LocationReporter(this.location, this.isSignedIn, this.send) {
+    location.addListener(_check);
+  }
+
+  final ClientLocation location;
+  final bool Function() isSignedIn;
+  final Future<void> Function(double lat, double lng, int? accuracyM) send;
+  DateTime? _sent;
+
+  /// Call when the sign-in changes: a fix taken just before signing in is sent too.
+  void check() => _check();
+
+  void _check() {
+    final at = location.fixedAt;
+    if (at == null || !location.isGps || !isSignedIn() || at == _sent) return;
+    if (DateTime.now().difference(at) > const Duration(minutes: 2)) return;
+    _sent = at;
+    send(location.lat, location.lng, location.accuracyM).catchError((_) {});
+  }
+
+  void dispose() => location.removeListener(_check);
+}

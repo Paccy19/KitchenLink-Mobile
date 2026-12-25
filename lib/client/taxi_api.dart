@@ -119,6 +119,9 @@ class TaxiApi {
   Future<Json> messages(String id) => _json('/taxi/bookings/${_id(id)}/messages');
   Future<Json> sendMessage(String id, String body) => _json('/taxi/bookings/${_id(id)}/messages', method: 'POST', body: {'body': body});
   Future<Json> share(String id) => _json('/taxi/bookings/${_id(id)}/share', method: 'POST', body: <String, dynamic>{});
+
+  /// GET /taxi/shared/:token — a ride someone shared (public): driver, car, where it is now.
+  Future<Json> shared(String token) => _json('/taxi/shared/${_id(token)}');
   Future<Json> sos(String id, String details) => _json('/taxi/bookings/${_id(id)}/sos', method: 'POST', body: {'details': details});
   Future<Json> report(String bookingId, String category, String details) =>
       _json('/taxi/reports', method: 'POST', body: {'booking_id': bookingId, 'category': category, 'details': details});

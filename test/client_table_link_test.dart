@@ -4,7 +4,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kitchenlink_mobile/client/location.dart';
 import 'package:kitchenlink_mobile/client/screens/table_menu_screen.dart';
+import 'package:kitchenlink_mobile/client/screens/taxi_shared_screen.dart';
 import 'package:kitchenlink_mobile/client/table_link.dart';
 import 'package:kitchenlink_mobile/root/kitchenlink_root.dart';
 
@@ -45,6 +47,42 @@ void main() {
     expect(await TableLinks.open(Uri.parse('https://igikoni.online/menu/abc')), isTrue);
     expect(TableLinks.pending.value, 'abc');
     TableLinks.pending.value = null;
+  });
+
+  test('a shared taxi ride link is taken too', () async {
+    expect(sharedRideTokenFromUrl('https://igikoni.online/taxi/shared/abcDEF123_-xyz4567890'), 'abcDEF123_-xyz4567890');
+    expect(sharedRideTokenFromUrl('https://igikoni.online/shared/x'), isNull);
+    expect(await TableLinks.open(Uri.parse('https://igikoni.online/taxi/shared/tok-1')), isTrue);
+    expect(TableLinks.pendingRide.value, 'tok-1');
+    expect(TableLinks.pending.value, isNull);
+    TableLinks.pendingRide.value = null;
+  });
+
+  test('a fresh GPS fix of a signed-in customer is sent once; a chosen place never', () {
+    final location = ClientLocation();
+    var signedIn = false;
+    final sent = <(double, double, int?)>[];
+    final reporter = LocationReporter(location, () => signedIn, (lat, lng, acc) async => sent.add((lat, lng, acc)));
+    addTearDown(reporter.dispose);
+
+    location.lat = -1.95;
+    location.lng = 30.06;
+    location.accuracyM = 12;
+    location.source = LocationSource.gps;
+    location.fixedAt = DateTime.now();
+    location.notifyListeners();
+    expect(sent, isEmpty, reason: 'not signed in');
+
+    signedIn = true;
+    reporter.check();
+    expect(sent, [(-1.95, 30.06, 12)], reason: 'sent after signing in');
+    location.notifyListeners();
+    expect(sent.length, 1, reason: 'the same fix is not sent twice');
+
+    location.source = LocationSource.manual;
+    location.fixedAt = DateTime.now().add(const Duration(seconds: 1));
+    location.notifyListeners();
+    expect(sent.length, 1, reason: 'a picked neighbourhood is not the customer’s position');
   });
 
   for (final (who, stored) in [

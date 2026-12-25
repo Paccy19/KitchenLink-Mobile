@@ -688,6 +688,15 @@ class _HomeScreenState extends State<HomeScreen> {
             for (final v in _allVendors.data!.vendors)
               VendorCard(vendor: v, media: _api.media, showDistance: _location.isGps, onTap: () => MarketNav.kitchen(context, v.id)),
           ], gap: 16),
+
+        // All dishes: every dish from every kitchen, with category chips and a sort.
+        const SizedBox(height: gap),
+        _AllDishes(
+          api: _api,
+          categories: categories,
+          grid: (cards) => _columns(width, cards),
+          onOpen: _openDish,
+        ),
       ],
     );
   }
@@ -951,4 +960,137 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     ),
   );
+}
+
+/// "All dishes" on the homepage (the website's AllDishes): every dish from
+/// every kitchen, 8 at a time from `GET /home/dishes`, with category chips
+/// and a sort. "Load more dishes" fetches the next page; a new chip or sort
+/// starts again from the first page.
+class _AllDishes extends StatefulWidget {
+  const _AllDishes({required this.api, required this.categories, required this.grid, required this.onOpen});
+  final CustomerApi api;
+  final List<Category> categories;
+  final Widget Function(List<Widget> cards) grid;
+  final void Function(Dish dish) onOpen;
+
+  @override
+  State<_AllDishes> createState() => _AllDishesState();
+}
+
+class _AllDishesState extends State<_AllDishes> {
+  static const _sorts = {
+    'recommended': 'Recommended',
+    'price_asc': 'Price: low to high',
+    'price_desc': 'Price: high to low',
+    'rating': 'Rating',
+    'delivery_time': 'Delivery time',
+  };
+
+  String? _category;
+  String _sort = 'recommended';
+  List<Dish> _dishes = [];
+  int _total = 0;
+  int _page = 0;
+  bool _hasMore = false;
+  bool _loading = false;
+  Object? _error;
+  int _request = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load(reset: true);
+  }
+
+  Future<void> _load({bool reset = false}) async {
+    final request = ++_request;
+    final page = reset ? 1 : _page + 1;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final result = await widget.api.dishes(page: page, categoryId: _category, sort: _sort);
+      if (!mounted || request != _request) return;
+      setState(() {
+        _dishes = reset ? result.dishes : [..._dishes, ...result.dishes];
+        _total = result.total;
+        _page = page;
+        _hasMore = result.hasMore;
+      });
+    } catch (e) {
+      if (mounted && request == _request) setState(() => _error = e);
+    } finally {
+      if (mounted && request == _request) setState(() => _loading = false);
+    }
+  }
+
+  void _choose({String? category, String? sort, bool keepCategory = true}) {
+    setState(() {
+      if (!keepCategory) _category = category;
+      if (sort != null) _sort = sort;
+    });
+    _load(reset: true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final chips = [(id: null as String?, name: 'All'), for (final c in widget.categories) (id: c.id as String?, name: c.name)];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Expanded(
+          child: SectionHeader(
+            title: 'All dishes',
+            subtitle: '${tr('Everything on the menu from every kitchen')}${_page > 0 ? ' · $_total ${_total == 1 ? tr('dish') : tr('dishes')}' : ''}',
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: PopupMenuButton<String>(
+            tooltip: trn('Sort dishes'),
+            initialValue: _sort,
+            onSelected: (v) => _choose(sort: v),
+            itemBuilder: (_) => [for (final e in _sorts.entries) PopupMenuItem(value: e.key, child: Text(e.value))],
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(_sorts[_sort]!, style: kText(13, weight: FontWeight.w800)),
+              const Icon(Icons.expand_more_rounded, size: 18),
+            ]),
+          ),
+        ),
+      ]),
+      SizedBox(
+        height: 40,
+        child: ListView(scrollDirection: Axis.horizontal, children: [
+          for (final chip in chips)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(label: Text(chip.name), selected: _category == chip.id, onSelected: (_) => _choose(category: chip.id, keepCategory: false)),
+            ),
+        ]),
+      ),
+      const SizedBox(height: 12),
+      if (_error != null && _dishes.isEmpty)
+        ErrorCard(onRetry: () => _load(reset: true), retrying: _loading)
+      else if (_loading && _page == 0)
+        widget.grid(const [DishCardSkeleton(), DishCardSkeleton(), DishCardSkeleton(), DishCardSkeleton()])
+      else if (_dishes.isEmpty)
+        const EmptyCard(icon: Icons.restaurant_menu, title: 'No dishes in this category yet', message: 'Pick another category to see more dishes.')
+      else ...[
+        Opacity(
+          opacity: _loading && _page > 0 && _dishes.length <= 8 ? 0.5 : 1,
+          child: widget.grid([for (final d in _dishes) DishGridCard(dish: d, media: widget.api.media, onTap: () => widget.onOpen(d))]),
+        ),
+        if (_hasMore || (_error != null))
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Center(
+              child: OutlinedButton(
+                onPressed: _loading ? null : () => _load(),
+                child: Text(_loading ? 'Loading…' : (_error != null ? 'Try again' : 'Load more dishes')),
+              ),
+            ),
+          ),
+      ],
+    ]);
+  }
 }

@@ -4,19 +4,29 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'screens/table_menu_screen.dart' show tableTokenFromQr;
+import 'screens/taxi_shared_screen.dart' show sharedRideTokenFromUrl;
 
-/// A table's link (`https://igikoni.online/menu/<token>`, what its QR code
-/// holds) opened from outside the app: the root ([KitchenLinkRoot]) hands
-/// the token here and the marketplace opens that table's menu.
+/// Website links opened from outside the app: a table's menu
+/// (`https://igikoni.online/menu/<token>`, what its QR code holds) and a
+/// shared taxi ride (`/taxi/shared/<token>`). The root ([KitchenLinkRoot])
+/// hands the link here and the marketplace opens the matching screen.
 class TableLinks {
   TableLinks._();
 
   /// The table token waiting to be opened by the marketplace.
   static final ValueNotifier<String?> pending = ValueNotifier(null);
 
+  /// The shared ride token waiting to be opened by the marketplace.
+  static final ValueNotifier<String?> pendingRide = ValueNotifier(null);
+
   /// Takes a link opened from outside the app. Returns false for any link
-  /// that is not a table's menu.
+  /// the app has no screen for.
   static Future<bool> open(Uri uri) async {
+    final ride = sharedRideTokenFromUrl(uri.toString());
+    if (ride != null) {
+      pendingRide.value = ride;
+      return true;
+    }
     final token = tableTokenFromQr(uri.toString());
     if (token == null) return false;
     await importKept(token, uri.fragment);

@@ -36,7 +36,8 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
             <!-- A restaurant table's QR code (https://igikoni.online/menu/<token>)
-                 opens the table menu in the app (lib/client/table_link.dart).
+                 opens the table menu in the app, and a shared taxi ride
+                 (/taxi/shared/<token>) its live view (lib/client/table_link.dart).
                  Android checks https://igikoni.online/.well-known/assetlinks.json
                  (the website's public/.well-known/assetlinks.json), which must list
                  the certificate this APK is signed with. Only the bare domain:
@@ -49,6 +50,7 @@
                 <data android:scheme="https"/>
                 <data android:host="igikoni.online"/>
                 <data android:pathPrefix="/menu/"/>
+                <data android:pathPrefix="/taxi/shared/"/>
             </intent-filter>
             <!-- Links are handled by app_links (lib/main.dart), not Flutter's
                  own deep linking, which would hand them to whichever role's

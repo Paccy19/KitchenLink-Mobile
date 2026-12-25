@@ -37,6 +37,23 @@ class CustomerApi {
 
   String? _types(List<String> types) => types.isEmpty ? null : types.join(',');
 
+  /// PUT /auth/me/location — the signed-in customer's measured position.
+  Future<void> reportLocation(double lat, double lng, int? accuracyM) async {
+    await client.request('/auth/me/location', method: 'PUT', body: {'latitude': lat, 'longitude': lng, 'accuracy_m': ?accuracyM});
+  }
+
+  /// GET /home/dishes — every dish from every kitchen, one page at a time
+  /// (`category`, `sort`: recommended | price_asc | price_desc | rating | delivery_time).
+  Future<({List<Dish> dishes, int total, bool hasMore})> dishes({int page = 1, int limit = 8, String? categoryId, String sort = 'recommended'}) async {
+    final data = await client.request('/home/dishes${ApiClient.qs({'page': page, 'limit': limit, 'category': categoryId, 'sort': sort})}');
+    final meta = data is Map && data['meta'] is Map ? (data['meta'] as Map) : const {};
+    return (
+      dishes: pickList(data, ['dishes']).map(Dish.fromJson).toList(),
+      total: meta['total'] is num ? (meta['total'] as num).round() : 0,
+      hasMore: meta['has_more'] == true,
+    );
+  }
+
   /// GET /home/feed — categories, featured kitchens and popular dishes.
   Future<HomeFeed> feed(ClientLocation location, List<String> vendorTypes) async {
     final data = await client.request('/home/feed${ApiClient.qs({..._where(location, withLabel: true), 'vendor_type': _types(vendorTypes)})}');
@@ -139,6 +156,9 @@ class CustomerApi {
   Future<DeliveryQuote> deliveryQuote(String vendorId, double lat, double lng) async =>
       DeliveryQuote.fromJson(await client.request('/vendors/${_id(vendorId)}/delivery-quote${ApiClient.qs({'lat': lat, 'lng': lng})}'));
 
+  /// GET /vendors/categories — what customers browse kitchens by, with counts.
+  Future<List<Json>> browseCategories() async => pickList(await client.request('/vendors/categories'), ['categories']);
+
   /// GET /home/services — Food, Groceries and Taxi, with whether each is open.
   Future<List<Json>> services() async => pickList(await client.request('/home/services'), ['services']);
 
@@ -147,6 +167,8 @@ class CustomerApi {
     ClientLocation location, {
     List<String> vendorTypes = const [],
     String? categoryId,
+    // A browse category code ('bakery'…): main type OR an active department.
+    String? browseCategory,
     String sort = 'distance',
     int page = 1,
     int limit = 9,
@@ -159,6 +181,7 @@ class CustomerApi {
         ..._where(location),
         'service': service == 'food' ? null : service,
         'category_id': categoryId,
+        'category': browseCategory,
         'vendor_type': _types(vendorTypes),
         'events': events ? 1 : null,
         'guests': events ? guests : null,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' hide Text;
+import '../../i18n/language.dart';
 import '../../i18n/kl_text.dart';
 
 import '../../design/motion.dart';
@@ -165,7 +166,7 @@ Widget _shade(List<double> stops, List<Color> colors) => Positioned.fill(
 /// A kitchen: its photo (rating, delivery and "near you" over it, a veil
 /// when closed), then name, type and area, and prep time and delivery fee.
 class VendorCard extends StatelessWidget {
-  const VendorCard({super.key, required this.vendor, required this.media, required this.onTap, this.tile = false, this.showDistance = false});
+  const VendorCard({super.key, required this.vendor, required this.media, required this.onTap, this.tile = false, this.showDistance = false, this.browseCategory});
 
   final Vendor vendor;
   final MediaResolver media;
@@ -174,6 +175,9 @@ class VendorCard extends StatelessWidget {
   /// In a sideways row: 280 wide, no description.
   final bool tile;
   final bool showDistance;
+
+  /// The browse category the list is filtered by ("Also has Bakery").
+  final String? browseCategory;
 
   @override
   Widget build(BuildContext context) {
@@ -276,6 +280,27 @@ class VendorCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: kText(12.5, color: K.stone500),
                   ),
+                  if (vendor.matchedByDepartment && browseCategory != null) ...[
+                    const SizedBox(height: 4),
+                    Text('${tr('Also has')} ${tr(browseCategoryLabel(browseCategory!))}', style: kText(11.5, weight: FontWeight.w800, color: K.brown500)),
+                  ],
+                  if (vendor.extraOfferings.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Wrap(spacing: 4, runSpacing: 4, children: [
+                      for (final code in vendor.extraOfferings.take(2))
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(color: K.page, border: Border.all(color: K.stone200), borderRadius: BorderRadius.circular(99)),
+                          child: Text(browseCategoryLabel(code), style: kText(10.5, weight: FontWeight.w800, color: K.brown700)),
+                        ),
+                      if (vendor.extraOfferings.length > 2)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(color: K.stone100, borderRadius: BorderRadius.circular(99)),
+                          child: Text('+${vendor.extraOfferings.length - 2}', style: kText(10.5, weight: FontWeight.w800, color: K.stone500)),
+                        ),
+                    ]),
+                  ],
                   if (!tile && vendor.description.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(

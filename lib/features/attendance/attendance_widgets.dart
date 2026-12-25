@@ -6,6 +6,8 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/components.dart';
 import '../../core/widgets/feedback.dart';
+import '../ops/attendance_more.dart';
+import '../ops/ops_kit.dart' show Segments, workspaceProvider;
 import 'attendance_repository.dart';
 
 Tone _inTone(String status) => switch (status) {
@@ -161,6 +163,9 @@ class AttendanceScreen extends ConsumerStatefulWidget {
 class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
   String? _busy;
 
+  /// Today / Register / Regular hours, like the website's attendance tab.
+  String _view = 'today';
+
   Future<void> _clock(BoardRow row, bool clockIn) async {
     if (_busy != null) return;
     setState(() => _busy = row.staffId);
@@ -180,160 +185,199 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final board = ref.watch(attendanceBoardProvider);
+    final canSchedule =
+        ref.watch(workspaceProvider).value?.canIn('staff.schedules') ?? false;
+    final views = {
+      'today': 'Today',
+      'register': 'Register',
+      if (canSchedule) 'hours': 'Regular hours',
+    };
+    final view = views.containsKey(_view) ? _view : 'today';
     return Scaffold(
-      appBar: AppBar(title: const Text('Attendance today')),
-      body: board.when(
-        loading: () => const SkeletonList(count: 4, height: 96),
-        error: (error, _) => ErrorState(
-          error: error,
-          onRetry: () => ref.invalidate(attendanceBoardProvider),
-        ),
-        data: (data) => RefreshIndicator(
-          onRefresh: () async => ref.invalidate(attendanceBoardProvider),
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  StatusChip(
-                    label: 'Scheduled ${data.counts['scheduled'] ?? 0}',
-                    tone: Tone.neutral,
-                  ),
-                  StatusChip(
-                    label: 'Working ${data.counts['working'] ?? 0}',
-                    tone: Tone.success,
-                  ),
-                  StatusChip(
-                    label: 'Late ${data.counts['late'] ?? 0}',
-                    tone: (data.counts['late'] ?? 0) > 0
-                        ? Tone.danger
-                        : Tone.neutral,
-                  ),
-                  StatusChip(
-                    label: 'Not in ${data.counts['absent'] ?? 0}',
-                    tone: (data.counts['absent'] ?? 0) > 0
-                        ? Tone.warning
-                        : Tone.neutral,
-                  ),
-                ],
+      appBar: AppBar(
+        title: Text(view == 'today' ? 'Attendance today' : 'Attendance'),
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: SizedBox(
+              width: double.infinity,
+              child: Segments<String>(
+                value: view,
+                options: views,
+                onChanged: (v) => setState(() => _view = v),
               ),
-              const SizedBox(height: 12),
-              if (data.rows.isEmpty)
-                const EmptyState(
-                  icon: Icons.groups_outlined,
-                  title: 'No team members yet',
+            ),
+          ),
+          Expanded(
+            child: view == 'register'
+                ? const AttendanceRegister()
+                : view == 'hours'
+                ? const RegularHours()
+                : _today(context, theme, board),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _today(
+    BuildContext context,
+    ThemeData theme,
+    AsyncValue<AttendanceBoard> board,
+  ) {
+    return board.when(
+      loading: () => const SkeletonList(count: 4, height: 96),
+      error: (error, _) => ErrorState(
+        error: error,
+        onRetry: () => ref.invalidate(attendanceBoardProvider),
+      ),
+      data: (data) => RefreshIndicator(
+        onRefresh: () async => ref.invalidate(attendanceBoardProvider),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                StatusChip(
+                  label: 'Scheduled ${data.counts['scheduled'] ?? 0}',
+                  tone: Tone.neutral,
                 ),
-              for (final row in data.rows) ...[
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  row.name,
-                                  style: theme.textTheme.titleMedium,
-                                ),
-                                if (row.roles.isNotEmpty)
-                                  Text(
-                                    row.roles.join(', '),
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          StatusChip(
-                            label: row.statusLabel,
-                            tone: _statusTone(row.status),
-                            dense: true,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Scheduled ${_span(row.expected)}',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      for (final e in row.entries)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
+                StatusChip(
+                  label: 'Working ${data.counts['working'] ?? 0}',
+                  tone: Tone.success,
+                ),
+                StatusChip(
+                  label: 'Late ${data.counts['late'] ?? 0}',
+                  tone: (data.counts['late'] ?? 0) > 0
+                      ? Tone.danger
+                      : Tone.neutral,
+                ),
+                StatusChip(
+                  label: 'Not in ${data.counts['absent'] ?? 0}',
+                  tone: (data.counts['absent'] ?? 0) > 0
+                      ? Tone.warning
+                      : Tone.neutral,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (data.rows.isEmpty)
+              const EmptyState(
+                icon: Icons.groups_outlined,
+                title: 'No team members yet',
+              ),
+            for (final row in data.rows) ...[
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'In ${formatTime(e.clockInAt)}',
+                                row.name,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              if (row.roles.isNotEmpty)
+                                Text(
+                                  row.roles.join(', '),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        StatusChip(
+                          label: row.statusLabel,
+                          tone: _statusTone(row.status),
+                          dense: true,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Scheduled ${_span(row.expected)}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    for (final e in row.entries)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              'In ${formatTime(e.clockInAt)}',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            StatusChip(
+                              label: e.inText,
+                              tone: _inTone(e.inStatus),
+                              dense: true,
+                            ),
+                            if (e.clockOutAt != null) ...[
+                              Text(
+                                'Out ${formatTime(e.clockOutAt)}',
                                 style: theme.textTheme.bodyMedium?.copyWith(
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
-                              StatusChip(
-                                label: e.inText,
-                                tone: _inTone(e.inStatus),
-                                dense: true,
-                              ),
-                              if (e.clockOutAt != null) ...[
-                                Text(
-                                  'Out ${formatTime(e.clockOutAt)}',
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                              if (e.outText != null)
+                                StatusChip(
+                                  label: e.outText!,
+                                  tone: _outTone(e.outStatus),
+                                  dense: true,
                                 ),
-                                if (e.outText != null)
-                                  StatusChip(
-                                    label: e.outText!,
-                                    tone: _outTone(e.outStatus),
-                                    dense: true,
-                                  ),
-                              ],
                             ],
-                          ),
+                          ],
                         ),
-                      if (row.workedMinutes > 0) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          'Worked ${_hours(row.workedMinutes)}',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
-                      if (row.canClockIn || row.canClockOut) ...[
-                        const SizedBox(height: 10),
-                        SizedBox(
-                          width: double.infinity,
-                          child: row.canClockOut
-                              ? OutlinedButton.icon(
-                                  onPressed: _busy != null
-                                      ? null
-                                      : () => _clock(row, false),
-                                  icon: const Icon(Icons.logout_rounded),
-                                  label: const Text('Clock out'),
-                                )
-                              : FilledButton.icon(
-                                  onPressed: _busy != null
-                                      ? null
-                                      : () => _clock(row, true),
-                                  icon: const Icon(Icons.login_rounded),
-                                  label: const Text('Clock in'),
-                                ),
-                        ),
-                      ],
+                      ),
+                    if (row.workedMinutes > 0) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Worked ${_hours(row.workedMinutes)}',
+                        style: theme.textTheme.bodySmall,
+                      ),
                     ],
-                  ),
+                    if (row.canClockIn || row.canClockOut) ...[
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: row.canClockOut
+                            ? OutlinedButton.icon(
+                                onPressed: _busy != null
+                                    ? null
+                                    : () => _clock(row, false),
+                                icon: const Icon(Icons.logout_rounded),
+                                label: const Text('Clock out'),
+                              )
+                            : FilledButton.icon(
+                                onPressed: _busy != null
+                                    ? null
+                                    : () => _clock(row, true),
+                                icon: const Icon(Icons.login_rounded),
+                                label: const Text('Clock in'),
+                              ),
+                      ),
+                    ],
+                  ],
                 ),
-                const SizedBox(height: 10),
-              ],
+              ),
+              const SizedBox(height: 10),
             ],
-          ),
+          ],
         ),
       ),
     );

@@ -9,6 +9,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/components.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/forms.dart';
+import '../../ops/order_tools.dart';
 import '../application/orders_providers.dart';
 import '../models/order.dart';
 import '../models/order_actions.dart';
@@ -107,6 +108,9 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
                   if (order.event != null) ...[const SizedBox(height: 12), _eventCard(theme, order)],
                   const SizedBox(height: 12),
                   _itemsCard(theme, order),
+                  const SizedBox(height: 12),
+                  // The website's "Kitchen tools": each control only with its permission.
+                  OrderTools(orderId: order.id, onChanged: widget.onRefresh),
                   const SizedBox(height: 12),
                   _paymentCard(theme, order),
                   if (order.history.isNotEmpty) ...[const SizedBox(height: 12), _historyCard(theme, order)],

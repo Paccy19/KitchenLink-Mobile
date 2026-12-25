@@ -43,7 +43,7 @@ class _KitchenLinkRootState extends State<KitchenLinkRoot> {
     widget.store.read().then((role) {
       if (!mounted) return;
       setState(() => _role = role);
-      if (TableLinks.pending.value != null) _visitMarketplace();
+      if (TableLinks.pending.value != null || TableLinks.pendingRide.value != null) _visitMarketplace();
     });
     _links = widget.links?.listen((uri) async {
       if (await TableLinks.open(uri) && mounted) _visitMarketplace();

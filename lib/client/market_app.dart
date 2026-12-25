@@ -10,6 +10,7 @@ import 'customer_api.dart';
 import 'table_api.dart';
 import 'table_link.dart';
 import 'screens/table_menu_screen.dart';
+import 'screens/taxi_shared_screen.dart';
 import 'taxi_api.dart';
 import 'customer_session.dart';
 import 'location.dart';
@@ -38,6 +39,17 @@ List<SingleChildWidget> marketProviders(ApiClient client) => [
       // Paying at a restaurant table (your seat, or a friend's with their code).
       Provider(create: (c) => TableApi(c.read<CustomerSession>().client)),
       ChangeNotifierProvider(create: (_) => ClientLocation()..restore()),
+      // A signed-in customer's fresh GPS fix goes to the server, like the website.
+      Provider<LocationReporter>(
+        lazy: false,
+        create: (c) {
+          final session = c.read<CustomerSession>();
+          final reporter = LocationReporter(c.read<ClientLocation>(), () => session.isSignedIn, c.read<CustomerApi>().reportLocation);
+          session.addListener(reporter.check);
+          return reporter;
+        },
+        dispose: (c, reporter) => reporter.dispose(),
+      ),
       ChangeNotifierProvider(create: (_) => RecentSearches()..restore()),
       ChangeNotifierProvider(create: (c) => Cart(c.read<CustomerApi>(), c.read<CustomerSession>(), c.read<ClientLocation>())..restore()),
       ChangeNotifierProvider(create: (c) => Wishlist(c.read<CustomerApi>(), c.read<CustomerSession>())..restore()),
@@ -66,8 +78,9 @@ class KitchenLinkMarketApp extends StatelessWidget {
 
 final _marketNavigator = GlobalKey<NavigatorState>();
 
-/// Opens a table's menu when its link (`/menu/<token>`) was opened from
-/// outside the app ([TableLinks]), now or while the marketplace is showing.
+/// Opens a table's menu (`/menu/<token>`) or a shared ride
+/// (`/taxi/shared/<token>`) when its link was opened from outside the app
+/// ([TableLinks]), now or while the marketplace is showing.
 class _TableLinkOpener extends StatefulWidget {
   const _TableLinkOpener({required this.child});
   final Widget child;
@@ -81,21 +94,30 @@ class _TableLinkOpenerState extends State<_TableLinkOpener> {
   void initState() {
     super.initState();
     TableLinks.pending.addListener(_open);
+    TableLinks.pendingRide.addListener(_open);
     WidgetsBinding.instance.addPostFrameCallback((_) => _open());
   }
 
   @override
   void dispose() {
     TableLinks.pending.removeListener(_open);
+    TableLinks.pendingRide.removeListener(_open);
     super.dispose();
   }
 
   void _open() {
-    final token = TableLinks.pending.value;
     final navigator = _marketNavigator.currentState;
-    if (token == null || navigator == null || !mounted) return;
-    TableLinks.pending.value = null;
-    navigator.push(MaterialPageRoute(builder: (_) => TableMenuScreen(token: token)));
+    if (navigator == null || !mounted) return;
+    final ride = TableLinks.pendingRide.value;
+    if (ride != null) {
+      TableLinks.pendingRide.value = null;
+      navigator.push(MaterialPageRoute(builder: (_) => TaxiSharedScreen(token: ride)));
+    }
+    final token = TableLinks.pending.value;
+    if (token != null) {
+      TableLinks.pending.value = null;
+      navigator.push(MaterialPageRoute(builder: (_) => TableMenuScreen(token: token)));
+    }
   }
 
   @override

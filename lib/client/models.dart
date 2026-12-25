@@ -117,11 +117,22 @@ class Vendor {
     required this.description,
     required this.deliveryFee,
     this.special,
+    this.offerings = const [],
+    this.matchedByDepartment = false,
   });
 
   final String id;
   final String name;
   final String typeCode;
+
+  /// Browse categories it sells (`offerings`: 'coffee', 'bakery'…), main type included.
+  final List<String> offerings;
+
+  /// Listed under the browse category only because of one of its departments.
+  final bool matchedByDepartment;
+
+  /// What it sells besides its main type (the website's `extraOfferings`).
+  List<String> get extraOfferings => offerings.where((code) => code != kMainTypeCategory[typeCode]).toList();
   final num rating;
   final int reviewsCount;
   final num distanceKm;
@@ -163,9 +174,20 @@ class Vendor {
       description: _text([raw['description'], raw['tagline'], raw['summary']]),
       deliveryFee: _num(raw['delivery_fee']),
       special: Special.fromJson(raw['special']),
+      offerings: raw['offerings'] is List ? (raw['offerings'] as List).whereType<String>().where((c) => c.isNotEmpty).toList() : const [],
+      matchedByDepartment: raw['matched_by_department'] == true,
     );
   }
 }
+
+/// Which browse category a kitchen's main type is (the website's
+/// MAIN_TYPE_CATEGORY, kept in step with the backend's config/browseCategories.js).
+const kMainTypeCategory = {'restaurant': 'restaurant', 'cafe': 'coffee', 'bakery': 'bakery', 'juice_drinks': 'juice_bar'};
+
+/// A browse category's name (the department kinds' labels).
+String browseCategoryLabel(String code, [String fallback = '']) =>
+    const {'restaurant': 'Kitchen', 'bakery': 'Bakery', 'coffee': 'Coffee', 'bar': 'Bar', 'juice_bar': 'Juice bar', 'desserts': 'Desserts'}[code] ??
+    (fallback.isNotEmpty ? fallback : code);
 
 class Dish {
   Dish({
