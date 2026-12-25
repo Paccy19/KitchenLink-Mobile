@@ -39,14 +39,15 @@
                  opens the table menu in the app (lib/client/table_link.dart).
                  Android checks https://igikoni.online/.well-known/assetlinks.json
                  (the website's public/.well-known/assetlinks.json), which must list
-                 the certificate this APK is signed with. -->
+                 the certificate this APK is signed with. Only the bare domain:
+                 www redirects, so it cannot be verified (and on Android 11 and
+                 older one unverified host turns off all of them). -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="https"/>
                 <data android:host="igikoni.online"/>
-                <data android:host="www.igikoni.online"/>
                 <data android:pathPrefix="/menu/"/>
             </intent-filter>
             <!-- Links are handled by app_links (lib/main.dart), not Flutter's
