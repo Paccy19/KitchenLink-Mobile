@@ -1820,7 +1820,7 @@ class DemoServer {
             {'id': 'st4', 'key': 'office_cleaning', 'category': 'home_cleaning', 'name': 'Office cleaning', 'version': 1, 'active': true, 'duration_minutes': 120, 'pricing': {'model': 'QUOTATION', 'price_from_rwf': 20000}, 'option_groups': <Json>[], 'add_ons': <Json>[], 'quantities': <Json>[], 'requirements': [{'id': 'r1', 'label': 'How many square metres?', 'kind': 'number', 'required': true, 'choices': <String>[]}]},
             {'id': 'st5', 'key': 'massage', 'category': 'spa_massage', 'name': 'Full body massage', 'version': 1, 'active': true, 'duration_minutes': 60, 'pricing': {'model': 'DURATION', 'durations': [{'id': 'd1', 'minutes': 60, 'price_rwf': 20000}, {'id': 'd2', 'minutes': 90, 'price_rwf': 28000}]}, 'option_groups': <Json>[], 'add_ons': <Json>[], 'quantities': <Json>[], 'requirements': <Json>[]},
           ]) as List<Json>;
-      final settings = s.putIfAbsent('service_settings', () => <String, dynamic>{'custom_services': true, 'quotations': true, 'multi_service': true, 'teams': true}) as Json;
+      final settings = s.putIfAbsent('service_settings', () => <String, dynamic>{'custom_services': true, 'quotations': true, 'multi_service': true, 'teams': true, 'discounts': true}) as Json;
       final custom = s.putIfAbsent('custom_services', () => <Json>[
             {'id': 'cs1', 'name': 'Shoe repair', 'category': 'other', 'category_label': 'Shoe repair', 'provider': {'display_name': 'Claude M.', 'handle': 'claude_shoes'}, 'pricing': {'model': 'FIXED', 'price_rwf': 3000}, 'price_label': 'RWF 3,000', 'duration_minutes': 30, 'description': 'Soles and heels while you wait.', 'review': {'status': 'pending', 'note': ''}, 'created_at': _ago(const Duration(hours: 5))},
           ]) as List<Json>;
@@ -1860,7 +1860,7 @@ class DemoServer {
         return {'template': withLabel(t)};
       }
       if (method == 'PUT' && seg(2) == 'service-settings') {
-        for (final k in ['custom_services', 'quotations', 'multi_service', 'teams']) {
+        for (final k in ['custom_services', 'quotations', 'multi_service', 'teams', 'discounts']) {
           if (body[k] is bool) settings[k] = body[k];
         }
         return {'settings': settings};

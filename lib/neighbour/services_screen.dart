@@ -451,7 +451,7 @@ class _ServiceCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Wrap(spacing: 10, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  Text(_priceLabel(s), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c.primary)),
+                  ServicePriceTag(service: s),
                   Row(mainAxisSize: MainAxisSize.min, children: [
                     Icon(Icons.schedule_rounded, size: 12, color: c.inkTertiary),
                     const SizedBox(width: 3),
@@ -481,7 +481,6 @@ class _ServiceCard extends StatelessWidget {
   }
 }
 
-String _priceLabel(Json s) => nbStr(s['price_label']).isNotEmpty ? nbStr(s['price_label']) : nbRwf(s['price_rwf']);
 
 /// The service's photo, else its category's icon.
 class _ServiceThumb extends StatelessWidget {
@@ -796,10 +795,10 @@ class _ServiceSheetState extends State<_ServiceSheet> {
                   if (provider.isNotEmpty) TextSpan(text: ' · ${nbStr(provider['display_name'])}'),
                 ]), style: KLType.caption(c.inkSecondary)),
                 const SizedBox(height: 6),
-                Text.rich(TextSpan(children: [
-                  TextSpan(text: _priceLabel(s), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: c.primary)),
-                  TextSpan(text: '  · ${_durationText(nbInt(s['duration_minutes']))}', style: KLType.caption(c.inkSecondary)),
-                ])),
+                Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  ServicePriceTag(service: s, fontSize: 18),
+                  Text('· ${_durationText(nbInt(s['duration_minutes']))}', style: KLType.caption(c.inkSecondary)),
+                ]),
                 const SizedBox(height: 6),
                 _iconLine(context, Icons.place_outlined, nbStr(nbMap(s['location'])['label'])),
                 _iconLine(context, Icons.schedule_rounded, _hours(nbList(s['hours']))),
@@ -1747,6 +1746,8 @@ class _Line extends StatelessWidget {
 }
 
 /// What was booked, line by line, and the total (the website's booking sheet items).
+bool _hasDiscount(Json it) => nbList(it['lines']).any((l) => l['kind'] == 'discount');
+
 class _BookingItems extends StatelessWidget {
   const _BookingItems({required this.booking});
   final Json booking;
@@ -1763,8 +1764,14 @@ class _BookingItems extends StatelessWidget {
       decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(12)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         for (final it in items) ...[
-          if (smItemLines(it, items.length > 1).heading || items.length == 1) Text(nbStr(it['name']), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c.inkSecondary)),
-          for (final l in smItemLines(it, items.length > 1).lines.where((l) => items.length > 1 || l['kind'] != 'base' || nbInt(l['quantity']) > 1))
+          if (smItemLines(it, items.length > 1).heading || (items.length == 1 && !_hasDiscount(it))) Text(nbStr(it['name']), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c.inkSecondary)),
+          for (final l in smItemLines(it, items.length > 1).lines.where((l) => items.length > 1 || l['kind'] != 'base' || nbInt(l['quantity']) > 1 || _hasDiscount(it)))
+            if (l['kind'] == 'discount')
+              Row(children: [
+                Expanded(child: Text(nbStr(l['name']), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.success))),
+                Text(smDiscountAmount(l['amount_rwf']), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.success)),
+              ])
+            else
             Row(children: [
               Expanded(child: Text('${nbStr(l['name'])}${nbInt(l['quantity']) > 1 ? ' × ${nbInt(l['quantity'])}' : ''}', style: KLType.caption(c.inkSecondary))),
               Text(nbRwf(l['amount_rwf']), style: KLType.caption(c.inkSecondary)),

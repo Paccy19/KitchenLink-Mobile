@@ -2,6 +2,8 @@
 /// rw_phrases.dart). Same rule: the English exactly as it shows, then its
 /// Kinyarwanda. Names, numbers and amounts stay as they are.
 const Map<String, String> rwAppPhrases = {
+  // Nearby services: discounts (Dec 2026).
+  'Photo, hours, who does it and a discount are under More details.': 'Ifoto, amasaha, uyikora n\'igabanyirizwa biri muri Ibisobanuro birambuye.',
   // Nearby service menus, quotations and price changes (December 2026).
   'days': 'iminsi',
   'back': 'bigusubizwa',
@@ -2001,6 +2003,11 @@ typedef RwPattern = (RegExp, String Function(RegExpMatch m, String Function(Stri
 
 /// Phrases with a number or a name inside.
 final List<RwPattern> rwAppPatterns = [
+  // Nearby services: discounts (Dec 2026).
+  (RegExp(r'^(\d+)% off$'), (m, t) => 'Igabanuka rya ${m[1]}%'),
+  (RegExp(r'^RWF ([\d,]+) off$'), (m, t) => 'RWF ${m[1]} zikuweho'),
+  (RegExp(r'^Discount (\d+)%$'), (m, t) => 'Igabanyirizwa rya ${m[1]}%'),
+  (RegExp(r'^Discount from (\d\d/\d\d/\d{4})$'), (m, t) => 'Igabanyirizwa guhera ${m[1]}'),
   // Marketplace catalogue in the app (Dec 2026).
   (RegExp(r'^Products matching "(.+)"$'), (m, t) => 'Ibicuruzwa bihuye na "${m[1]}"'),
   (RegExp(r'^No products in (.+) yet$'), (m, t) => 'Nta bicuruzwa biri muri ${t(m[1]!)} ubu'),

@@ -12,7 +12,9 @@ import 'e2e_support.dart';
 /// Nearby services, phase 2, through the app's own screens against a real
 /// scratch backend: a customer asks for a quotation, the provider prices it,
 /// the customer accepts and pays; then the provider asks for more (accepted),
-/// for less (accepted, money back) and for more again (declined).
+/// for less (accepted, money back) and for more again (declined). Phase 6:
+/// a provider puts a discount on a service; the customer sees the old price
+/// crossed out, the discount line, and pays the lower total.
 void main() {
   if (!e2eEnabled) {
     test('nearby services tests need a backend (see test/e2e/e2e_support.dart)', () {}, skip: 'no E2E backend configured');
@@ -44,7 +46,7 @@ void main() {
   Future<Map<String, dynamic>> bookingOf(WidgetTester tester, String token, String id) async =>
       ((await tester.runAsync(() => backend.ok('GET', '/neighbour/bookings/$id', token: token)))!['booking'] as Map).cast<String, dynamic>();
 
-  late String provider, customer, name, barber;
+  late String provider, customer, name, barber, cleaner, fixedName;
   late List<Map> questions;
   setUpAll(() async {
     HttpOverrides.global = null;
@@ -63,6 +65,16 @@ void main() {
     }))['service'] as Map);
     expect((service['pricing'] as Map)['model'], 'QUOTATION');
     questions = (service['requirements'] as List).cast<Map>();
+    cleaner = await backend.customerToken(phone(), 'E2E Kitchen Cleaners');
+    final kitchen = templates.cast<Map>().firstWhere((t) => (t['pricing'] as Map)['model'] == 'FIXED');
+    fixedName = 'E2E kitchen cleaning ${rnd.nextInt(1 << 30)}';
+    await backend.ok('POST', '/neighbour/services/from-template', token: cleaner, body: {
+      'template_id': kitchen['id'],
+      'name': fixedName,
+      'status': 'active',
+      'location': {'label': 'Kacyiru', 'lat': -1.94, 'lng': 30.09},
+      'hours': allWeek,
+    });
 
   });
 
@@ -300,6 +312,106 @@ void main() {
     list = await mine();
     expect(list.single['name'], 'Haircut and wash');
     expect(list.single['status'], 'active');
+    await tester.finish();
+    expect(overflows, isEmpty, reason: overflows.join('\n'));
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  testWidgets('a provider puts 20% off a service; the customer pays the lower price', (tester) async {
+    tester.view.physicalSize = const Size(430, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    freshKeystore();
+    await loadAppFonts();
+    final overflows = collectOverflows();
+    Future<void> waitFor(Finder f, {int min = 1}) async {
+      for (var i = 0; i < 120 && f.evaluate().length < min; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+        await tester.pump(const Duration(milliseconds: 120));
+      }
+    }
+    Future<Map> mineOne() async => (((await tester.runAsync(() => backend.ok('GET', '/neighbour/services/mine', token: cleaner)))!['services'] as List).cast<Map>()).single;
+    final before = await mineOne();
+    final regular = before['price_label'] as String;
+    final regularRwf = before['price_rwf'] as int;
+    final off = (regularRwf * 20 / 100).round();
+    String rwf(int n) => 'RWF ${n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',')}';
+
+    // 1. The provider: My services → Edit → More details → 20% off, "Holiday price".
+    await pumpScreen(tester, NeighbourApi.forToken(cleaner, baseUrl: kE2eApi));
+    await tester.tap(find.text('My services'));
+    await waitFor(find.text('Edit'));
+    await tester.tap(find.text('Edit').first);
+    expect(await tester.until(find.text('Save')), isTrue);
+    final formList = find.byType(Scrollable).last;
+    Future<void> reach(Finder f) async {
+      await tester.scrollUntilVisible(f, 250, scrollable: formList, maxScrolls: 60);
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.textContaining('a discount are under More details'), findsOneWidget);
+    await reach(find.text('More details'));
+    await tester.tap(find.text('More details'));
+    await tester.pump();
+    final kind = find.byKey(const ValueKey('discount-kind'));
+    await reach(kind);
+    await tester.tap(kind);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('A percentage off').last);
+    await tester.pump(const Duration(milliseconds: 400));
+    await reach(find.byKey(const ValueKey('discount-value')));
+    await tester.enterText(find.byKey(const ValueKey('discount-value')), '20');
+    await tester.enterText(find.byKey(const ValueKey('discount-label')), 'Holiday price');
+    await tester.pump();
+    await reach(find.text('Save'));
+    await tester.tap(find.text('Save'));
+    await untilGone(tester, find.byKey(const ValueKey('discount-kind')));
+    await waitFor(find.text('Holiday price'));
+    expect(find.text('Holiday price'), findsOneWidget);
+    expect(find.text(regular), findsOneWidget);
+    expect(find.text(rwf(regularRwf - off)), findsOneWidget);
+    final saved = await mineOne();
+    expect(saved['discount'], {'kind': 'percent', 'value': 20, 'starts_on': null, 'ends_on': null, 'label': 'Holiday price'});
+    expect(saved['discount_active'], true);
+    await tester.finish();
+
+    // 2. The customer: the card, the sheet's discount line, and pays the lower total.
+    await pumpScreen(tester, NeighbourApi.forToken(customer, baseUrl: kE2eApi));
+    await tester.enterText(find.byType(TextField).first, fixedName);
+    await waitFor(find.text(fixedName), min: 2);
+    // Other services may still be listed: look for this one's crossed-out price.
+    final crossed = find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText() == regular && w.text.style?.decoration == TextDecoration.lineThrough);
+    await waitFor(crossed);
+    expect(crossed, findsWidgets);
+    expect(find.text('Holiday price'), findsWidgets);
+    await tester.tap(find.text(fixedName).last);
+    expect(await tester.until(find.descendant(of: find.byType(BottomSheet), matching: find.byType(Scrollable))), isTrue);
+    await tester.settle();
+    final sheetList = find.descendant(of: find.byType(BottomSheet), matching: find.byType(Scrollable)).first;
+    Future<void> reachSheet(Finder f) async {
+      await tester.scrollUntilVisible(f, 250, scrollable: sheetList, maxScrolls: 40);
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await reachSheet(find.byType(ChoiceChip).first);
+    expect(await tester.until(find.byType(ChoiceChip)), isTrue);
+    await tester.tap(find.byType(ChoiceChip).first);
+    await tester.pump();
+    final pay = find.text('Book and pay ${rwf(regularRwf - off)}');
+    await waitFor(pay);
+    await reachSheet(find.text('− ${rwf(off)}'));
+    expect(find.text('− ${rwf(off)}'), findsOneWidget);
+    await reachSheet(pay);
+    await tester.tap(pay);
+    await untilGone(tester, pay);
+    final upcoming = (await tester.runAsync(() => backend.ok('GET', '/neighbour/bookings?when=upcoming', token: customer)))!['bookings'] as List;
+    final b = upcoming.cast<Map>().firstWhere((x) => (x['service'] as Map)['name'] == fixedName);
+    expect(b['price_rwf'], regularRwf - off);
+    expect(b['subtotal_rwf'], regularRwf);
+    expect(b['discount_rwf'], off);
+    expect(b['payment_status'], 'paid');
+
+    // 3. Ending the discount changes nothing for the booking already made.
+    await tester.runAsync(() => backend.ok('PUT', '/neighbour/services/${saved['id']}', token: cleaner, body: {'discount': null}));
+    final kept = await bookingOf(tester, customer, b['id'] as String);
+    expect(kept['price_rwf'], regularRwf - off);
     await tester.finish();
     expect(overflows, isEmpty, reason: overflows.join('\n'));
   }, timeout: const Timeout(Duration(minutes: 4)));

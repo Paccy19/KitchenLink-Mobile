@@ -80,6 +80,27 @@ class _MyServicesState extends State<_MyServices> {
     return null;
   }
 
+  /// A saved discount that is not running now, and why (the server decides
+  /// when it runs; dates are Rwanda days).
+  Widget? _discountChip(BuildContext context, Json s) {
+    final d = nbMap(s['discount']);
+    if (d.isEmpty || s['discount_active'] == true) return null;
+    final c = nbColors(context);
+    final today = DateTime.now().toUtc().add(const Duration(hours: 2)).toIso8601String().substring(0, 10);
+    final starts = nbStr(d['starts_on']);
+    final ends = nbStr(d['ends_on']);
+    final text = starts.isNotEmpty && starts.compareTo(today) > 0
+        ? 'Discount from ${starts.split('-').reversed.join('/')}'
+        : ends.isNotEmpty && ends.compareTo(today) < 0
+            ? 'Discount ended'
+            : 'Discount paused by KitchenLink';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(20)),
+      child: Text(text, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c.inkSecondary)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = nbColors(context);
@@ -116,6 +137,7 @@ class _MyServicesState extends State<_MyServices> {
                 padding: const EdgeInsets.only(top: 8),
                 child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   ?_statusChip(context, s),
+                  ?_discountChip(context, s),
                   _SmallAction(icon: Icons.edit_outlined, label: 'Edit', onTap: () => _edit(service: s)),
                   if (nbMap(s['review'])['status'] != 'paused')
                     _SmallAction(
@@ -421,6 +443,13 @@ class _ServiceFormState extends State<_ServiceForm> {
   late String _open = _firstHours('open', '08:00');
   late String _close = _firstHours('close', '18:00');
   late Set<String> _who = {for (final id in (widget.service?['team_member_ids'] as List? ?? const [])) '$id'};
+  // The discount (the website's form): a percentage or an amount, optional days.
+  late final Json _savedDiscount = nbMap(widget.service?['discount']);
+  late String _discKind = nbStr(_savedDiscount['kind']);
+  late final _discValue = TextEditingController(text: nbInt(_savedDiscount['value']) > 0 ? '${nbInt(_savedDiscount['value'])}' : '');
+  late final _discLabel = TextEditingController(text: nbStr(_savedDiscount['label']));
+  late String _discFrom = nbStr(_savedDiscount['starts_on']);
+  late String _discUntil = nbStr(_savedDiscount['ends_on']);
   NbFile? _photo;
   bool _more = false;
   bool _busy = false;
@@ -446,7 +475,7 @@ class _ServiceFormState extends State<_ServiceForm> {
 
   @override
   void dispose() {
-    for (final c in [_categoryName, _name, _area, _address, _description]) {
+    for (final c in [_categoryName, _name, _area, _address, _description, _discValue, _discLabel]) {
       c.dispose();
     }
     super.dispose();
@@ -477,6 +506,20 @@ class _ServiceFormState extends State<_ServiceForm> {
     setState(() => opening ? _open = text : _close = text);
   }
 
+  Future<void> _pickDay(bool from) async {
+    final current = DateTime.tryParse(from ? _discFrom : _discUntil);
+    final today = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current ?? today,
+      firstDate: DateTime(today.year - 1),
+      lastDate: DateTime(today.year + 3),
+    );
+    if (picked == null) return;
+    final text = '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+    setState(() => from ? _discFrom = text : _discUntil = text);
+  }
+
   Future<void> _pickPhoto() async {
     final file = await nbPickFile(context, allowPdf: false);
     if (file == null || !mounted) return;
@@ -500,6 +543,11 @@ class _ServiceFormState extends State<_ServiceForm> {
       'hours': [for (final d in (_days.toList()..sort())) {'day': d, 'open': _open, 'close': _close}],
       if (widget.team.isNotEmpty) 'team_member_ids': _who.toList(),
       'status': ?status,
+      // Sent when set, or null to end one the service had. Never for a quotation.
+      if (nbStr(nbMap(_config['pricing'])['model']) != 'QUOTATION' && (_discKind.isNotEmpty || _savedDiscount.isNotEmpty))
+        'discount': _discKind.isEmpty
+            ? null
+            : {'kind': _discKind, 'value': int.tryParse(_discValue.text) ?? 0, 'starts_on': _discFrom.isEmpty ? null : _discFrom, 'ends_on': _discUntil.isEmpty ? null : _discUntil, 'label': _discLabel.text.trim()},
       if (label.isNotEmpty) 'location': {'label': label, 'lat': _lat, 'lng': _lng},
     };
     try {
@@ -534,6 +582,7 @@ class _ServiceFormState extends State<_ServiceForm> {
     final hoursText = _hours([for (final d in _days) {'day': d, 'open': _open, 'close': _close}]);
     final imageUrl = widget.api.media(nbStr(service?['image_url']));
     final choosable = _categories.where((cat) => cat['allow_custom'] != false || nbStr(cat['key']) == _category).toList();
+    final discountsOpen = widget.settings['discounts'] != false;
     return Scaffold(
       backgroundColor: c.canvas,
       appBar: AppBar(title: Text(service != null ? tr('Edit service') : template != null ? '${tr('Add')} ${nbStr(template['name'])}' : tr('Add your own service'))),
@@ -627,8 +676,56 @@ class _ServiceFormState extends State<_ServiceForm> {
           ],
           const SizedBox(height: 12),
           TextField(controller: _description, maxLines: 2, maxLength: 300, decoration: InputDecoration(labelText: tr('Description (optional)'))),
+          if (nbStr(nbMap(_config['pricing'])['model']) != 'QUOTATION' && (discountsOpen || _savedDiscount.isNotEmpty)) ...[
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              key: const ValueKey('discount-kind'),
+              initialValue: _discKind,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: tr('Discount (optional)')),
+              items: [
+                const DropdownMenuItem(value: '', child: Text('No discount')),
+                if (discountsOpen || _discKind == 'percent') const DropdownMenuItem(value: 'percent', child: Text('A percentage off')),
+                if (discountsOpen || _discKind == 'amount') const DropdownMenuItem(value: 'amount', child: Text('An amount off (RWF)')),
+              ],
+              onChanged: (v) => setState(() => _discKind = v ?? ''),
+            ),
+            if (_discKind.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('discount-value'),
+                    controller: _discValue,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
+                    decoration: InputDecoration(labelText: tr(_discKind == 'percent' ? 'Percent off' : 'RWF off'), hintText: _discKind == 'percent' ? '1-90' : tr('e.g. 500')),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('discount-label'),
+                    controller: _discLabel,
+                    inputFormatters: [LengthLimitingTextInputFormatter(40)],
+                    decoration: InputDecoration(labelText: tr('Shown to customers (optional)'), hintText: tr('e.g. Holiday price')),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(child: OutlinedButton(onPressed: () => _pickDay(true), child: Text(_discFrom.isEmpty ? tr('From (optional)') : '${tr('From')} ${_discFrom.split('-').reversed.join('/')}'))),
+                if (_discFrom.isNotEmpty) IconButton(tooltip: tr('Clear'), onPressed: () => setState(() => _discFrom = ''), icon: const Icon(Icons.close_rounded, size: 18)),
+                const SizedBox(width: 6),
+                Expanded(child: OutlinedButton(onPressed: () => _pickDay(false), child: Text(_discUntil.isEmpty ? tr('Until (optional)') : '${tr('Until')} ${_discUntil.split('-').reversed.join('/')}'))),
+                if (_discUntil.isNotEmpty) IconButton(tooltip: tr('Clear'), onPressed: () => setState(() => _discUntil = ''), icon: const Icon(Icons.close_rounded, size: 18)),
+              ]),
+              const SizedBox(height: 6),
+              Text('KitchenLink takes it off the price; customers see the old price crossed out. Bookings already made keep their price.', style: TextStyle(fontSize: 11, color: c.inkTertiary)),
+            ],
+          ],
         ] else
-          Text('${tr('Open')} $hoursText. ${tr('Photo, hours and who does it are under More details.')}', style: TextStyle(fontSize: 11, color: c.inkTertiary)),
+          Text('${tr('Open')} $hoursText. ${tr('Photo, hours, who does it and a discount are under More details.')}', style: TextStyle(fontSize: 11, color: c.inkTertiary)),
         _errorText(context, _error),
         const SizedBox(height: 16),
         Row(children: [

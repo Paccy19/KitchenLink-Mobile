@@ -20,6 +20,38 @@ String smRwf(Object? n) {
   return 'RWF ${value < 0 ? '-' : ''}$text';
 }
 
+/// A discount line's amount: "− RWF 1,600" (the server sends it negative).
+String smDiscountAmount(Object? n) => '− ${smRwf(nbInt(n).abs())}';
+
+/// A service's price as customers see it: the price, the regular price
+/// crossed out while a discount runs, and the discount's badge. The server
+/// works out all three.
+class ServicePriceTag extends StatelessWidget {
+  const ServicePriceTag({super.key, required this.service, this.fontSize = 12});
+  final Json service;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = nbColors(context);
+    final s = service;
+    final price = nbStr(s['price_label']).isNotEmpty ? nbStr(s['price_label']) : smRwf(s['price_rwf']);
+    final regular = nbStr(s['regular_price_label']);
+    final badge = s['discount_active'] == true ? nbStr(s['discount_label']) : '';
+    return Wrap(spacing: 6, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      if (regular.isNotEmpty)
+        Text(regular, style: TextStyle(fontSize: fontSize - 1, fontWeight: FontWeight.w600, color: c.inkTertiary, decoration: TextDecoration.lineThrough)),
+      Text(price, style: TextStyle(fontSize: fontSize, fontWeight: fontSize > 14 ? FontWeight.w900 : FontWeight.w800, color: c.primary)),
+      if (badge.isNotEmpty)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+          decoration: BoxDecoration(color: c.successSoft, borderRadius: BorderRadius.circular(20)),
+          child: Text(badge, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: c.success)),
+        ),
+    ]);
+  }
+}
+
 String smDuration(int minutes) {
   if (minutes < 60) return '$minutes min';
   final h = minutes ~/ 60;
@@ -328,7 +360,7 @@ class ServiceChoices extends StatelessWidget {
 /// the item itself; with several, every item shows its base line too, and its
 /// own heading only when the first line does not already carry its name.
 ({List<Json> lines, bool heading}) smItemLines(Json it, bool many) {
-  final lines = nbList(it['lines']).where((l) => nbInt(l['amount_rwf']) > 0 || l['kind'] == 'option' || l['kind'] == 'quantity' || (many && l['kind'] == 'base')).toList();
+  final lines = nbList(it['lines']).where((l) => nbInt(l['amount_rwf']) > 0 || l['kind'] == 'option' || l['kind'] == 'quantity' || l['kind'] == 'discount' || (many && l['kind'] == 'base')).toList();
   final first = lines.firstOrNull;
   final heading = many && !(first != null && first['kind'] == 'base' && nbInt(first['quantity']) == 1 && nbStr(first['name']) == nbStr(it['name']));
   return (lines: lines, heading: heading);
@@ -364,10 +396,15 @@ class PriceSummary extends StatelessWidget {
             for (final l in smItemLines(it, items.length > 1).lines)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
-                child: Row(children: [
-                  Expanded(child: Text(_lineName(l, it, items.length == 1), style: KLType.body(c.ink))),
-                  Text(smRwf(l['amount_rwf']), style: KLType.body(c.ink)),
-                ]),
+                child: l['kind'] == 'discount'
+                    ? Row(children: [
+                        Expanded(child: Text(nbStr(l['name']), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.success))),
+                        Text(smDiscountAmount(l['amount_rwf']), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.success)),
+                      ])
+                    : Row(children: [
+                        Expanded(child: Text(_lineName(l, it, items.length == 1), style: KLType.body(c.ink))),
+                        Text(smRwf(l['amount_rwf']), style: KLType.body(c.ink)),
+                      ]),
               ),
           ],
           const Divider(height: 14),

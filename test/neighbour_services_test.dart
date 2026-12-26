@@ -127,6 +127,42 @@ void main() {
     expect(find.text('By quotation'), findsOneWidget);
   });
 
+  testWidgets('discounts: the card crosses out the regular price and the summary shows the discount line', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: Column(children: [
+          ServicePriceTag(service: {'price_label': 'RWF 6,400', 'regular_price_label': 'RWF 8,000', 'discount_active': true, 'discount_label': 'Holiday price'}),
+          PriceSummary(price: {
+            'items': [
+              {'name': 'Kitchen cleaning', 'lines': [
+                {'kind': 'base', 'id': 'base', 'name': 'Kitchen cleaning', 'quantity': 1, 'amount_rwf': 8000},
+                {'kind': 'discount', 'id': 'discount', 'name': 'Holiday price', 'quantity': 1, 'amount_rwf': -1600},
+              ]},
+            ],
+            'subtotal_rwf': 8000,
+            'discount_rwf': 1600,
+            'total_rwf': 6400,
+            'duration_minutes': 90,
+            'price_status': 'confirmed',
+            'missing': <Map<String, dynamic>>[],
+          }),
+        ]),
+      ),
+    ));
+    await tester.pump();
+    final regular = tester.widget<RichText>(find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText() == 'RWF 8,000').first);
+    expect(regular.text.style?.decoration, TextDecoration.lineThrough);
+    expect(find.text('RWF 6,400'), findsNWidgets(2));
+    expect(find.text('Holiday price'), findsNWidgets(2));
+    expect(find.text('− RWF 1,600'), findsOneWidget);
+    expect(smDiscountAmount(-1600), '− RWF 1,600');
+
+    // No discount running: the price alone, no badge.
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: ServicePriceTag(service: {'price_label': 'RWF 8,000', 'regular_price_label': null, 'discount_active': false, 'discount_label': null}))));
+    expect(find.text('RWF 8,000'), findsOneWidget);
+    expect(find.text('Holiday price'), findsNothing);
+  });
+
   test('admin links open Nearby services on the right tab', () {
     final route = AdminRoute.fromLink('/admin-dashboard/nearby-services/custom');
     expect(route.page.id, 'nearby-services');
@@ -149,6 +185,9 @@ void main() {
     expect((made['template'] as Map)['price_label'], 'RWF 2,500');
     final settings = (await demo.handle('PUT', '/admin/neighbour/service-settings', {'quotations': false}, t)) as Map;
     expect((settings['settings'] as Map)['quotations'], false);
+    expect((settings['settings'] as Map)['discounts'], true);
+    final off = (await demo.handle('PUT', '/admin/neighbour/service-settings', {'discounts': false}, t)) as Map;
+    expect((off['settings'] as Map)['discounts'], false);
     expect(() => demo.handle('POST', '/admin/neighbour/custom-services/cs1/review', {'decision': 'pause', 'note': ''}, t), throwsA(isA<ApiException>()));
     await demo.handle('POST', '/admin/neighbour/custom-services/cs1/review', {'decision': 'pause', 'note': 'Add a clear price'}, t);
     final paused = (await demo.handle('GET', '/admin/neighbour/custom-services?review=paused', null, t)) as Map;
