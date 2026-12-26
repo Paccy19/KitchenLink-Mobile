@@ -163,6 +163,40 @@ void main() {
     expect(find.text('Holiday price'), findsNothing);
   });
 
+  testWidgets('other currencies: the picker shows the server\'s "≈" text; nothing without a choice', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await ShownCurrency.instance.set('');
+    const currencies = [
+      {'code': 'USD', 'name': 'US dollar', 'symbol': r'$', 'rwf_per_unit': 1450, 'rate_label': '1 USD ≈ RWF 1,450'},
+    ];
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: Column(children: [
+          ServiceCurrencyPicker(currencies: currencies),
+          ServicePriceTag(service: {'price_label': 'From RWF 5,000', 'price_equivalents': {'USD': r'From ≈ $3.45'}}),
+          ServiceEquivalent(equivalents: {'USD': r'≈ $5.00'}),
+        ]),
+      ),
+    ));
+    await settle(tester, 3);
+    expect(find.text('Also show prices in'), findsOneWidget);
+    expect(find.text(r'From ≈ $3.45'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('service-currency')));
+    await settle(tester, 5);
+    await tester.tap(find.text('USD · US dollar').last);
+    await settle(tester, 5);
+    expect(ShownCurrency.instance.value, 'USD');
+    expect(find.text(r'From ≈ $3.45'), findsOneWidget);
+    expect(find.text(r'≈ $5.00'), findsOneWidget);
+    expect(find.text('1 USD ≈ RWF 1,450. You always pay in RWF.'), findsOneWidget);
+    // A currency KitchenLink turned off: nothing shown, no picker.
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: Column(children: [ServiceCurrencyPicker(currencies: []), ServiceEquivalent(equivalents: {'EUR': '≈ €3.10'})]))));
+    await settle(tester, 3);
+    expect(find.text('Also show prices in'), findsNothing);
+    expect(find.text('≈ €3.10'), findsNothing);
+    await ShownCurrency.instance.set('');
+  });
+
   test('admin links open Nearby services on the right tab', () {
     final route = AdminRoute.fromLink('/admin-dashboard/nearby-services/custom');
     expect(route.page.id, 'nearby-services');
@@ -188,6 +222,9 @@ void main() {
     expect((settings['settings'] as Map)['discounts'], true);
     final off = (await demo.handle('PUT', '/admin/neighbour/service-settings', {'discounts': false}, t)) as Map;
     expect((off['settings'] as Map)['discounts'], false);
+    expect(() => demo.handle('PUT', '/admin/neighbour/service-settings', {'currencies': [{'code': 'XYZ', 'rwf_per_unit': 1}]}, t), throwsA(isA<ApiException>()));
+    final cur = (await demo.handle('PUT', '/admin/neighbour/service-settings', {'currencies': [{'code': 'usd', 'rwf_per_unit': 1450}]}, t)) as Map;
+    expect(((cur['settings'] as Map)['currencies'] as List).single, containsPair('code', 'USD'));
     expect(() => demo.handle('POST', '/admin/neighbour/custom-services/cs1/review', {'decision': 'pause', 'note': ''}, t), throwsA(isA<ApiException>()));
     await demo.handle('POST', '/admin/neighbour/custom-services/cs1/review', {'decision': 'pause', 'note': 'Add a clear price'}, t);
     final paused = (await demo.handle('GET', '/admin/neighbour/custom-services?review=paused', null, t)) as Map;
@@ -206,7 +243,7 @@ void main() {
         final data = await demo.handle(request.method, path, request.body.isEmpty ? null : jsonDecode(request.body), request.headers['Authorization']?.replaceFirst('Bearer ', ''));
         return http.Response(jsonEncode(data), 200, headers: {'content-type': 'application/json'});
       } on ApiException catch (e) {
-        return http.Response(jsonEncode({'error': {'message': e.message, 'code': e.code}}), e.status, headers: {'content-type': 'application/json'});
+        return http.Response(jsonEncode({'error': {'message': e.message, 'code': e.code, 'details': e.details}}), e.status, headers: {'content-type': 'application/json'});
       }
     });
     await http.runWithClient(() async {
@@ -233,6 +270,24 @@ void main() {
       await tester.tap(find.text('Services to review').last);
       await settle(tester, 10);
       expect(find.text('Shoe repair'), findsOneWidget);
+
+      // Switches → Prices in other currencies: a rate of 0 is refused, 1450 is saved.
+      await tester.tap(find.text('Switches').last);
+      await settle(tester, 10);
+      final add = find.text('Add a currency');
+      await tester.tap(add);
+      await settle(tester, 3);
+      await tester.enterText(find.byKey(const ValueKey('currency-rate-0')), '0');
+      await tester.tap(find.text('Save currencies'));
+      await settle(tester, 8);
+      expect(find.text('Enter how many RWF one unit is worth.'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('currency-rate-0')), '1450');
+      await tester.tap(find.text('Save currencies'));
+      await settle(tester, 10);
+      expect(find.textContaining('Rate set'), findsOneWidget);
+      expect(find.text('Save currencies'), findsNothing);
+      final saved = (await tester.runAsync(() => demo.handle('GET', '/admin/neighbour/service-catalog', null, 'demo-token-admin')))! as Map;
+      expect(((saved['settings'] as Map)['currencies'] as List).single, allOf(containsPair('code', 'USD'), containsPair('rwf_per_unit', 1450), containsPair('active', true)));
     }, () => client);
   });
 }

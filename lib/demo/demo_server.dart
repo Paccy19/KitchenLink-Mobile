@@ -1820,7 +1820,7 @@ class DemoServer {
             {'id': 'st4', 'key': 'office_cleaning', 'category': 'home_cleaning', 'name': 'Office cleaning', 'version': 1, 'active': true, 'duration_minutes': 120, 'pricing': {'model': 'QUOTATION', 'price_from_rwf': 20000}, 'option_groups': <Json>[], 'add_ons': <Json>[], 'quantities': <Json>[], 'requirements': [{'id': 'r1', 'label': 'How many square metres?', 'kind': 'number', 'required': true, 'choices': <String>[]}]},
             {'id': 'st5', 'key': 'massage', 'category': 'spa_massage', 'name': 'Full body massage', 'version': 1, 'active': true, 'duration_minutes': 60, 'pricing': {'model': 'DURATION', 'durations': [{'id': 'd1', 'minutes': 60, 'price_rwf': 20000}, {'id': 'd2', 'minutes': 90, 'price_rwf': 28000}]}, 'option_groups': <Json>[], 'add_ons': <Json>[], 'quantities': <Json>[], 'requirements': <Json>[]},
           ]) as List<Json>;
-      final settings = s.putIfAbsent('service_settings', () => <String, dynamic>{'custom_services': true, 'quotations': true, 'multi_service': true, 'teams': true, 'discounts': true}) as Json;
+      final settings = s.putIfAbsent('service_settings', () => <String, dynamic>{'custom_services': true, 'quotations': true, 'multi_service': true, 'teams': true, 'discounts': true, 'currencies': <Json>[]}) as Json;
       final custom = s.putIfAbsent('custom_services', () => <Json>[
             {'id': 'cs1', 'name': 'Shoe repair', 'category': 'other', 'category_label': 'Shoe repair', 'provider': {'display_name': 'Claude M.', 'handle': 'claude_shoes'}, 'pricing': {'model': 'FIXED', 'price_rwf': 3000}, 'price_label': 'RWF 3,000', 'duration_minutes': 30, 'description': 'Soles and heels while you wait.', 'review': {'status': 'pending', 'note': ''}, 'created_at': _ago(const Duration(hours: 5))},
           ]) as List<Json>;
@@ -1862,6 +1862,22 @@ class DemoServer {
       if (method == 'PUT' && seg(2) == 'service-settings') {
         for (final k in ['custom_services', 'quotations', 'multi_service', 'teams', 'discounts']) {
           if (body[k] is bool) settings[k] = body[k];
+        }
+        if (body['currencies'] is List) {
+          // Like the server (serviceCurrencies.parseCurrencies): known codes, once each, a rate above 0.
+          const known = ['USD', 'EUR', 'GBP', 'KES', 'UGX', 'TZS', 'BIF', 'CDF', 'ZAR', 'AED', 'CNY', 'INR'];
+          final before = [for (final c in (settings['currencies'] as List? ?? const [])) _svcMap(c)];
+          final out = <Json>[];
+          for (final (i, raw) in (body['currencies'] as List).indexed) {
+            final row = _svcMap(raw);
+            final code = jstr(row['code']).toUpperCase();
+            final rate = row['rwf_per_unit'] is num ? row['rwf_per_unit'] as num : num.tryParse('${row['rwf_per_unit']}') ?? 0;
+            if (!known.contains(code) || out.any((x) => x['code'] == code)) throw ApiException('Check the currencies.', status: 400, code: 'VALIDATION_ERROR', details: {'currencies.$i.code': 'Choose a currency from the list.'});
+            if (rate <= 0 || rate > 1000000) throw ApiException('Check the currencies.', status: 400, code: 'VALIDATION_ERROR', details: {'currencies.$i.rwf_per_unit': 'Enter how many RWF one unit is worth.'});
+            final old = before.where((x) => x['code'] == code).firstOrNull;
+            out.add({'code': code, 'rwf_per_unit': rate, 'active': row['active'] != false, 'updated_at': old != null && old['rwf_per_unit'] == rate ? old['updated_at'] : DateTime.now().toUtc().toIso8601String()});
+          }
+          settings['currencies'] = out;
         }
         return {'settings': settings};
       }

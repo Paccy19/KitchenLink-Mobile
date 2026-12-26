@@ -2003,6 +2003,11 @@ typedef RwPattern = (RegExp, String Function(RegExpMatch m, String Function(Stri
 
 /// Phrases with a number or a name inside.
 final List<RwPattern> rwAppPatterns = [
+  // Nearby services: prices also in another currency (Dec 2026).
+  (RegExp(r'^From (≈ .+)$'), (m, t) => 'Guhera kuri ${m[1]}'),
+  (RegExp(r'^1 ([A-Z]{3}) ≈ RWF ([\d,.]+)\. You always pay in RWF\.$'), (m, t) => '1 ${m[1]} ≈ RWF ${m[2]}. Wishyura buri gihe muri RWF.'),
+  (RegExp(r'^RWF for 1 ([A-Z]{3})$'), (m, t) => 'RWF kuri 1 ${m[1]}'),
+  (RegExp(r'^Rate set (.+)$'), (m, t) => 'Igipimo cyashyizweho ${m[1]}'),
   // Nearby services: discounts (Dec 2026).
   (RegExp(r'^(\d+)% off$'), (m, t) => 'Igabanuka rya ${m[1]}%'),
   (RegExp(r'^RWF ([\d,]+) off$'), (m, t) => 'RWF ${m[1]} zikuweho'),

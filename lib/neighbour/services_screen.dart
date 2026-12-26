@@ -355,6 +355,7 @@ class _FindServicesState extends State<_FindServices> {
             });
           },
         ),
+        ServiceCurrencyPicker(currencies: [...nbList(_data?['currencies']).map(nbMap)]),
         if (_here == null)
           Align(
             alignment: Alignment.centerLeft,
@@ -799,6 +800,7 @@ class _ServiceSheetState extends State<_ServiceSheet> {
                   ServicePriceTag(service: s, fontSize: 18),
                   Text('· ${_durationText(nbInt(s['duration_minutes']))}', style: KLType.caption(c.inkSecondary)),
                 ]),
+                ServiceCurrencyPicker(currencies: [...nbList(_settings['currencies']).map(nbMap)]),
                 const SizedBox(height: 6),
                 _iconLine(context, Icons.place_outlined, nbStr(nbMap(s['location'])['label'])),
                 _iconLine(context, Icons.schedule_rounded, _hours(nbList(s['hours']))),
@@ -938,6 +940,7 @@ class _ServiceSheetState extends State<_ServiceSheet> {
                     icon: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.event_available_rounded, size: 18),
                     label: Text(_price?['ready'] == true ? '${tr('Book and pay')} ${nbRwf(_price!['total_rwf'])}' : tr('Book and pay')),
                   ),
+                  if (_price?['ready'] == true) Padding(padding: const EdgeInsets.only(top: 4), child: ServiceEquivalent(equivalents: _price!['total_equivalents'], textAlign: TextAlign.center)),
                 ],
               ]),
             ),
@@ -1757,7 +1760,12 @@ class _BookingItems extends StatelessWidget {
     final c = nbColors(context);
     final b = booking;
     final items = nbList(b['items']);
-    if (items.isEmpty) return Text('${tr('Price')}: ${nbRwf(b['price_rwf'])}', style: KLType.body(c.ink));
+    if (items.isEmpty) {
+      return Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Text('${tr('Price')}: ${nbRwf(b['price_rwf'])}', style: KLType.body(c.ink)),
+        ServiceEquivalent(equivalents: b['price_equivalents']),
+      ]);
+    }
     final quote = b['price_status'] == 'quote';
     return Container(
       padding: const EdgeInsets.all(10),
@@ -1784,6 +1792,7 @@ class _BookingItems extends StatelessWidget {
           Expanded(child: Text(b['price_status'] == 'estimated' ? 'Estimated total' : 'Total', style: TextStyle(fontWeight: FontWeight.w800, color: c.ink))),
           Text(quote ? tr('By quotation') : nbRwf(b['price_rwf']), style: TextStyle(fontWeight: FontWeight.w800, color: c.ink)),
         ]),
+        if (!quote) Align(alignment: Alignment.centerRight, child: ServiceEquivalent(equivalents: b['price_equivalents'])),
       ]),
     );
   }

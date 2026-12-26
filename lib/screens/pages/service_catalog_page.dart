@@ -50,7 +50,11 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
             query: catalog,
             builder: (context, data) => switch (tab) {
               'templates' => _Templates(data: data, canEdit: session.isOwner, onSaved: catalog.load),
-              'switches' => _Switches(settings: jmap(data['settings']), canEdit: session.isOwner, onSaved: catalog.load),
+              'switches' => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  _Switches(settings: jmap(data['settings']), canEdit: session.isOwner, onSaved: catalog.load),
+                  const SizedBox(height: 12),
+                  _Currencies(saved: jlist(jmap(data['settings'])['currencies']), canEdit: session.isOwner, onSaved: catalog.load),
+                ]),
               _ => _Categories(data: data, canEdit: session.isOwner, onSaved: catalog.load),
             },
           ),
@@ -351,6 +355,157 @@ class _SwitchesState extends State<_Switches> with BusyState {
             subtitle: Text(hint, style: TextStyle(fontSize: 12, color: p.muted)),
           ),
         if (!widget.canEdit) Text('Only the owner can change these.', style: TextStyle(fontSize: 12, color: p.muted)),
+        if (actionError != null) ErrorNote(error: actionError),
+      ]),
+    );
+  }
+}
+
+/* -------------------------- prices in other currencies -------------------------- */
+
+// The currencies the server accepts (serviceCurrencies.js KNOWN).
+const _currencyNames = {
+  'USD': 'US dollar', 'EUR': 'Euro', 'GBP': 'British pound', 'KES': 'Kenyan shilling', 'UGX': 'Ugandan shilling', 'TZS': 'Tanzanian shilling',
+  'BIF': 'Burundian franc', 'CDF': 'Congolese franc', 'ZAR': 'South African rand', 'AED': 'UAE dirham', 'CNY': 'Chinese yuan', 'INR': 'Indian rupee',
+};
+
+/// Prices also shown in other currencies, at the rate set here (display only:
+/// money stays RWF). The website's Currencies card.
+class _Currencies extends StatefulWidget {
+  const _Currencies({required this.saved, required this.canEdit, required this.onSaved});
+  final List<Json> saved;
+  final bool canEdit;
+  final Future<void> Function() onSaved;
+
+  @override
+  State<_Currencies> createState() => _CurrenciesState();
+}
+
+class _CurrencyRow {
+  _CurrencyRow(this.code, String rate, this.active, this.updatedAt) : rate = TextEditingController(text: rate);
+  String code;
+  final TextEditingController rate;
+  bool active;
+  final Object? updatedAt;
+}
+
+class _CurrenciesState extends State<_Currencies> with BusyState {
+  List<_CurrencyRow>? _rows;
+
+  List<_CurrencyRow> get _list => _rows ??= [
+        for (final c in widget.saved) _CurrencyRow(jstr(c['code']), _rate(c['rwf_per_unit']), c['active'] != false, c['updated_at']),
+      ];
+  bool _editing = false;
+
+  static String _rate(Object? v) {
+    final n = jnum(v);
+    return n == n.roundToDouble() ? n.toInt().toString() : n.toString();
+  }
+
+  @override
+  void didUpdateWidget(covariant _Currencies old) {
+    super.didUpdateWidget(old);
+    if (!_editing) _rows = null;
+  }
+
+  @override
+  void dispose() {
+    for (final r in _rows ?? const <_CurrencyRow>[]) {
+      r.rate.dispose();
+    }
+    super.dispose();
+  }
+
+  void _change(VoidCallback fn) => setState(() {
+        _list;
+        fn();
+        _editing = true;
+      });
+
+  Future<void> _save() async {
+    final body = {
+      'currencies': [for (final r in _list) {'code': r.code, 'rwf_per_unit': num.tryParse(r.rate.text.trim()) ?? 0, 'active': r.active}],
+    };
+    final api = context.read<AdminSession>().api;
+    if (await run(() => api.updateServiceSettings(body))) {
+      setState(() {
+        _editing = false;
+        _rows = null;
+      });
+      await widget.onSaved();
+    }
+  }
+
+  String? _fieldError(int i, String key) {
+    final e = actionError;
+    return e is ApiException ? (e.details['currencies.$i.$key'] as String?) : null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final list = _list;
+    final unused = _currencyNames.keys.where((k) => !list.any((r) => r.code == k)).toList();
+    return SectionCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Prices in other currencies', style: TextStyle(fontWeight: FontWeight.w800, color: p.text)),
+        const SizedBox(height: 2),
+        Text('Customers can choose to see prices also in these currencies, for example “≈ \$5.52”. Everything is still booked and paid in RWF.', style: TextStyle(fontSize: 12, color: p.muted)),
+        const SizedBox(height: 8),
+        if (list.isEmpty) Text('None yet: prices show in RWF only.', style: TextStyle(fontSize: 12, color: p.muted)),
+        for (final (i, r) in list.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  flex: 3,
+                  child: DropdownButtonFormField<String>(
+                    key: ValueKey('currency-code-$i-${r.code}'),
+                    initialValue: r.code,
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: tr('Currency'), errorText: _fieldError(i, 'code')),
+                    items: [
+                      for (final code in [r.code, ...unused]) DropdownMenuItem(value: code, child: Text('$code · ${_currencyNames[code] ?? code}', overflow: TextOverflow.ellipsis)),
+                    ],
+                    onChanged: !widget.canEdit ? null : (v) => _change(() => r.code = v ?? r.code),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: TextField(
+                    key: ValueKey('currency-rate-$i'),
+                    controller: r.rate,
+                    enabled: widget.canEdit,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.]')), LengthLimitingTextInputFormatter(12)],
+                    decoration: InputDecoration(labelText: tr('RWF for 1 ${r.code}'), errorText: _fieldError(i, 'rwf_per_unit')),
+                    onChanged: (_) => _change(() {}),
+                  ),
+                ),
+              ]),
+              Row(children: [
+                Switch(value: r.active, onChanged: !widget.canEdit ? null : (on) => _change(() => r.active = on)),
+                Text(r.active ? 'Shown' : 'Hidden', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.text)),
+                const Spacer(),
+                if (widget.canEdit) SmallButton('Remove', ghost: true, onPressed: () => _change(() => list.removeAt(i))),
+              ]),
+              if (r.updatedAt != null && !_editing) Text('Rate set ${formatDate(r.updatedAt, withTime: false)}', style: TextStyle(fontSize: 11, color: p.muted)),
+            ]),
+          ),
+        if (widget.canEdit)
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            if (unused.isNotEmpty && list.length < 10) SmallButton('Add a currency', icon: Icons.add, onPressed: () => _change(() => list.add(_CurrencyRow(unused.first, '', true, null)))),
+            if (_editing) ...[
+              SmallButton('Save currencies', primary: true, onPressed: busy ? null : _save),
+              SmallButton('Cancel', ghost: true, onPressed: () => setState(() {
+                    _editing = false;
+                    _rows = null;
+                    actionError = null;
+                  })),
+            ],
+          ]),
         if (actionError != null) ErrorNote(error: actionError),
       ]),
     );

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart' show FilteringTextInputFormatter, LengthLimitingTextInputFormatter;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../api/api_client.dart' show Json;
 import '../design/tokens.dart';
@@ -22,6 +23,110 @@ String smRwf(Object? n) {
 
 /// A discount line's amount: "− RWF 1,600" (the server sends it negative).
 String smDiscountAmount(Object? n) => '− ${smRwf(nbInt(n).abs())}';
+
+/// Prices also in another currency (display only: everything is paid in RWF).
+/// KitchenLink turns currencies on; the server writes each "≈" text
+/// (`price_equivalents`, `total_equivalents`); the customer's choice is kept
+/// on the phone (`kl_service_currency`, like the website's localStorage key).
+class ShownCurrency extends ValueNotifier<String> {
+  ShownCurrency._() : super('');
+
+  static final instance = ShownCurrency._();
+  static const _key = 'kl_service_currency';
+  static const _storage = FlutterSecureStorage();
+  static bool _loaded = false;
+
+  Future<void> load() async {
+    if (_loaded) return;
+    _loaded = true;
+    try {
+      final saved = await _storage.read(key: _key);
+      if (saved != null && RegExp(r'^[A-Z]{3}$').hasMatch(saved)) value = saved;
+    } catch (_) {}
+  }
+
+  Future<void> set(String code) async {
+    value = code;
+    try {
+      if (code.isEmpty) {
+        await _storage.delete(key: _key);
+      } else {
+        await _storage.write(key: _key, value: code);
+      }
+    } catch (_) {}
+  }
+}
+
+/// The server's "≈" text for the chosen currency, when there is one.
+class ServiceEquivalent extends StatelessWidget {
+  const ServiceEquivalent({super.key, required this.equivalents, this.fontSize = 11, this.textAlign});
+  final Object? equivalents;
+  final double fontSize;
+  final TextAlign? textAlign;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = nbColors(context);
+    return ValueListenableBuilder<String>(
+      valueListenable: ShownCurrency.instance,
+      builder: (context, code, _) {
+        final text = code.isEmpty ? '' : nbStr(nbMap(equivalents)[code]);
+        if (text.isEmpty) return const SizedBox.shrink();
+        return Text(text, textAlign: textAlign, style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600, color: c.inkTertiary));
+      },
+    );
+  }
+}
+
+/// "Also show prices in": only when KitchenLink turned on other currencies.
+class ServiceCurrencyPicker extends StatefulWidget {
+  const ServiceCurrencyPicker({super.key, required this.currencies});
+  final List<Json> currencies;
+
+  @override
+  State<ServiceCurrencyPicker> createState() => _ServiceCurrencyPickerState();
+}
+
+class _ServiceCurrencyPickerState extends State<ServiceCurrencyPicker> {
+  @override
+  void initState() {
+    super.initState();
+    ShownCurrency.instance.load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = nbColors(context);
+    if (widget.currencies.isEmpty) return const SizedBox.shrink();
+    return ValueListenableBuilder<String>(
+      valueListenable: ShownCurrency.instance,
+      builder: (context, code, _) {
+        final chosen = widget.currencies.where((x) => nbStr(x['code']) == code).firstOrNull;
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Wrap(spacing: 8, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Text('Also show prices in', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.inkSecondary)),
+            DropdownButton<String>(
+              key: const ValueKey('service-currency'),
+              value: chosen == null ? '' : code,
+              isDense: true,
+              underline: const SizedBox.shrink(),
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.ink),
+              items: [
+                DropdownMenuItem(value: '', child: Text('RWF only')),
+                for (final x in widget.currencies)
+                  DropdownMenuItem(value: nbStr(x['code']), child: Text('${nbStr(x['code'])} · ${nbStr(x['name'])}')),
+              ],
+              onChanged: (v) => ShownCurrency.instance.set(v ?? ''),
+            ),
+            if (chosen != null)
+              Text('${nbStr(chosen['rate_label'])}. You always pay in RWF.', style: TextStyle(fontSize: 11, color: c.inkTertiary)),
+          ]),
+        );
+      },
+    );
+  }
+}
 
 /// A service's price as customers see it: the price, the regular price
 /// crossed out while a discount runs, and the discount's badge. The server
@@ -48,6 +153,7 @@ class ServicePriceTag extends StatelessWidget {
           decoration: BoxDecoration(color: c.successSoft, borderRadius: BorderRadius.circular(20)),
           child: Text(badge, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: c.success)),
         ),
+      ServiceEquivalent(equivalents: s['price_equivalents'], fontSize: fontSize > 14 ? 12 : 11),
     ]);
   }
 }

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:kitchenlink_mobile/neighbour/neighbour_api.dart';
+import 'package:kitchenlink_mobile/neighbour/service_menu_parts.dart' show ShownCurrency;
 import 'package:kitchenlink_mobile/neighbour/services_screen.dart';
 
 import 'e2e_support.dart';
@@ -42,6 +43,26 @@ void main() {
       debugPrint('STILL THERE: ${find.byType(RichText).evaluate().map((e) => (e.widget as RichText).text.toPlainText()).join(' | ')}');
     }
     await tester.settle(rounds: 3);
+  }
+
+  /// Late in the evening today has no free times left ("No free times this
+  /// day"): then pick tomorrow, so the tests run at any hour.
+  Future<void> tomorrowIfTodayIsFull(WidgetTester tester, Finder sheetList) async {
+    final times = find.byType(ChoiceChip);
+    final none = find.text('No free times this day. Try another day.');
+    for (var i = 0; i < 80 && times.evaluate().isEmpty && none.evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    if (times.evaluate().isNotEmpty) return;
+    final t = DateTime.now().toUtc().add(const Duration(hours: 26)); // tomorrow, Rwanda time
+    final tomorrow = find.text('${t.day}/${t.month}');
+    await tester.scrollUntilVisible(tomorrow, 250, scrollable: sheetList, maxScrolls: 40);
+    await tester.tap(tomorrow.first);
+    for (var i = 0; i < 80 && times.evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+      await tester.pump(const Duration(milliseconds: 120));
+    }
   }
 
   Future<Map<String, dynamic>> bookingOf(WidgetTester tester, String token, String id) async =>
@@ -128,6 +149,7 @@ void main() {
     }
     await tester.settle();
     await reach(find.text('When would you like it?'));
+    await tomorrowIfTodayIsFull(tester, sheetList);
     await reach(find.byType(ChoiceChip).first);
     expect(await tester.until(find.byType(ChoiceChip)), isTrue);
     await tester.tap(find.byType(ChoiceChip).first);
@@ -318,6 +340,71 @@ void main() {
     expect(overflows, isEmpty, reason: overflows.join('\n'));
   }, timeout: const Timeout(Duration(minutes: 4)));
 
+  testWidgets('other currencies: the customer picks USD and sees the server\'s "≈" on the card, the sheet and under Book and pay', (tester) async {
+    tester.view.physicalSize = const Size(430, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    freshKeystore();
+    await loadAppFonts();
+    final overflows = collectOverflows();
+    Future<void> waitFor(Finder f, {int min = 1}) async {
+      for (var i = 0; i < 120 && f.evaluate().length < min; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+        await tester.pump(const Duration(milliseconds: 120));
+      }
+    }
+    // A display currency must be on (Admin → Nearby services → Switches). With the
+    // seed admin's password (E2E_ADMIN_PASSWORD) the test turns USD on itself.
+    Future<List<Map>> currencies() async => (((await tester.runAsync(() => backend.ok('GET', '/neighbour/services?q=${Uri.encodeQueryComponent(fixedName)}', token: customer)))!['currencies'] as List).cast<Map>());
+    var shown = await currencies();
+    if (shown.isEmpty) {
+      final admin = (await tester.runAsync(() => backend.adminToken()))!;
+      await tester.runAsync(() => backend.ok('PUT', '/admin/neighbour/service-settings', token: admin, body: {
+            'currencies': [{'code': 'USD', 'rwf_per_unit': 1450}],
+          }));
+      shown = await currencies();
+    }
+    expect(shown, isNotEmpty, reason: 'Turn on a display currency in the scratch backend first.');
+    final code = shown.first['code'] as String;
+    final listed = (((await tester.runAsync(() => backend.ok('GET', '/neighbour/services?q=${Uri.encodeQueryComponent(fixedName)}', token: customer)))!['services'] as List).cast<Map>())
+        .firstWhere((x) => x['name'] == fixedName);
+    final equivalent = (listed['price_equivalents'] as Map)[code] as String;
+
+    await pumpScreen(tester, NeighbourApi.forToken(customer, baseUrl: kE2eApi));
+    await tester.enterText(find.byType(TextField).first, fixedName);
+    await waitFor(find.text(fixedName), min: 2);
+    // No choice yet: RWF only.
+    expect(find.text(equivalent), findsNothing);
+    final picker = find.byKey(const ValueKey('service-currency')).first;
+    await waitFor(picker);
+    await tester.tap(picker);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('$code · ${shown.first['name']}').last);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('${shown.first['rate_label']}. You always pay in RWF.'), findsWidgets);
+    await waitFor(find.text(equivalent));
+    expect(find.text(equivalent), findsWidgets);
+
+    // The sheet: the same text under the price, and the live total's under Book and pay.
+    await tester.tap(find.text(fixedName).last);
+    expect(await tester.until(find.descendant(of: find.byType(BottomSheet), matching: find.byType(Scrollable))), isTrue);
+    await tester.settle();
+    // Under the price (and under Book and pay, when the total is the same).
+    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text(equivalent)), findsWidgets);
+    final sheetList = find.descendant(of: find.byType(BottomSheet), matching: find.byType(Scrollable)).first;
+    final pay = find.textContaining('Book and pay RWF');
+    await waitFor(pay);
+    final price = (await tester.runAsync(() => backend.ok('POST', '/neighbour/services/${listed['id']}/price', token: customer, body: {'selection': <String, dynamic>{}})))!;
+    final total = (price['total_equivalents'] as Map)[code] as String;
+    await tester.scrollUntilVisible(pay, 250, scrollable: sheetList, maxScrolls: 40);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text(total)), findsWidgets);
+    expect(price['currency'], 'RWF');
+    await ShownCurrency.instance.set('');
+    await tester.finish();
+    expect(overflows, isEmpty, reason: overflows.join('\n'));
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
   testWidgets('a provider puts 20% off a service; the customer pays the lower price', (tester) async {
     tester.view.physicalSize = const Size(430, 2400);
     tester.view.devicePixelRatio = 1;
@@ -392,6 +479,8 @@ void main() {
       await tester.scrollUntilVisible(f, 250, scrollable: sheetList, maxScrolls: 40);
       await tester.pump(const Duration(milliseconds: 200));
     }
+    await reachSheet(find.text('Choose a time'));
+    await tomorrowIfTodayIsFull(tester, sheetList);
     await reachSheet(find.byType(ChoiceChip).first);
     expect(await tester.until(find.byType(ChoiceChip)), isTrue);
     await tester.tap(find.byType(ChoiceChip).first);
