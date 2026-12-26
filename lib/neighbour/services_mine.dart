@@ -583,6 +583,8 @@ class _ServiceFormState extends State<_ServiceForm> {
     final imageUrl = widget.api.media(nbStr(service?['image_url']));
     final choosable = _categories.where((cat) => cat['allow_custom'] != false || nbStr(cat['key']) == _category).toList();
     final discountsOpen = widget.settings['discounts'] != false;
+    // Not for a quotation, nor while KitchenLink has discounts off (one already saved can still be removed).
+    final canDiscount = nbStr(nbMap(_config['pricing'])['model']) != 'QUOTATION' && (discountsOpen || _savedDiscount.isNotEmpty);
     return Scaffold(
       backgroundColor: c.canvas,
       appBar: AppBar(title: Text(service != null ? tr('Edit service') : template != null ? '${tr('Add')} ${nbStr(template['name'])}' : tr('Add your own service'))),
@@ -676,7 +678,7 @@ class _ServiceFormState extends State<_ServiceForm> {
           ],
           const SizedBox(height: 12),
           TextField(controller: _description, maxLines: 2, maxLength: 300, decoration: InputDecoration(labelText: tr('Description (optional)'))),
-          if (nbStr(nbMap(_config['pricing'])['model']) != 'QUOTATION' && (discountsOpen || _savedDiscount.isNotEmpty)) ...[
+          if (canDiscount) ...[
             const SizedBox(height: 8),
             DropdownButtonFormField<String>(
               key: const ValueKey('discount-kind'),
@@ -725,7 +727,7 @@ class _ServiceFormState extends State<_ServiceForm> {
             ],
           ],
         ] else
-          Text('${tr('Open')} $hoursText. ${tr('Photo, hours, who does it and a discount are under More details.')}', style: TextStyle(fontSize: 11, color: c.inkTertiary)),
+          Text('${tr('Open')} $hoursText. ${tr(canDiscount ? 'Photo, hours, who does it and a discount are under More details.' : 'Photo, hours and who does it are under More details.')}', style: TextStyle(fontSize: 11, color: c.inkTertiary)),
         _errorText(context, _error),
         const SizedBox(height: 16),
         Row(children: [

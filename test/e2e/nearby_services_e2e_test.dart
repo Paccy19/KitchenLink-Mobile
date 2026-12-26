@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -46,7 +47,7 @@ void main() {
   Future<Map<String, dynamic>> bookingOf(WidgetTester tester, String token, String id) async =>
       ((await tester.runAsync(() => backend.ok('GET', '/neighbour/bookings/$id', token: token)))!['booking'] as Map).cast<String, dynamic>();
 
-  late String provider, customer, name, barber, cleaner, fixedName;
+  late String provider, customer, name, barber, cleaner, fixedName, tailor;
   late List<Map> questions;
   setUpAll(() async {
     HttpOverrides.global = null;
@@ -65,6 +66,7 @@ void main() {
     }))['service'] as Map);
     expect((service['pricing'] as Map)['model'], 'QUOTATION');
     questions = (service['requirements'] as List).cast<Map>();
+    tailor = await backend.customerToken(phone(), 'E2E Tailor');
     cleaner = await backend.customerToken(phone(), 'E2E Kitchen Cleaners');
     final kitchen = templates.cast<Map>().firstWhere((t) => (t['pricing'] as Map)['model'] == 'FIXED');
     fixedName = 'E2E kitchen cleaning ${rnd.nextInt(1 << 30)}';
@@ -412,6 +414,84 @@ void main() {
     await tester.runAsync(() => backend.ok('PUT', '/neighbour/services/${saved['id']}', token: cleaner, body: {'discount': null}));
     final kept = await bookingOf(tester, customer, b['id'] as String);
     expect(kept['price_rwf'], regularRwf - off);
+    await tester.finish();
+    expect(overflows, isEmpty, reason: overflows.join('\n'));
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  testWidgets('"Add your own": a fixed price, a dated discount picked in the calendar, and a photo', (tester) async {
+    tester.view.physicalSize = const Size(430, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    freshKeystore();
+    await loadAppFonts();
+    final overflows = collectOverflows();
+    final api = NeighbourApi.forToken(tailor, baseUrl: kE2eApi);
+    Future<List<Map>> mine() async => ((await tester.runAsync(() => backend.ok('GET', '/neighbour/services/mine', token: tailor)))!['services'] as List).cast<Map>();
+    final formList = find.byType(Scrollable).last;
+    Future<void> reach(Finder f) async {
+      await tester.scrollUntilVisible(f, 250, scrollable: formList, maxScrolls: 60);
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    await pumpScreen(tester, api);
+    await tester.tap(find.text('My services'));
+    expect(await tester.until(find.text('Add your own')), isTrue);
+    await tester.tap(find.text('Add your own'));
+    expect(await tester.until(find.text('Publish')), isTrue);
+    // A category from the list (the first one offered), a name and a price.
+    final ownName = 'E2E hemming ${rnd.nextInt(1 << 30)}';
+    await tester.enterText(find.widgetWithText(TextField, 'Service name'), ownName);
+    final price = find.byKey(const ValueKey('price-FIXED'));
+    await reach(price);
+    await tester.enterText(price, '3500');
+    final area = find.widgetWithText(TextField, 'Area');
+    await reach(area);
+    await tester.enterText(area, 'Nyamirambo');
+    await tester.pump();
+    // More details → 10% off from the day picked in the calendar.
+    await reach(find.text('More details'));
+    await tester.tap(find.text('More details'));
+    await tester.pump();
+    final kind = find.byKey(const ValueKey('discount-kind'));
+    await reach(kind);
+    await tester.tap(kind);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('A percentage off').last);
+    await tester.pump(const Duration(milliseconds: 400));
+    await reach(find.byKey(const ValueKey('discount-value')));
+    await tester.enterText(find.byKey(const ValueKey('discount-value')), '10');
+    await reach(find.text('From (optional)'));
+    await tester.tap(find.text('From (optional)'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('OK'));
+    await tester.pump(const Duration(milliseconds: 500));
+    final now = DateTime.now();
+    final today = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    expect(find.text('From ${today.split('-').reversed.join('/')}'), findsOneWidget);
+    await reach(find.text('Publish'));
+    await tester.tap(find.text('Publish'));
+    await untilGone(tester, find.byKey(const ValueKey('discount-kind')));
+    expect(await tester.until(find.text(ownName)), isTrue);
+    var list = await mine();
+    final made = list.singleWhere((x) => x['name'] == ownName);
+    expect(made['status'], 'active');
+    expect(made['price_rwf'], 3500);
+    expect((made['discount'] as Map)['starts_on'], today);
+    expect((made['discount'] as Map)['value'], 10);
+    expect(made['price_label'], 'RWF 3,150');
+    expect(made['regular_price_label'], 'RWF 3,500');
+    expect((made['location'] as Map)['label'], contains('Nyamirambo'));
+    expect(made['template_key'] ?? '', isEmpty);
+    // The card shows the discounted price, the crossed-out one and the badge.
+    expect(find.text('RWF 3,150'), findsOneWidget);
+    expect(find.text('10% off'), findsOneWidget);
+
+    // The photo, through the app's own upload call (the phone's picker can't run in a test).
+    final png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+    final up = (await tester.runAsync(() => api.setServiceImage(made['id'] as String, 'hemming.png', png)))!;
+    expect(((up['service'] as Map)['image_url'] as String), isNotEmpty);
+    list = await mine();
+    expect(list.singleWhere((x) => x['name'] == ownName)['image_url'], isNotEmpty);
     await tester.finish();
     expect(overflows, isEmpty, reason: overflows.join('\n'));
   }, timeout: const Timeout(Duration(minutes: 4)));
