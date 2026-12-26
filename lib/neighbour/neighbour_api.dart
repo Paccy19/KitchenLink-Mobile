@@ -79,7 +79,49 @@ class NeighbourApi {
   Future<Json> createService(Json body) => _send('POST', '/neighbour/services', body);
   Future<Json> updateService(String id, Json body) => _send('PUT', '/neighbour/services/${_id(id)}', body);
   Future<Json> deleteService(String id) => _send('DELETE', '/neighbour/services/${_id(id)}');
-  Future<Json> serviceSlots(String id, String date) => _get('/neighbour/services/${_id(id)}/slots', {'date': date});
+  /// Free times for [date]; [minutes] is the whole booking's length (from the price preview), [member] one team member.
+  Future<Json> serviceSlots(String id, String date, {int? minutes, String? member}) =>
+      _get('/neighbour/services/${_id(id)}/slots', {'date': date, 'duration_minutes': minutes, 'team_member_id': (member ?? '').isEmpty ? null : member});
+
+  // Service menus (backend NEARBY_SERVICES_MENU.md): default services to start
+  // from, the provider's menu (on/off, break, team), a photo, and the live price.
+  Future<Json> serviceTemplates({String? category}) => _get('/neighbour/services/templates', {'category': category});
+  Future<Json> addServiceTemplate(Json body) => _send('POST', '/neighbour/services/from-template', body);
+  Future<Json> myServiceMenu() => _get('/neighbour/services/menu');
+  Future<Json> updateServiceMenu(Json body) => _send('PUT', '/neighbour/services/menu', body);
+  Future<Json> providerServiceMenu(String handle) => _get('/neighbour/services/providers/${_id(handle)}');
+  Future<Json> setServiceImage(String id, String name, Uint8List bytes) async =>
+      _map(await client.multipart('/neighbour/services/${_id(id)}/image', method: 'PUT', files: {'image': (name, bytes)}));
+  Future<Json> removeServiceImage(String id) => _send('PUT', '/neighbour/services/${_id(id)}/image', {'image_url': ''});
+  Future<Json> priceService(String id, Json body) => _send('POST', '/neighbour/services/${_id(id)}/price', body);
+
+  // QUOTATION services: ask for a price (answers + preferred time), the provider answers, the customer accepts and pays.
+  Future<Json> requestQuote(String id, Json body) => _send('POST', '/neighbour/services/${_id(id)}/quote-requests', body);
+  Future<Json> sendQuote(String id, Json body) => _send('POST', '/neighbour/bookings/${_id(id)}/quote', body);
+  Future<Json> acceptQuote(String id, Json body) => _send('POST', '/neighbour/bookings/${_id(id)}/accept-quote', body);
+  // A different total after booking: the provider proposes, the customer answers (accept pays more or refunds less).
+  Future<Json> proposeAdjustment(String id, Json body) => _send('POST', '/neighbour/bookings/${_id(id)}/adjustments', body);
+  Future<Json> answerAdjustment(String id, String adjustmentId, Json body) =>
+      _send('POST', '/neighbour/bookings/${_id(id)}/adjustments/${_id(adjustmentId)}/answer', body);
+
+  /// An image URL as this device can load it (relative upload paths against the API server; localhost pointed at the API's host).
+  String? media(String url) {
+    final raw = url.trim();
+    if (raw.isEmpty || raw.startsWith('data:')) return null;
+    final api = Uri.tryParse(client.baseUrl);
+    final parsed = Uri.tryParse(raw);
+    if (api == null || parsed == null) return null;
+    final origin = api.replace(path: '', query: null, fragment: null);
+    if (!parsed.hasScheme) {
+      if (raw.startsWith('//')) return '${api.scheme}:$raw';
+      return origin.resolve(raw.startsWith('/') ? raw : '/$raw').toString();
+    }
+    const loopback = {'localhost', '127.0.0.1', '0.0.0.0', '::1'};
+    if (loopback.contains(parsed.host) && !loopback.contains(api.host)) {
+      return parsed.replace(host: api.host, port: api.hasPort ? api.port : null).toString();
+    }
+    return raw;
+  }
   Future<Json> bookService(String id, Json body) => _send('POST', '/neighbour/services/${_id(id)}/bookings', body);
   Future<Json> bookings({String? as, String? when, int page = 1}) => _get('/neighbour/bookings', {'as': as, 'when': when, 'page': page});
   Future<Json> booking(String id) => _get('/neighbour/bookings/${_id(id)}');

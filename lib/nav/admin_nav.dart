@@ -38,6 +38,7 @@ class Pages {
   static const partnerships = AdminPage('partnerships', 'Hosts & events', Icons.handshake_outlined, permission: 'hosts:read');
   static const groceryProducts = AdminPage('grocery-products', 'Grocery products', Icons.shopping_basket_outlined, permission: 'vendors:read');
   static const taxi = AdminPage('taxi', 'Taxi', Icons.local_taxi_outlined, permission: 'drivers:read');
+  static const nearbyServices = AdminPage('nearby-services', 'Nearby services', Icons.content_cut_rounded, permission: 'neighbour:read');
   static const complaints = AdminPage('complaints', 'Support & Complaints', Icons.report_outlined, permission: 'complaints:read');
   static const chats = AdminPage('chats', 'Customer–Kitchen Chats', Icons.forum_outlined, permission: 'chats:read');
   static const neighbourReports = AdminPage('neighbour-reports', 'My Neighbour reports', Icons.flag_outlined, permission: 'neighbour:read');
@@ -64,7 +65,7 @@ class Pages {
 
   static const sections = [
     AdminSection('overview', 'Overview', [overview]),
-    AdminSection('operations', 'Operations', [orders, deliveries, bigEvents, vendors, groceryProducts, drivers, taxi, users, categories, marketCatalog, modules]),
+    AdminSection('operations', 'Operations', [orders, deliveries, bigEvents, vendors, groceryProducts, drivers, taxi, nearbyServices, users, categories, marketCatalog, modules]),
     AdminSection('support', 'Support', [complaints, chats, neighbourReports]),
     // Named and grouped like the website's sidebar: Analytics sits under Money.
     AdminSection('finance', 'Money', [payments, payouts, refunds, serviceBookings, servicePayouts, books, analytics]),
@@ -133,6 +134,8 @@ class AdminRoute {
     }
     // Marketplace catalogue tabs (`/marketplace/requests`…) open that tab.
     if (path.startsWith('marketplace/')) return AdminRoute(Pages.marketCatalog, {...uri.queryParameters, 'tab': path.substring(12)});
+    // Nearby services tabs (`/nearby-services/custom`…) open that tab.
+    if (path.startsWith('nearby-services/')) return AdminRoute(Pages.nearbyServices, {...uri.queryParameters, 'tab': path.substring(16)});
     path = _grouped[path] ?? (path.startsWith('deliveries/') ? 'deliveries' : path);
     return AdminRoute(Pages.byId(path) ?? Pages.overview, uri.queryParameters);
   }

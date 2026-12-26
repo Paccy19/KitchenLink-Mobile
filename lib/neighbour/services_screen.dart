@@ -11,6 +11,9 @@ import '../i18n/language.dart';
 import 'conversation_screen.dart' show NbConversationScreen;
 import 'neighbour_api.dart';
 import 'neighbour_ui.dart';
+import 'service_menu_parts.dart';
+
+part 'services_mine.dart';
 
 /// MY NEIGHBOUR → NEARBY SERVICES (the website's NeighbourServicesPage).
 /// People book a barber, a salon, laundry, a car wash, home cleaning or a
@@ -142,6 +145,8 @@ String _hours(List<Json> hours) {
 }
 
 const _statusLabel = {
+  'quote_requested': 'Waiting for a price',
+  'quoted': 'Price sent',
   'pending_payment': 'Waiting for payment',
   'confirmed': 'Confirmed',
   'completed': 'Done',
@@ -167,7 +172,7 @@ class _StatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = nbColors(context);
     final (bg, fg) = switch (status) {
-      'pending_payment' => (c.warningSoft, c.warning),
+      'pending_payment' || 'quote_requested' || 'quoted' => (c.warningSoft, c.warning),
       'confirmed' => (c.successSoft, c.success),
       'cancelled' => (c.dangerSoft, c.danger),
       _ => (c.fill, c.inkSecondary),
@@ -376,6 +381,7 @@ class _FindServicesState extends State<_FindServices> {
         else ...[
           for (final s in services)
             _ServiceCard(
+              api: widget.api,
               service: s,
               onOpen: () async {
                 final bookingId = await showModalBottomSheet<String>(
@@ -408,7 +414,8 @@ class _FindServicesState extends State<_FindServices> {
 }
 
 class _ServiceCard extends StatelessWidget {
-  const _ServiceCard({required this.service, required this.onOpen, this.footer});
+  const _ServiceCard({required this.api, required this.service, required this.onOpen, this.footer});
+  final NeighbourApi api;
   final Json service;
   final VoidCallback onOpen;
   final Widget? footer;
@@ -428,12 +435,7 @@ class _ServiceCard extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(color: c.warningSoft, borderRadius: BorderRadius.circular(12)),
-              child: Icon(_categoryIcon(nbStr(s['category'])), color: const Color(0xFF8A5332)),
-            ),
+            _ServiceThumb(api: api, service: s),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -449,7 +451,7 @@ class _ServiceCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Wrap(spacing: 10, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  Text(nbRwf(s['price_rwf']), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c.primary)),
+                  Text(_priceLabel(s), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c.primary)),
                   Row(mainAxisSize: MainAxisSize.min, children: [
                     Icon(Icons.schedule_rounded, size: 12, color: c.inkTertiary),
                     const SizedBox(width: 3),
@@ -479,7 +481,36 @@ class _ServiceCard extends StatelessWidget {
   }
 }
 
-/// A service: details, a day, a free time and the mobile money number. Pops with the new booking's id.
+String _priceLabel(Json s) => nbStr(s['price_label']).isNotEmpty ? nbStr(s['price_label']) : nbRwf(s['price_rwf']);
+
+/// The service's photo, else its category's icon.
+class _ServiceThumb extends StatelessWidget {
+  const _ServiceThumb({required this.api, required this.service});
+  final NeighbourApi api;
+  final Json service;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = nbColors(context);
+    final icon = Container(
+      width: 52,
+      height: 52,
+      decoration: BoxDecoration(color: c.warningSoft, borderRadius: BorderRadius.circular(12)),
+      child: Icon(_categoryIcon(nbStr(service['category'])), color: const Color(0xFF8A5332)),
+    );
+    final url = api.media(nbStr(service['image_url']));
+    if (url == null || url.isEmpty) return icon;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Image.network(url, width: 52, height: 52, fit: BoxFit.cover, errorBuilder: (_, _, _) => icon),
+    );
+  }
+}
+
+/// A service: details, the customer's choices with the server's live price,
+/// more services from the same provider, who serves them, a day, a free time
+/// and the mobile money number (or, for a quotation, a request for a price).
+/// Pops with the new booking's id.
 class _ServiceSheet extends StatefulWidget {
   const _ServiceSheet({required this.api, required this.id, required this.phone});
   final NeighbourApi api;
@@ -497,6 +528,18 @@ class _ServiceSheetState extends State<_ServiceSheet> {
   List<Json>? _slots;
   String _slotError = '';
   String _slot = '';
+  Json _selection = {};
+  List<({Json service, Json selection})> _moreServices = [];
+  List<Json> _others = [];
+  bool _adding = false;
+  String _member = '';
+  Json? _price;
+  String _priceError = '';
+  bool _pricing = false;
+  int _priceSeq = 0;
+  Timer? _priceTimer;
+  int? _slotMinutes;
+  String _slotMember = '';
   late final _phone = TextEditingController(text: widget.phone);
   final _note = TextEditingController();
   bool _more = false;
@@ -506,6 +549,9 @@ class _ServiceSheetState extends State<_ServiceSheet> {
 
   Json get _service => nbMap(_data?['service']);
   Json get _policy => nbMap(_data?['policy']);
+  List<Json> get _team => nbList(_data?['team']);
+  Json get _settings => nbMap(_data?['settings']);
+  bool get _quotation => nbMap(_service['pricing'])['model'] == 'QUOTATION';
 
   List<({String date, String time, int day})> get _dates {
     final days = nbInt(_policy['booking_days_ahead']) == 0 ? 14 : nbInt(_policy['booking_days_ahead']);
@@ -514,6 +560,20 @@ class _ServiceSheetState extends State<_ServiceSheet> {
   }
 
   Set<int> get _openDays => {for (final h in nbList(_service['hours'])) nbInt(h['day'])};
+
+  /// How long the booking takes: the server's preview, or the service's own length for a quotation.
+  /// No times from a stale length: while the preview has failed, none.
+  int? get _minutes {
+    if (_quotation) return nbInt(_service['duration_minutes']);
+    if (_priceError.isNotEmpty) return null;
+    final m = nbInt(_price?['duration_minutes']);
+    return m > 0 ? m : null;
+  }
+
+  Json get _body => {
+        'selection': _selection,
+        'more_services': [for (final m in _moreServices) {'service_id': m.service['id'], 'selection': m.selection}],
+      };
 
   @override
   void initState() {
@@ -525,6 +585,7 @@ class _ServiceSheetState extends State<_ServiceSheet> {
   @override
   void dispose() {
     _slotTimer?.cancel();
+    _priceTimer?.cancel();
     _phone.dispose();
     _note.dispose();
     super.dispose();
@@ -538,18 +599,79 @@ class _ServiceSheetState extends State<_ServiceSheet> {
       final open = _openDays;
       final dates = _dates;
       _day = dates.where((d) => open.contains(d.day)).map((d) => d.date).firstOrNull ?? (dates.isEmpty ? '' : dates.first.date);
-      _loadSlots();
+      if (_service['is_mine'] == true) return;
+      if (_quotation) {
+        _loadSlots();
+      } else {
+        _loadPrice();
+        _loadOthers();
+      }
     } catch (e) {
       if (mounted) setState(() => _loadError = nbError(e));
     }
   }
 
+  /// The provider's other services that can go in the same booking.
+  Future<void> _loadOthers() async {
+    final handle = nbStr(nbMap(_service['provider'])['handle']);
+    if (handle.isEmpty || _settings['multi_service'] == false) return;
+    try {
+      final data = await widget.api.providerServiceMenu(handle);
+      if (!mounted) return;
+      setState(() => _others = [
+            for (final section in nbList(data['sections']))
+              for (final s in nbList(section['services']))
+                if (nbStr(s['id']) != widget.id && nbMap(s['pricing'])['model'] != 'QUOTATION') s,
+          ]);
+    } catch (_) {}
+  }
+
+  /// Every change to the choices asks the server again, 300 ms after the last one.
+  void _changed() {
+    _priceTimer?.cancel();
+    setState(() => _pricing = true);
+    _priceTimer = Timer(const Duration(milliseconds: 300), _loadPrice);
+  }
+
+  Future<void> _loadPrice() async {
+    final seq = ++_priceSeq;
+    setState(() => _pricing = true);
+    try {
+      final data = await widget.api.priceService(widget.id, _body);
+      if (!mounted || seq != _priceSeq) return;
+      setState(() {
+        _price = data;
+        _priceError = '';
+        _pricing = false;
+      });
+    } catch (e) {
+      if (!mounted || seq != _priceSeq) return;
+      setState(() {
+        _priceError = nbError(e);
+        _pricing = false;
+      });
+    }
+    _loadSlots();
+  }
+
   Future<void> _loadSlots() async {
     if (_data == null || _day.isEmpty || _service['is_mine'] == true) return;
+    final minutes = _minutes;
+    if (minutes == null) return;
+    // A change to what is chosen can change how long it takes: pick the time again.
+    if (minutes != _slotMinutes || _member != _slotMember) {
+      setState(() {
+        _slot = '';
+        _slots = null;
+        _slotMinutes = minutes;
+        _slotMember = _member;
+      });
+    }
     final day = _day;
+    final member = _member;
     try {
-      final data = await widget.api.serviceSlots(widget.id, day);
-      if (mounted && day == _day) {
+      final data = await widget.api.serviceSlots(widget.id, day, minutes: minutes, member: member.isEmpty ? null : member);
+      if (mounted && day == _day && minutes == _minutes && member == _member) {
         setState(() {
           _slots = nbList(data['slots']);
           _slotError = '';
@@ -565,12 +687,17 @@ class _ServiceSheetState extends State<_ServiceSheet> {
       _busy = true;
       _error = '';
     });
+    final note = _note.text.trim();
     try {
-      final data = await widget.api.bookService(widget.id, {
-        'starts_at': _slot,
-        'phone': _phone.text.trim(),
-        if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
-      });
+      final data = _quotation
+          ? await widget.api.requestQuote(widget.id, {'starts_at': _slot, 'selection': _selection, if (note.isNotEmpty) 'note': note})
+          : await widget.api.bookService(widget.id, {
+              ..._body,
+              'starts_at': _slot,
+              'phone': _phone.text.trim(),
+              if (note.isNotEmpty) 'note': note,
+              if (_member.isNotEmpty) 'team_member_id': _member,
+            });
       if (mounted) Navigator.of(context).pop(nbStr(nbMap(data['booking'])['id']));
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -586,11 +713,68 @@ class _ServiceSheetState extends State<_ServiceSheet> {
     }
   }
 
+  Widget _label(BuildContext context, String text) =>
+      Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: nbColors(context).inkSecondary)));
+
+  Widget _times(BuildContext context) {
+    final c = nbColors(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _label(context, 'Choose a day'),
+      SizedBox(
+        height: 52,
+        child: ListView(scrollDirection: Axis.horizontal, children: [
+          for (final d in _dates)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: _DayButton(
+                day: d,
+                open: _openDays.contains(d.day),
+                selected: _day == d.date,
+                onTap: () {
+                  setState(() {
+                    _day = d.date;
+                    _slot = '';
+                    _slots = null;
+                  });
+                  _loadSlots();
+                },
+              ),
+            ),
+        ]),
+      ),
+      const SizedBox(height: 12),
+      _label(context, _quotation ? 'When would you like it?' : 'Choose a time'),
+      if (_minutes == null)
+        Text('The times show once the price is worked out.', style: KLType.caption(c.inkSecondary))
+      else if (_slotError.isNotEmpty)
+        Text(_slotError, style: TextStyle(fontSize: 12, color: c.danger))
+      else if (_slots == null)
+        const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator())
+      else if (_slots!.isEmpty)
+        Text('No free times this day. Try another day.', style: KLType.caption(c.inkSecondary))
+      else
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final slot in _slots!)
+            ChoiceChip(
+              label: Text(nbStr(slot['time'])),
+              selected: _slot == nbStr(slot['starts_at']),
+              showCheckmark: false,
+              selectedColor: c.primary,
+              labelStyle: TextStyle(fontWeight: FontWeight.w700, color: _slot == nbStr(slot['starts_at']) ? c.onPrimary : c.ink),
+              onSelected: (_) => setState(() => _slot = nbStr(slot['starts_at'])),
+            ),
+        ]),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = nbColors(context);
     final s = _service;
     final provider = nbMap(s['provider']);
+    final imageUrl = widget.api.media(nbStr(s['image_url']));
+    final others = _others.where((o) => !_moreServices.any((m) => nbStr(m.service['id']) == nbStr(o['id']))).toList();
+    final ready = _price?['ready'] == true && !_pricing;
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
       child: _data == null
@@ -599,13 +783,21 @@ class _ServiceSheetState extends State<_ServiceSheet> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Text(nbStr(s['name']), style: KLType.title(c.ink)),
                 const SizedBox(height: 4),
+                if (imageUrl != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: Image.network(imageUrl, height: 180, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                    ),
+                  ),
                 Text.rich(TextSpan(children: [
                   TextSpan(text: nbStr(s['category_label'])),
                   if (provider.isNotEmpty) TextSpan(text: ' · ${nbStr(provider['display_name'])}'),
                 ]), style: KLType.caption(c.inkSecondary)),
                 const SizedBox(height: 6),
                 Text.rich(TextSpan(children: [
-                  TextSpan(text: nbRwf(s['price_rwf']), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: c.primary)),
+                  TextSpan(text: _priceLabel(s), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: c.primary)),
                   TextSpan(text: '  · ${_durationText(nbInt(s['duration_minutes']))}', style: KLType.caption(c.inkSecondary)),
                 ])),
                 const SizedBox(height: 6),
@@ -624,52 +816,103 @@ class _ServiceSheetState extends State<_ServiceSheet> {
                 const SizedBox(height: 8),
                 if (s['is_mine'] == true)
                   Text('This is your service. People book it here.', style: KLType.body(c.inkSecondary))
-                else ...[
-                  Text('Choose a day', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.inkSecondary)),
-                  const SizedBox(height: 6),
-                  SizedBox(
-                    height: 52,
-                    child: ListView(scrollDirection: Axis.horizontal, children: [
-                      for (final d in _dates)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: _DayButton(
-                            day: d,
-                            open: _openDays.contains(d.day),
-                            selected: _day == d.date,
-                            onTap: () {
-                              setState(() {
-                                _day = d.date;
-                                _slot = '';
-                                _slots = null;
-                              });
-                              _loadSlots();
-                            },
-                          ),
-                        ),
-                    ]),
+                else if (_quotation) ...[
+                  ServiceChoices(service: s, value: _selection, onChanged: (v) => setState(() => _selection = v)),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: c.warningSoft, borderRadius: BorderRadius.circular(12)),
+                    child: Text('This service is priced by quotation. Answer the questions, choose when you would like it and ask for a price. You pay only if you accept it.', style: TextStyle(fontSize: 12, color: c.warning)),
                   ),
                   const SizedBox(height: 12),
-                  Text('Choose a time', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.inkSecondary)),
-                  const SizedBox(height: 6),
-                  if (_slotError.isNotEmpty)
-                    Text(_slotError, style: TextStyle(fontSize: 12, color: c.danger))
-                  else if (_slots == null)
-                    const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator())
-                  else if (_slots!.isEmpty)
-                    Text('No free times this day. Try another day.', style: KLType.caption(c.inkSecondary))
-                  else
+                  _times(context),
+                  const SizedBox(height: 12),
+                  TextField(controller: _note, maxLines: 2, maxLength: 300, decoration: InputDecoration(labelText: tr('Anything else the provider should know (optional)'))),
+                  _errorText(context, _error),
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: _slot.isEmpty || _busy ? null : _book,
+                    icon: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.request_quote_outlined, size: 18),
+                    label: const Text('Ask for a quotation'),
+                  ),
+                ] else ...[
+                  ServiceChoices(service: s, value: _selection, onChanged: (v) {
+                    setState(() => _selection = v);
+                    _changed();
+                  }),
+                  for (final (i, m) in _moreServices.indexed)
+                    Container(
+                      margin: const EdgeInsets.only(top: 12),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: c.line)),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Row(children: [
+                          Expanded(child: Text(nbStr(m.service['name']), style: TextStyle(fontWeight: FontWeight.w800, color: c.ink))),
+                          TextButton(
+                            style: TextButton.styleFrom(foregroundColor: c.danger),
+                            onPressed: () {
+                              setState(() => _moreServices = [for (final (j, x) in _moreServices.indexed) if (j != i) x]);
+                              _changed();
+                            },
+                            child: const Text('Remove'),
+                          ),
+                        ]),
+                        ServiceChoices(
+                          service: m.service,
+                          value: m.selection,
+                          onChanged: (v) {
+                            setState(() => _moreServices = [for (final (j, x) in _moreServices.indexed) j == i ? (service: x.service, selection: v) : x]);
+                            _changed();
+                          },
+                        ),
+                      ]),
+                    ),
+                  if (others.isNotEmpty && _moreServices.length < 4) ...[
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(onPressed: () => setState(() => _adding = !_adding), child: Text(_adding ? 'Close' : '+ Add another service from this provider')),
+                    ),
+                    if (_adding)
+                      Wrap(spacing: 6, runSpacing: 6, children: [
+                        for (final o in others)
+                          OutlinedButton(
+                            onPressed: () {
+                              setState(() {
+                                _moreServices = [..._moreServices, (service: o, selection: <String, dynamic>{})];
+                                _adding = false;
+                              });
+                              _changed();
+                            },
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(nbStr(o['name'])),
+                              Text(nbStr(o['price_label']), style: KLType.caption(c.inkSecondary)),
+                            ]),
+                          ),
+                      ]),
+                  ],
+                  if (_team.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _label(context, 'Who would you like?'),
                     Wrap(spacing: 6, runSpacing: 6, children: [
-                      for (final slot in _slots!)
+                      for (final t in [<String, dynamic>{'id': '', 'name': 'Anyone'}, ..._team])
                         ChoiceChip(
-                          label: Text(nbStr(slot['time'])),
-                          selected: _slot == nbStr(slot['starts_at']),
+                          label: Text(nbStr(t['name'])),
+                          selected: _member == nbStr(t['id']),
                           showCheckmark: false,
                           selectedColor: c.primary,
-                          labelStyle: TextStyle(fontWeight: FontWeight.w700, color: _slot == nbStr(slot['starts_at']) ? c.onPrimary : c.ink),
-                          onSelected: (_) => setState(() => _slot = nbStr(slot['starts_at'])),
+                          labelStyle: TextStyle(fontWeight: FontWeight.w700, color: _member == nbStr(t['id']) ? c.onPrimary : c.ink),
+                          onSelected: (_) {
+                            setState(() => _member = nbStr(t['id']));
+                            _loadSlots();
+                          },
                         ),
                     ]),
+                  ],
+                  const SizedBox(height: 12),
+                  _times(context),
+                  const SizedBox(height: 12),
+                  PriceSummary(price: _price, loading: _pricing),
+                  if (_priceError.isNotEmpty) _errorText(context, _priceError),
                   const SizedBox(height: 12),
                   TextField(
                     controller: _phone,
@@ -692,9 +935,9 @@ class _ServiceSheetState extends State<_ServiceSheet> {
                   _errorText(context, _error),
                   const SizedBox(height: 10),
                   FilledButton.icon(
-                    onPressed: _slot.isEmpty || _phone.text.trim().isEmpty || _busy ? null : _book,
+                    onPressed: _slot.isEmpty || _phone.text.trim().isEmpty || !ready || _busy ? null : _book,
                     icon: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.event_available_rounded, size: 18),
-                    label: Text('${tr('Book and pay')} ${nbRwf(s['price_rwf'])}'),
+                    label: Text(_price?['ready'] == true ? '${tr('Book and pay')} ${nbRwf(_price!['total_rwf'])}' : tr('Book and pay')),
                   ),
                 ],
               ]),
@@ -911,6 +1154,13 @@ class _BookingSheetState extends State<_BookingSheet> {
   late final _phone = TextEditingController(text: widget.phone);
   final _code = TextEditingController();
   final _reason = TextEditingController();
+  final _quotePrice = TextEditingController();
+  final _quoteMessage = TextEditingController();
+  int _quoteMinutes = 0;
+  int _quoteDays = 3;
+  final _adjustPrice = TextEditingController();
+  final _adjustReason = TextEditingController();
+  bool _adjusting = false;
   bool _cancelling = false;
   bool _busy = false;
   Timer? _refresh;
@@ -934,6 +1184,10 @@ class _BookingSheetState extends State<_BookingSheet> {
     _phone.dispose();
     _code.dispose();
     _reason.dispose();
+    _quotePrice.dispose();
+    _quoteMessage.dispose();
+    _adjustPrice.dispose();
+    _adjustReason.dispose();
     super.dispose();
   }
 
@@ -979,6 +1233,179 @@ class _BookingSheetState extends State<_BookingSheet> {
     }
   }
 
+  Widget _box(BuildContext context, List<Widget> children, {Color? color, Color? border}) {
+    final c = nbColors(context);
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: color, border: Border.all(color: border ?? c.line), borderRadius: BorderRadius.circular(16)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final (i, w) in children.indexed) Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 8), child: w),
+      ]),
+    );
+  }
+
+  /// A quotation: waiting for the provider's price, the provider's form, the price sent and the customer's answer.
+  List<Widget> _quoteParts(BuildContext context, Json b, String role, String status) {
+    final c = nbColors(context);
+    final quote = nbMap(b['quote']);
+    final out = <Widget>[];
+    if (status == 'quote_requested' && role == 'customer') {
+      out.add(_box(context, [Text('You asked for a price. The provider answers here, and you pay only if you accept it.', style: TextStyle(fontSize: 12, color: c.warning))], color: c.warningSoft, border: c.warningSoft));
+    }
+    if (b['can_quote'] == true) {
+      final minutes = _quoteMinutes == 0 ? (nbInt(b['duration_minutes']) == 0 ? 60 : nbInt(b['duration_minutes'])) : _quoteMinutes;
+      out.add(_box(context, [
+        Text(status == 'quoted' ? 'Change your price' : 'Send your price', style: TextStyle(fontWeight: FontWeight.w800, color: c.ink)),
+        Row(children: [
+          Expanded(
+            child: TextField(
+              controller: _quotePrice,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(labelText: tr('Price (RWF)'), isDense: true),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: DropdownButtonFormField<int>(
+              initialValue: minutes,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: tr('How long it takes'), isDense: true),
+              items: [for (final m in ({30, 60, 90, 120, 180, 240, 300, 360, 480, 600, 720, minutes}.toList()..sort())) DropdownMenuItem(value: m, child: Text(_durationText(m)))],
+              onChanged: (m) => setState(() => _quoteMinutes = m ?? minutes),
+            ),
+          ),
+        ]),
+        DropdownButtonFormField<int>(
+          initialValue: _quoteDays,
+          isExpanded: true,
+          decoration: InputDecoration(labelText: tr('The customer can accept it for'), isDense: true),
+          items: [for (final d in const [1, 2, 3, 5, 7, 14]) DropdownMenuItem(value: d, child: Text(d == 1 ? tr('1 day') : '$d ${tr('days')}'))],
+          onChanged: (d) => setState(() => _quoteDays = d ?? 3),
+        ),
+        TextField(controller: _quoteMessage, maxLines: 2, maxLength: 300, decoration: InputDecoration(labelText: tr('Message (optional)'), isDense: true)),
+        FilledButton(
+          onPressed: _busy || (int.tryParse(_quotePrice.text) ?? 0) <= 0
+              ? null
+              : () => _run(() => widget.api.sendQuote(widget.id, {
+                    'price_rwf': int.parse(_quotePrice.text),
+                    'duration_minutes': minutes,
+                    'valid_days': _quoteDays,
+                    if (_quoteMessage.text.trim().isNotEmpty) 'message': _quoteMessage.text.trim(),
+                  })),
+          child: const Text('Send the price'),
+        ),
+      ]));
+    }
+    if (nbInt(quote['price_rwf']) > 0 && (status == 'quoted' || status == 'expired' || (status == 'quote_requested' && role == 'provider'))) {
+      final until = DateTime.tryParse(nbStr(quote['valid_until']));
+      out.add(_box(context, [
+        Text('${tr('Quotation:')} ${nbRwf(quote['price_rwf'])} · ${_durationText(nbInt(quote['duration_minutes']))}', style: TextStyle(fontWeight: FontWeight.w800, color: c.ink)),
+        if (nbStr(quote['message']).isNotEmpty) Text('“${nbStr(quote['message'])}”', style: KLType.body(c.inkSecondary)),
+        if (until != null) Text('${tr('Valid until')} ${_whenText(quote['valid_until'])}', style: KLType.caption(c.inkSecondary)),
+        if (b['can_accept_quote'] == true) ...[
+          TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: InputDecoration(hintText: tr('Mobile money number'), isDense: true)),
+          FilledButton(
+            onPressed: _busy ? null : () => _run(() => widget.api.acceptQuote(widget.id, {if (_phone.text.trim().isNotEmpty) 'phone': _phone.text.trim()})),
+            child: Text('${tr('Accept and pay')} ${nbRwf(quote['price_rwf'])}'),
+          ),
+        ],
+      ], color: c.fill, border: c.fill));
+    }
+    return out;
+  }
+
+  /// A change of price after booking: the provider asks, the customer accepts (paying the difference, or getting it back) or declines.
+  List<Widget> _adjustmentParts(BuildContext context, Json b, String role) {
+    final c = nbColors(context);
+    final pending = nbMap(b['pending_adjustment']);
+    final out = <Widget>[];
+    if (pending.isNotEmpty) {
+      final from = nbInt(pending['from_rwf']);
+      final to = nbInt(pending['to_rwf']);
+      final more = to > from;
+      out.add(_box(context, [
+        Text(
+          role == 'customer'
+              ? '${tr('The provider asks to change the price from')} ${nbRwf(from)} ${tr('to')} ${nbRwf(to)}.'
+              : '${tr('You asked to change the price from')} ${nbRwf(from)} ${tr('to')} ${nbRwf(to)}. ${tr('Waiting for the customer.')}',
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.warning),
+        ),
+        if (nbStr(pending['reason']).isNotEmpty) Text('“${nbStr(pending['reason'])}”', style: KLType.body(c.inkSecondary)),
+        if (b['can_answer_adjustment'] == true) ...[
+          if (more) TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: InputDecoration(hintText: tr('Mobile money number'), isDense: true)),
+          Row(children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _busy ? null : () => _run(() => widget.api.answerAdjustment(widget.id, nbStr(pending['id']), {'decision': 'decline'})),
+                child: const Text('Keep the old price'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton(
+                onPressed: _busy
+                    ? null
+                    : () => _run(() => widget.api.answerAdjustment(widget.id, nbStr(pending['id']), {
+                          'decision': 'accept',
+                          if (more && _phone.text.trim().isNotEmpty) 'phone': _phone.text.trim(),
+                        })),
+                child: Text(more ? '${tr('Accept and pay')} ${nbRwf(to - from)}' : '${tr('Accept')} (${nbRwf(from - to)} ${tr('back')})'),
+              ),
+            ),
+          ]),
+        ],
+      ], color: c.warningSoft, border: c.warningSoft));
+    }
+    for (final a in nbList(b['adjustments']).where((a) => a['status'] != 'pending')) {
+      out.add(Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(
+          '${tr('Price change')} ${nbRwf(a['from_rwf'])} → ${nbRwf(a['to_rwf'])}: ${tr(a['status'] == 'accepted' ? 'accepted' : a['status'] == 'declined' ? 'declined' : a['status'] == 'awaiting_payment' ? 'waiting for payment' : 'closed')}',
+          style: KLType.caption(c.inkSecondary),
+        ),
+      ));
+    }
+    if (b['can_adjust'] == true && pending.isEmpty) {
+      if (!_adjusting) {
+        out.add(Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(onPressed: () => setState(() => _adjusting = true), icon: const Icon(Icons.price_change_outlined, size: 16), label: const Text('Ask to change the price')),
+        ));
+      } else {
+        out.add(_box(context, [
+          Text('The job turned out different? Ask the customer for a new price. Nothing changes until they accept.', style: KLType.caption(c.inkSecondary)),
+          TextField(
+            controller: _adjustPrice,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(labelText: tr('New price (RWF)'), isDense: true),
+          ),
+          TextField(controller: _adjustReason, maxLength: 300, onChanged: (_) => setState(() {}), decoration: InputDecoration(labelText: tr('Why?'), isDense: true)),
+          Row(children: [
+            Expanded(child: OutlinedButton(onPressed: () => setState(() => _adjusting = false), child: const Text('Cancel'))),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton(
+                onPressed: _busy || (int.tryParse(_adjustPrice.text) ?? 0) <= 0 || _adjustReason.text.trim().isEmpty
+                    ? null
+                    : () async {
+                        await _run(() => widget.api.proposeAdjustment(widget.id, {'price_rwf': int.parse(_adjustPrice.text), 'reason': _adjustReason.text.trim()}));
+                        if (mounted && _error.isEmpty) setState(() => _adjusting = false);
+                      },
+                child: const Text('Send'),
+              ),
+            ),
+          ]),
+        ]));
+      }
+    }
+    return out;
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = nbColors(context);
@@ -1005,8 +1432,12 @@ class _BookingSheetState extends State<_BookingSheet> {
           _iconLine(context, Icons.place_outlined, nbStr(service['location_label'])),
           const SizedBox(height: 4),
           Text('${tr(role == 'customer' ? 'Provider' : 'Customer')}: ${nbStr(other['display_name'])}', style: KLType.body(c.ink)),
-          Text('${tr('Price')}: ${nbRwf(b['price_rwf'])}', style: KLType.body(c.ink)),
-          if (nbStr(b['note']).isNotEmpty) Text('“${nbStr(b['note'])}”', style: KLType.body(c.inkSecondary)),
+          if (nbMap(b['team_member']).isNotEmpty) Text('${tr('With:')} ${nbStr(nbMap(b['team_member'])['name'])}', style: KLType.body(c.ink)),
+          const SizedBox(height: 6),
+          _BookingItems(booking: b),
+          if (nbStr(b['note']).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text('“${nbStr(b['note'])}”', style: KLType.body(c.inkSecondary))),
+          ..._quoteParts(context, b, role, status),
+          ..._adjustmentParts(context, b, role),
           const SizedBox(height: 10),
           if (role == 'customer' && status == 'confirmed' && nbStr(b['confirmation_code']).isNotEmpty)
             Container(
@@ -1156,359 +1587,6 @@ class _BookingSheetState extends State<_BookingSheet> {
           _errorText(context, _error),
         ]),
       ),
-    );
-  }
-}
-
-/* ------------------------------ my services ------------------------------ */
-
-class _MyServices extends StatefulWidget {
-  const _MyServices({required this.api});
-  final NeighbourApi api;
-
-  @override
-  State<_MyServices> createState() => _MyServicesState();
-}
-
-class _MyServicesState extends State<_MyServices> {
-  List<Json>? _services;
-  String _error = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final data = await widget.api.myServices();
-      if (mounted) {
-        setState(() {
-          _services = nbList(data['services']);
-          _error = '';
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => _error = nbError(e));
-    }
-  }
-
-  Future<void> _edit(Json? service) async {
-    final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => _ServiceForm(api: widget.api, service: service)));
-    if (saved == true) _load();
-  }
-
-  Future<void> _act(Future<Json> Function() action) async {
-    try {
-      await action();
-      await _load();
-    } catch (e) {
-      if (mounted) setState(() => _error = nbError(e));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = nbColors(context);
-    final services = _services;
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView(padding: const EdgeInsets.fromLTRB(12, 4, 12, 24), children: [
-        Row(children: [
-          Expanded(child: Text('Offer a service and get booked and paid in the app.', style: KLType.body(c.inkSecondary))),
-          const SizedBox(width: 8),
-          FilledButton.icon(onPressed: () => _edit(null), icon: const Icon(Icons.add_rounded, size: 18), label: const Text('Add a service')),
-        ]),
-        _errorText(context, _error),
-        const SizedBox(height: 10),
-        if (services == null && _error.isEmpty)
-          const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
-        else if (services != null && services.isEmpty)
-          Padding(padding: const EdgeInsets.symmetric(vertical: 32), child: Text('You have not added a service yet.', textAlign: TextAlign.center, style: KLType.body(c.inkSecondary)))
-        else
-          for (final s in services ?? const <Json>[])
-            _ServiceCard(
-              service: s,
-              onOpen: () => _edit(s),
-              footer: Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  if (s['status'] != 'active')
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(20)),
-                      child: Text('Paused', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c.inkSecondary)),
-                    ),
-                  _SmallAction(icon: Icons.edit_outlined, label: 'Edit', onTap: () => _edit(s)),
-                  _SmallAction(
-                    icon: s['status'] == 'active' ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                    label: s['status'] == 'active' ? 'Pause' : 'Turn on',
-                    onTap: () => _act(() => widget.api.updateService(nbStr(s['id']), {'status': s['status'] == 'active' ? 'paused' : 'active'})),
-                  ),
-                  _SmallAction(
-                    icon: Icons.delete_outline_rounded,
-                    label: 'Remove',
-                    danger: true,
-                    onTap: () async {
-                      if (!await nbConfirm(context, tr('Remove this service? Bookings already made stay.'), yes: 'Remove')) return;
-                      await _act(() => widget.api.deleteService(nbStr(s['id'])));
-                    },
-                  ),
-                ]),
-              ),
-            ),
-      ]),
-    );
-  }
-}
-
-class _SmallAction extends StatelessWidget {
-  const _SmallAction({required this.icon, required this.label, required this.onTap, this.danger = false});
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool danger;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = nbColors(context);
-    final fg = danger ? c.danger : c.inkSecondary;
-    return Material(
-      color: c.fill,
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 14, color: fg),
-            const SizedBox(width: 4),
-            Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: fg)),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-const _durations = [15, 30, 45, 60, 90, 120, 180, 240];
-
-/// Add or edit a service: five things in front, the rest under "More details".
-class _ServiceForm extends StatefulWidget {
-  const _ServiceForm({required this.api, this.service});
-  final NeighbourApi api;
-  final Json? service;
-
-  @override
-  State<_ServiceForm> createState() => _ServiceFormState();
-}
-
-class _ServiceFormState extends State<_ServiceForm> {
-  List<Json> _categories = [];
-  late String _category = nbStr(widget.service?['category']).isEmpty ? 'barbershop' : nbStr(widget.service?['category']);
-  late final _categoryName = TextEditingController(text: nbStr(widget.service?['category_name']));
-  late final _name = TextEditingController(text: nbStr(widget.service?['name']));
-  late final _price = TextEditingController(text: widget.service == null ? '' : '${nbInt(widget.service!['price_rwf'])}');
-  late int _duration = widget.service == null ? 30 : nbInt(widget.service!['duration_minutes']);
-  final _area = TextEditingController();
-  late final _address = TextEditingController(text: nbStr(nbMap(widget.service?['location'])['label']));
-  late double? _lat = _num(nbMap(widget.service?['location'])['lat']);
-  late double? _lng = _num(nbMap(widget.service?['location'])['lng']);
-  late final _description = TextEditingController(text: nbStr(widget.service?['description']));
-  late Set<int> _days = widget.service == null ? {1, 2, 3, 4, 5, 6} : {for (final h in nbList(widget.service!['hours'])) nbInt(h['day'])};
-  late String _open = _firstHours('open', '08:00');
-  late String _close = _firstHours('close', '18:00');
-  bool _more = false;
-  bool _busy = false;
-  bool _locating = false;
-  String _error = '';
-
-  static double? _num(Object? v) => v is num ? v.toDouble() : double.tryParse('${v ?? ''}');
-
-  String _firstHours(String key, String fallback) {
-    final hours = nbList(widget.service?['hours']);
-    return hours.isEmpty ? fallback : nbStr(hours.first[key]);
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    widget.api.serviceCategories().then((d) {
-      if (mounted) setState(() => _categories = nbList(d['categories']));
-    }).catchError((_) {});
-  }
-
-  @override
-  void dispose() {
-    for (final c in [_categoryName, _name, _price, _area, _address, _description]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  Future<void> _here() async {
-    setState(() => _locating = true);
-    final p = await gps.currentPosition();
-    if (!mounted) return;
-    setState(() {
-      _locating = false;
-      if (p != null) {
-        _lat = p.lat;
-        _lng = p.lng;
-      }
-    });
-    nbSnack(context, p == null ? 'Could not get your location. Allow location access and try again.' : 'Your location is saved with the service.');
-  }
-
-  Future<void> _pickTime(bool opening) async {
-    final current = (opening ? _open : _close).split(':');
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(hour: int.tryParse(current.first) ?? 8, minute: int.tryParse(current.last) ?? 0),
-    );
-    if (picked == null) return;
-    final text = '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
-    setState(() => opening ? _open = text : _close = text);
-  }
-
-  Future<void> _save() async {
-    setState(() {
-      _busy = true;
-      _error = '';
-    });
-    final label = [_address.text.trim(), _area.text.trim()].where((s) => s.isNotEmpty).join(', ');
-    final body = <String, dynamic>{
-      'category': _category,
-      if (_category == 'other') 'category_name': _categoryName.text.trim(),
-      'name': _name.text.trim(),
-      'price_rwf': int.tryParse(_price.text) ?? 0,
-      'duration_minutes': _duration,
-      'location': {'label': label, 'lat': _lat, 'lng': _lng},
-      'description': _description.text.trim(),
-      'hours': [for (final d in (_days.toList()..sort())) {'day': d, 'open': _open, 'close': _close}],
-    };
-    try {
-      final service = widget.service;
-      if (service == null) {
-        await widget.api.createService(body);
-      } else {
-        await widget.api.updateService(nbStr(service['id']), body);
-      }
-      if (mounted) Navigator.of(context).pop(true);
-    } catch (e) {
-      if (mounted) setState(() => _error = nbError(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = nbColors(context);
-    final suggestions = [
-      for (final s in (_categories.where((cat) => nbStr(cat['key']) == _category).firstOrNull?['suggestions'] as List? ?? const [])) '$s',
-    ];
-    final durations = {..._durations, _duration}.toList()..sort();
-    final hoursText = _hours([for (final d in _days) {'day': d, 'open': _open, 'close': _close}]);
-    return Scaffold(
-      backgroundColor: c.canvas,
-      appBar: AppBar(title: Text(widget.service == null ? 'Add a service' : 'Edit service')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        DropdownButtonFormField<String>(
-          initialValue: _category,
-          isExpanded: true,
-          decoration: InputDecoration(labelText: tr('Category')),
-          items: [
-            for (final cat in _categories) DropdownMenuItem(value: nbStr(cat['key']), child: Text(nbStr(cat['name']))),
-            if (!_categories.any((cat) => nbStr(cat['key']) == _category) && _category != 'other') DropdownMenuItem(value: _category, child: Text(_category)),
-            const DropdownMenuItem(value: 'other', child: Text('Something else (add your own)')),
-          ],
-          onChanged: (v) => setState(() => _category = v ?? _category),
-        ),
-        if (_category == 'other') ...[
-          const SizedBox(height: 12),
-          TextField(controller: _categoryName, maxLength: 40, decoration: InputDecoration(labelText: tr('Your category'), hintText: tr('e.g. Tailoring, Plumbing'))),
-        ],
-        const SizedBox(height: 12),
-        TextField(controller: _name, maxLength: 60, onChanged: (_) => setState(() {}), decoration: InputDecoration(labelText: tr('Service name'), hintText: tr('e.g. Haircut'))),
-        if (suggestions.isNotEmpty)
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final s in suggestions) NbChip(label: s, selected: _name.text == s, onTap: () => setState(() => _name.text = s)),
-          ]),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(
-            child: TextField(
-              controller: _price,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
-              decoration: InputDecoration(labelText: tr('Fixed price (RWF)'), hintText: '3000'),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: DropdownButtonFormField<int>(
-              initialValue: _duration,
-              isExpanded: true,
-              decoration: InputDecoration(labelText: tr('How long it takes')),
-              items: [for (final m in durations) DropdownMenuItem(value: m, child: Text(_durationText(m)))],
-              onChanged: (v) => setState(() => _duration = v ?? _duration),
-            ),
-          ),
-        ]),
-        const SizedBox(height: 16),
-        Text('Where you offer it', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.inkSecondary)),
-        const SizedBox(height: 6),
-        TextField(controller: _area, maxLength: 60, decoration: InputDecoration(labelText: tr('Area'), counterText: '')),
-        const SizedBox(height: 10),
-        TextField(controller: _address, maxLength: 120, decoration: InputDecoration(labelText: tr('Street or place'), counterText: '')),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: _locating ? null : _here,
-            icon: Icon(_lat != null ? Icons.check_circle_outline_rounded : Icons.my_location_rounded, size: 18),
-            label: Text(_locating ? 'Finding you…' : _lat != null ? 'Location saved. Update it' : 'Use where I am now'),
-          ),
-        ),
-        Text('At your place of work now? Tap “Use where I am now”. Otherwise, type your area and street.', style: TextStyle(fontSize: 11, color: c.inkTertiary)),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(onPressed: () => setState(() => _more = !_more), child: Text(_more ? 'Fewer details' : 'More details')),
-        ),
-        if (_more) ...[
-          Text('Days you work', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.inkSecondary)),
-          const SizedBox(height: 6),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (var d = 0; d < 7; d++)
-              FilterChip(
-                label: Text(_dayNames[d]),
-                selected: _days.contains(d),
-                showCheckmark: false,
-                selectedColor: c.primary,
-                labelStyle: TextStyle(fontWeight: FontWeight.w700, color: _days.contains(d) ? c.onPrimary : c.inkSecondary),
-                onSelected: (on) => setState(() => _days = on ? {..._days, d} : (_days.toSet()..remove(d))),
-              ),
-          ]),
-          const SizedBox(height: 10),
-          Row(children: [
-            Expanded(child: OutlinedButton(onPressed: () => _pickTime(true), child: Text('${tr('Opens')} $_open'))),
-            const SizedBox(width: 10),
-            Expanded(child: OutlinedButton(onPressed: () => _pickTime(false), child: Text('${tr('Closes')} $_close'))),
-          ]),
-          const SizedBox(height: 12),
-          TextField(controller: _description, maxLines: 2, maxLength: 300, decoration: InputDecoration(labelText: tr('Description (optional)'))),
-        ] else
-          Text('${tr('Open')} $hoursText. ${tr('Change it under More details.')}', style: TextStyle(fontSize: 11, color: c.inkTertiary)),
-        _errorText(context, _error),
-        const SizedBox(height: 16),
-        Row(children: [
-          Expanded(child: OutlinedButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel'))),
-          const SizedBox(width: 10),
-          Expanded(child: FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving…' : widget.service == null ? 'Add service' : 'Save'))),
-        ]),
-      ]),
     );
   }
 }
@@ -1663,6 +1741,42 @@ class _Line extends StatelessWidget {
         Expanded(child: Text(left, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.ink))),
         const SizedBox(width: 8),
         Text(right, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: rightColor ?? c.ink)),
+      ]),
+    );
+  }
+}
+
+/// What was booked, line by line, and the total (the website's booking sheet items).
+class _BookingItems extends StatelessWidget {
+  const _BookingItems({required this.booking});
+  final Json booking;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = nbColors(context);
+    final b = booking;
+    final items = nbList(b['items']);
+    if (items.isEmpty) return Text('${tr('Price')}: ${nbRwf(b['price_rwf'])}', style: KLType.body(c.ink));
+    final quote = b['price_status'] == 'quote';
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(12)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final it in items) ...[
+          if (smItemLines(it, items.length > 1).heading || items.length == 1) Text(nbStr(it['name']), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c.inkSecondary)),
+          for (final l in smItemLines(it, items.length > 1).lines.where((l) => items.length > 1 || l['kind'] != 'base' || nbInt(l['quantity']) > 1))
+            Row(children: [
+              Expanded(child: Text('${nbStr(l['name'])}${nbInt(l['quantity']) > 1 ? ' × ${nbInt(l['quantity'])}' : ''}', style: KLType.caption(c.inkSecondary))),
+              Text(nbRwf(l['amount_rwf']), style: KLType.caption(c.inkSecondary)),
+            ]),
+          for (final a in nbList(it['answers']))
+            Text('${nbStr(a['label'])}: ${a['value'] == true ? tr('Yes') : a['value'] == false ? tr('No') : '${a['value']}'}', style: KLType.caption(c.inkTertiary)),
+        ],
+        const Divider(height: 12),
+        Row(children: [
+          Expanded(child: Text(b['price_status'] == 'estimated' ? 'Estimated total' : 'Total', style: TextStyle(fontWeight: FontWeight.w800, color: c.ink))),
+          Text(quote ? tr('By quotation') : nbRwf(b['price_rwf']), style: TextStyle(fontWeight: FontWeight.w800, color: c.ink)),
+        ]),
       ]),
     );
   }

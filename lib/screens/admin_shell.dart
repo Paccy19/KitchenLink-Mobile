@@ -22,6 +22,7 @@ import 'pages/partnerships_page.dart';
 import 'pages/grocery_products_page.dart';
 import 'pages/modules_page.dart';
 import 'pages/neighbour_admin_pages.dart';
+import 'pages/service_catalog_page.dart';
 import 'pages/taxi_page.dart';
 import 'pages/chats_page.dart';
 import 'pages/complaints_page.dart';
@@ -184,6 +185,7 @@ class _AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
       'grocery-products' => const GroceryProductsPage(),
       'partnerships' => const PartnershipsPage(),
       'taxi' => TaxiPage(initialTab: p['tab']),
+      'nearby-services' => ServiceCatalogPage(initialTab: p['tab']),
       'complaints' => ComplaintsPage(focusId: p['complaint']),
       'chats' => ChatsPage(focusId: p['chat']),
       'neighbour-reports' => const NeighbourReportsPage(),

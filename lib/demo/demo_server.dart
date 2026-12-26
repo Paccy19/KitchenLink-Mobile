@@ -1785,6 +1785,97 @@ class DemoServer {
       final payouts = s.putIfAbsent('neighbour_payouts', () => <Json>[
             {'id': 'sp1', 'status': 'processing', 'amount_rwf': 2700, 'phone': '0788000111', 'provider': {'display_name': 'Jean the barber'}, 'created_at': _ago(const Duration(hours: 2))},
           ]) as List<Json>;
+      // ---- Nearby services catalogue (categories, default services, switches, services to review) ----
+      const models = ['FIXED', 'VARIANT', 'PER_UNIT', 'DURATION', 'PACKAGE', 'STARTING_FROM', 'QUOTATION'];
+      String rwf(Object? n) => 'RWF ${jint(n).toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',')}';
+      String priceLabel(Json t) {
+        final pricing = _svcMap(t['pricing']);
+        final model = jstr(pricing['model'], 'FIXED');
+        int lowest(Iterable<int> xs) => xs.isEmpty ? 0 : xs.reduce((a, b) => a < b ? a : b);
+        return switch (model) {
+          'FIXED' || 'PACKAGE' => rwf(pricing['price_rwf']),
+          'PER_UNIT' => '${rwf(pricing['price_rwf'])} per ${jstr(pricing['unit_label'], 'item')}',
+          'DURATION' => 'From ${rwf(lowest(_svcList(pricing['durations']).map((d) => jint(d['price_rwf']))))}',
+          'VARIANT' => 'From ${rwf(jint(pricing['price_rwf']) + lowest(_svcList(_svcList(t['option_groups']).firstOrNull?['options']).map((o) => jint(o['price_rwf']))))}',
+          'QUOTATION' => jint(pricing['price_from_rwf']) > 0 ? 'Quotation (from ${rwf(pricing['price_from_rwf'])})' : 'Quotation',
+          _ => 'From ${rwf(pricing['price_rwf'])}',
+        };
+      }
+      Json withLabel(Json t) => {...t, 'price_label': priceLabel(t)};
+      final categories = s.putIfAbsent('service_categories', () => <Json>[
+            for (final (i, (key, name)) in const [
+              ('barbershop', 'Barbershop'),
+              ('beauty_salon', 'Beauty & Salon'),
+              ('laundry', 'Laundry'),
+              ('car_wash', 'Car Wash'),
+              ('home_cleaning', 'Home Cleaning'),
+              ('spa_massage', 'Spa & Massage'),
+            ].indexed)
+              {'key': key, 'name': name, 'description': '', 'sort': (i + 1) * 10, 'active': true, 'allow_custom': true, 'pricing_models': [...models]},
+          ]) as List<Json>;
+      final templates = s.putIfAbsent('service_templates', () => <Json>[
+            {'id': 'st1', 'key': 'haircut', 'category': 'barbershop', 'name': 'Haircut', 'version': 1, 'active': true, 'duration_minutes': 30, 'pricing': {'model': 'VARIANT', 'price_rwf': 0}, 'option_groups': [{'id': 'g1', 'name': 'Style', 'kind': 'single', 'required': true, 'options': [{'id': 'o1', 'name': 'Regular cut', 'price_rwf': 2000}, {'id': 'o2', 'name': 'Fade', 'price_rwf': 3000}]}], 'add_ons': [{'id': 'a1', 'name': 'Beard trim', 'price_rwf': 1000, 'duration_minutes': 10}], 'quantities': <Json>[], 'requirements': <Json>[]},
+            {'id': 'st2', 'key': 'wash_fold', 'category': 'laundry', 'name': 'Wash & fold', 'version': 1, 'active': true, 'duration_minutes': 60, 'pricing': {'model': 'PER_UNIT', 'price_rwf': 1500, 'unit': 'kg', 'unit_label': 'kg', 'min_quantity': 2, 'max_quantity': 30}, 'option_groups': <Json>[], 'add_ons': <Json>[], 'quantities': <Json>[], 'requirements': <Json>[]},
+            {'id': 'st3', 'key': 'full_wash', 'category': 'car_wash', 'name': 'Full wash', 'version': 1, 'active': true, 'duration_minutes': 45, 'pricing': {'model': 'VARIANT', 'price_rwf': 0}, 'option_groups': [{'id': 'g1', 'name': 'Vehicle type', 'kind': 'single', 'required': true, 'options': [{'id': 'o1', 'name': 'Saloon', 'price_rwf': 5000}, {'id': 'o2', 'name': 'SUV', 'price_rwf': 7000}]}], 'add_ons': <Json>[], 'quantities': <Json>[], 'requirements': <Json>[]},
+            {'id': 'st4', 'key': 'office_cleaning', 'category': 'home_cleaning', 'name': 'Office cleaning', 'version': 1, 'active': true, 'duration_minutes': 120, 'pricing': {'model': 'QUOTATION', 'price_from_rwf': 20000}, 'option_groups': <Json>[], 'add_ons': <Json>[], 'quantities': <Json>[], 'requirements': [{'id': 'r1', 'label': 'How many square metres?', 'kind': 'number', 'required': true, 'choices': <String>[]}]},
+            {'id': 'st5', 'key': 'massage', 'category': 'spa_massage', 'name': 'Full body massage', 'version': 1, 'active': true, 'duration_minutes': 60, 'pricing': {'model': 'DURATION', 'durations': [{'id': 'd1', 'minutes': 60, 'price_rwf': 20000}, {'id': 'd2', 'minutes': 90, 'price_rwf': 28000}]}, 'option_groups': <Json>[], 'add_ons': <Json>[], 'quantities': <Json>[], 'requirements': <Json>[]},
+          ]) as List<Json>;
+      final settings = s.putIfAbsent('service_settings', () => <String, dynamic>{'custom_services': true, 'quotations': true, 'multi_service': true, 'teams': true}) as Json;
+      final custom = s.putIfAbsent('custom_services', () => <Json>[
+            {'id': 'cs1', 'name': 'Shoe repair', 'category': 'other', 'category_label': 'Shoe repair', 'provider': {'display_name': 'Claude M.', 'handle': 'claude_shoes'}, 'pricing': {'model': 'FIXED', 'price_rwf': 3000}, 'price_label': 'RWF 3,000', 'duration_minutes': 30, 'description': 'Soles and heels while you wait.', 'review': {'status': 'pending', 'note': ''}, 'created_at': _ago(const Duration(hours: 5))},
+          ]) as List<Json>;
+      if (method == 'GET' && seg(2) == 'service-catalog') {
+        return {'categories': categories, 'templates': templates.map(withLabel).toList(), 'settings': settings, 'pricing_models': models};
+      }
+      if (seg(2) == 'service-categories' && (method == 'POST' || method == 'PUT')) {
+        if (jstr(body['name']).trim().length < 2) _fail(400, 'Give the category a name.');
+        if ((body['pricing_models'] as List? ?? const []).isEmpty) _fail(400, 'Allow at least one way of pricing.');
+        if (method == 'POST') {
+          final key = jstr(body['key']);
+          if (!RegExp(r'^[a-z0-9_]{2,40}$').hasMatch(key)) _fail(400, 'The key uses small letters, numbers and _.');
+          if (categories.any((c) => c['key'] == key)) _fail(409, 'A category with this key already exists.');
+          final c = {'key': key, 'name': body['name'], 'description': jstr(body['description']), 'sort': jint(body['sort']), 'active': body['active'] != false, 'allow_custom': body['allow_custom'] != false, 'pricing_models': body['pricing_models']};
+          categories.add(c);
+          return {'category': c};
+        }
+        final c = categories.where((x) => x['key'] == seg(3)).firstOrNull ?? _fail(404, 'Category not found.');
+        for (final k in ['name', 'description', 'sort', 'active', 'allow_custom', 'pricing_models']) {
+          if (body.containsKey(k)) c[k] = body[k];
+        }
+        return {'category': c};
+      }
+      if (seg(2) == 'service-templates' && (method == 'POST' || method == 'PUT')) {
+        if (jstr(body['name']).trim().length < 2) _fail(400, 'Give the service a name.');
+        final model = jstr(_svcMap(body['pricing'])['model']);
+        final cat = categories.where((c) => c['key'] == body['category']).firstOrNull ?? _fail(400, 'Choose a category.');
+        if (!(cat['pricing_models'] as List).contains(model)) _fail(400, 'This category does not allow this way of pricing.');
+        if (method == 'POST') {
+          final t = {'id': 'st${templates.length + 1}', 'key': jstr(body['name']).toLowerCase().replaceAll(RegExp('[^a-z0-9]+'), '_'), 'version': 1, ...body};
+          templates.add(t);
+          return {'template': withLabel(t)};
+        }
+        final t = templates.where((x) => x['id'] == seg(3)).firstOrNull ?? _fail(404, 'Default service not found.');
+        t.addAll(body);
+        t['version'] = (jint(t['version']) == 0 ? 1 : jint(t['version'])) + 1;
+        return {'template': withLabel(t)};
+      }
+      if (method == 'PUT' && seg(2) == 'service-settings') {
+        for (final k in ['custom_services', 'quotations', 'multi_service', 'teams']) {
+          if (body[k] is bool) settings[k] = body[k];
+        }
+        return {'settings': settings};
+      }
+      if (method == 'GET' && seg(2) == 'custom-services') {
+        final review = _q(uri, 'review');
+        return {'services': review.isEmpty ? custom : custom.where((x) => _svcMap(x['review'])['status'] == review).toList()};
+      }
+      if (method == 'POST' && seg(2) == 'custom-services' && seg(4) == 'review') {
+        final svc = custom.where((x) => x['id'] == seg(3)).firstOrNull ?? _fail(404, 'Service not found.');
+        final decision = jstr(body['decision']);
+        if (decision == 'pause' && jstr(body['note']).trim().length < 3) _fail(400, 'Say why, so the provider knows what to change.');
+        svc['review'] = {'status': decision == 'pause' ? 'paused' : 'kept', 'note': decision == 'pause' ? jstr(body['note']).trim() : ''};
+        return {'service': svc};
+      }
       if (method == 'GET' && seg(2) == 'reports') {
         final status = _q(uri, 'status');
         final list = status.isEmpty ? reports : reports.where((r) => r['status'] == status).toList();
@@ -2260,4 +2351,6 @@ String jstr(dynamic value, [String fallback = '']) {
   return text.isEmpty ? fallback : text;
 }
 
+Json _svcMap(dynamic value) => value is Map ? value.cast<String, dynamic>() : <String, dynamic>{};
+List<Json> _svcList(dynamic value) => value is List ? value.map(_svcMap).toList() : <Json>[];
 int jint(dynamic value) => value is num ? value.toInt() : int.tryParse('$value') ?? 0;

@@ -75,6 +75,15 @@ class AdminApi {
   Future<dynamic> servicePayouts([Map<String, Object?>? params]) => _get('/admin/neighbour/service-payouts', params);
   Future<dynamic> completeServicePayout(String id, String reference) => _post('/admin/neighbour/service-payouts/${_id(id)}/complete', {'reference': reference});
   Future<dynamic> failServicePayout(String id, String reason) => _post('/admin/neighbour/service-payouts/${_id(id)}/fail', {'reason': reason});
+  // Nearby services catalogue (the website's serviceCatalog … reviewCustomService).
+  Future<dynamic> serviceCatalog() => _get('/admin/neighbour/service-catalog');
+  Future<dynamic> createServiceCategory(Json body) => _post('/admin/neighbour/service-categories', body);
+  Future<dynamic> updateServiceCategory(String key, Json body) => _put('/admin/neighbour/service-categories/${_id(key)}', body);
+  Future<dynamic> createServiceTemplate(Json body) => _post('/admin/neighbour/service-templates', body);
+  Future<dynamic> updateServiceTemplate(String id, Json body) => _put('/admin/neighbour/service-templates/${_id(id)}', body);
+  Future<dynamic> updateServiceSettings(Json body) => _put('/admin/neighbour/service-settings', body);
+  Future<dynamic> customServices([Map<String, Object?>? params]) => _get('/admin/neighbour/custom-services', params);
+  Future<dynamic> reviewCustomService(String id, Json body) => _post('/admin/neighbour/custom-services/${_id(id)}/review', body);
 
   Future<dynamic> listVendors([Map<String, Object?>? params]) => _get('/admin/vendors', params);
   Future<dynamic> vendorCounts() => _get('/admin/vendors/counts');

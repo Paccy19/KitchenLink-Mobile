@@ -227,6 +227,8 @@ class _HandleReportState extends State<_HandleReport> {
 }
 
 const _bookingStatus = {
+  'quote_requested': 'Waiting for a price',
+  'quoted': 'Price sent',
   'pending_payment': 'Waiting for payment',
   'confirmed': 'Confirmed',
   'completed': 'Done',
