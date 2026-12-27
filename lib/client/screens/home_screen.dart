@@ -27,6 +27,7 @@ import '../widgets/customer_auth_sheet.dart';
 import '../widgets/notifications_sheet.dart';
 import 'kitchen_screen.dart';
 import 'kitchens_screen.dart';
+import 'account_switch.dart' show openSwitchAccount;
 import 'order_screen.dart';
 import 'service_screens.dart';
 
@@ -294,7 +295,19 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
+              // Switch account first, where it is seen at once (the website's account menu).
+              GradientButton(
+                key: const ValueKey('account-menu-switch'),
+                label: 'Switch account',
+                icon: Icons.swap_horiz_rounded,
+                height: 48,
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  openSwitchAccount(context);
+                },
+              ),
+              const SizedBox(height: 14),
               // The website's account menu, as one grouped list.
               Container(
                 decoration: BoxDecoration(color: K.dark ? K.page : K.stone100.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(16)),

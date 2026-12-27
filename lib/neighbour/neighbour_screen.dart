@@ -19,10 +19,14 @@ typedef NeighbourLinkOpener = void Function(BuildContext context, Json item);
 /// KitchenLink, whatever their role. Tabs: Chats, Everyone, Groups, Posts.
 /// No sockets: an open chat refreshes every 4 s and the lists every 10 s.
 class NeighbourScreen extends StatefulWidget {
-  const NeighbourScreen({super.key, required this.api, this.onOpenLink, this.phone = '', this.here});
+  const NeighbourScreen({super.key, required this.api, this.onOpenLink, this.phone = '', this.here, this.onSwitchAccount});
 
   final NeighbourApi api;
   final NeighbourLinkOpener? onOpenLink;
+
+  /// "Switch account", kept in sight on every tab: given by the marketplace
+  /// (a customer's accounts); kitchens and delivery workers have none here.
+  final Future<void> Function(BuildContext context)? onSwitchAccount;
 
   /// For Nearby services: the person's mobile money number and position, when known.
   final String phone;
@@ -92,6 +96,28 @@ class _NeighbourScreenState extends State<NeighbourScreen> {
               Expanded(child: _Tab(label: label, icon: icon, selected: _tab == key, onTap: () => _setTab(key))),
           ]),
         ),
+        if (widget.onSwitchAccount != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+            child: Material(
+              color: c.espresso,
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                key: const ValueKey('neighbour-switch-account'),
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => widget.onSwitchAccount!(context),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  child: Row(children: [
+                    Icon(Icons.swap_horiz_rounded, size: 18, color: c.onEspresso),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text('Switch account', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: c.onEspresso))),
+                    Icon(Icons.chevron_right_rounded, size: 18, color: c.onEspresso),
+                  ]),
+                ),
+              ),
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
           child: Material(

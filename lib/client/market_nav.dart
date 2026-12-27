@@ -6,6 +6,7 @@ import 'customer_session.dart';
 import 'location.dart';
 import '../neighbour/neighbour_api.dart';
 import '../neighbour/neighbour_screen.dart';
+import 'screens/account_switch.dart' show openSwitchAccount;
 import 'screens/account_screens.dart';
 import 'screens/cart_sheet.dart';
 import 'screens/chat_screens.dart';
@@ -138,6 +139,7 @@ class MarketNav {
         onOpenLink: _neighbourLink,
         phone: session.phone,
         here: location.isLocated ? (lat: location.lat, lng: location.lng) : null,
+        onSwitchAccount: openSwitchAccount,
       ),
     );
   }

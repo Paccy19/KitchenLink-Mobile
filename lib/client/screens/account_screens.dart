@@ -488,6 +488,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   foreground: K.tone(const Color(0xFF065F46)),
                 ),
                 const SizedBox(height: 14),
+                // Switch account at the top of the profile, seen at once.
+                GradientButton(
+                  key: const ValueKey('profile-switch-account'),
+                  label: 'Switch account',
+                  icon: Icons.swap_horiz_rounded,
+                  height: 46,
+                  onTap: () => openSwitchAccount(context),
+                ),
+                const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -894,7 +903,6 @@ class _IdentityWorkspacesPanelState extends State<IdentityWorkspacesPanel> {
 
   Future<void> _switch(Json workspace) async {
     final id = (workspace['id'] ?? '').toString();
-    final type = (workspace['type'] ?? '').toString();
     if (workspace['membership_status'] == 'invited') {
       setState(
         () =>
@@ -911,48 +919,7 @@ class _IdentityWorkspacesPanelState extends State<IdentityWorkspacesPanel> {
       _error = null;
     });
     try {
-      final result = await context.read<CustomerApi>().switchWorkspace(id);
-      final token = (result['token'] ?? '').toString();
-      if (token.isEmpty)
-        throw StateError(
-          'The workspace switch did not return a session token.',
-        );
-
-      switch (type) {
-        case 'customer':
-          await context.read<CustomerSession>().activateWorkspaceSession(
-            result,
-          );
-          if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
-          break;
-        case 'host':
-          await context.read<CustomerSession>().activateWorkspaceSession(
-            result,
-          );
-          if (mounted)
-            await MarketNav.hostDashboard(context, replaceStack: true);
-          break;
-        case 'vendor':
-          await SecureTokenStore(null, SecureTokenStore.vendorKey).write(token);
-          if (mounted) {
-            final switcher = RoleSwitcher.maybeOf(context);
-            if (switcher == null)
-              throw StateError('The app role switcher is unavailable.');
-            switcher.open(AppRole.vendor);
-          }
-          break;
-        case 'driver':
-          await SecureTokenStore(null, SecureTokenStore.driverKey).write(token);
-          if (mounted) {
-            final switcher = RoleSwitcher.maybeOf(context);
-            if (switcher == null)
-              throw StateError('The app role switcher is unavailable.');
-            switcher.open(AppRole.driver);
-          }
-          break;
-        default:
-          throw StateError('Unsupported workspace type: $type');
-      }
+      await switchToWorkspace(context, workspace);
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {

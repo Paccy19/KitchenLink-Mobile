@@ -3,6 +3,7 @@ import 'package:flutter/material.dart' hide Text;
 import '../../i18n/kl_text.dart';
 import 'package:provider/provider.dart';
 import '../../api/api_client.dart' show Json;
+import '../../core/storage/token_store.dart';
 import '../../root/role_switcher.dart';
 import '../client_theme.dart';
 import '../customer_api.dart';
@@ -11,6 +12,83 @@ import '../market_models.dart';
 import '../market_nav.dart';
 import '../taxi_api.dart';
 import '../widgets/market_ui.dart';
+
+/// Opens one of the person's accounts (`POST /identity/switch`): a customer or
+/// host one in the marketplace, a business or delivery one in its own role.
+/// Throws when it can't, for the caller to show.
+Future<void> switchToWorkspace(BuildContext context, Json workspace) async {
+  final id = (workspace['id'] ?? '').toString();
+  final type = (workspace['type'] ?? '').toString();
+  final result = await context.read<CustomerApi>().switchWorkspace(id);
+  final token = (result['token'] ?? '').toString();
+  if (token.isEmpty) {
+    throw StateError('The workspace switch did not return a session token.');
+  }
+  if (!context.mounted) return;
+  switch (type) {
+    case 'customer':
+      await context.read<CustomerSession>().activateWorkspaceSession(result);
+      if (context.mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+      break;
+    case 'host':
+      await context.read<CustomerSession>().activateWorkspaceSession(result);
+      if (context.mounted) await MarketNav.hostDashboard(context, replaceStack: true);
+      break;
+    case 'vendor':
+      await SecureTokenStore(null, SecureTokenStore.vendorKey).write(token);
+      if (context.mounted) {
+        final switcher = RoleSwitcher.maybeOf(context);
+        if (switcher == null) throw StateError('The app role switcher is unavailable.');
+        switcher.open(AppRole.vendor);
+      }
+      break;
+    case 'driver':
+      await SecureTokenStore(null, SecureTokenStore.driverKey).write(token);
+      if (context.mounted) {
+        final switcher = RoleSwitcher.maybeOf(context);
+        if (switcher == null) throw StateError('The app role switcher is unavailable.');
+        switcher.open(AppRole.driver);
+      }
+      break;
+    default:
+      throw StateError('Unsupported workspace type: $type');
+  }
+}
+
+/// "Switch account" from anywhere in the marketplace (the account menu, the
+/// profile's header, My Neighbour): loads the accounts on this number, then
+/// shows the same chooser as My accounts.
+Future<void> openSwitchAccount(BuildContext context) async {
+  List<Json> workspaces;
+  try {
+    final result = await context.read<CustomerApi>().workspaces();
+    final items = result['workspaces'];
+    workspaces = items is List ? items.whereType<Map>().map((item) => item.cast<String, dynamic>()).toList() : <Json>[];
+  } catch (error) {
+    if (context.mounted) showMarketSnack(context, error.toString());
+    return;
+  }
+  if (!context.mounted) return;
+  await showAccountTypeChooser(
+    context,
+    workspaces: workspaces,
+    openWorkspace: (workspace) async {
+      if (workspace['membership_status'] == 'invited') {
+        showMarketSnack(context, 'Accept this workspace invitation before switching to it.');
+        return;
+      }
+      if ((workspace['id'] ?? '').toString().isEmpty) {
+        showMarketSnack(context, 'This workspace has no valid membership ID.');
+        return;
+      }
+      try {
+        await switchToWorkspace(context, workspace);
+      } catch (error) {
+        if (context.mounted) showMarketSnack(context, error.toString());
+      }
+    },
+  );
+}
 
 /// "Switch account" in My account (the website's AccountTypeChooser): every
 /// kind of KitchenLink account. One the person has opens (no new code); one
