@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 
 import 'package:kitchenlink_mobile/api/api_client.dart';
 import 'package:kitchenlink_mobile/demo/demo_server.dart';
+import 'package:kitchenlink_mobile/i18n/language.dart';
 import 'package:kitchenlink_mobile/nav/admin_nav.dart';
 import 'package:kitchenlink_mobile/neighbour/neighbour_api.dart';
 import 'package:kitchenlink_mobile/neighbour/service_menu_parts.dart';
@@ -21,6 +22,8 @@ Future<void> settle(WidgetTester tester, [int frames = 15]) async {
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
+
+List<Json> nbListOf(Object? v) => [for (final x in (v as List? ?? const [])) (x as Map).cast<String, dynamic>()];
 
 http.Response _json(Object body, [int status = 200]) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
 
@@ -54,6 +57,122 @@ void main() {
     // An old service without a configuration opens as a fixed price.
     expect(smConfigOf({'price_rwf': 3000})['pricing'], {'model': 'FIXED', 'price_rwf': 3000});
     expect(smConfigOf({})['duration_minutes'], 30);
+  });
+
+  test('the simple form: what it can show, and turning another pricing into it', () {
+    expect(smIsSimpleConfig({'pricing': {'model': 'FIXED', 'price_rwf': 2000}, 'option_groups': <Json>[]}), isTrue);
+    final haircut = {
+      'pricing': {'model': 'VARIANT', 'price_rwf': 0},
+      'duration_minutes': 30,
+      'option_groups': [
+        {'id': 'og_style', 'name': 'Style', 'kind': 'single', 'required': true, 'options': [{'id': 'op_a', 'name': 'Fade', 'price_rwf': 3000, 'duration_minutes': 10}]},
+      ],
+    };
+    expect(smIsSimpleConfig(haircut), isTrue);
+    expect(smIsSimpleConfig({...haircut, 'requirements': [{'label': 'Which floor?'}]}), isFalse);
+    expect(smIsSimpleConfig({'pricing': {'model': 'PER_UNIT', 'price_rwf': 800}}), isFalse);
+    expect(smIsSimpleConfig({'pricing': {'model': 'FIXED', 'price_rwf': 2000, 'minimum_charge_rwf': 5000}}), isFalse);
+
+    // Priced by length: each length becomes a type with its own time and price.
+    final massage = smToSimpleConfig({
+      'pricing': {'model': 'DURATION', 'durations': [{'id': 'du_1', 'minutes': 60, 'price_rwf': 20000}, {'id': 'du_2', 'minutes': 90, 'price_rwf': 28000}]},
+      'duration_minutes': 60,
+      'option_groups': [{'id': 'og_p', 'name': 'Pressure', 'kind': 'single', 'required': true, 'options': [{'id': 'op_l', 'name': 'Light'}]}],
+      'requirements': [{'label': 'Anything we should know?'}],
+    }, smFormWords({'type_group': 'Massage type'}));
+    expect(smIsSimpleConfig(massage), isTrue);
+    expect(massage['pricing'], {'model': 'VARIANT', 'price_rwf': 0});
+    expect(massage['duration_minutes'], 60);
+    final group = nbListOf(massage['option_groups']).single;
+    expect(group['name'], 'Massage type');
+    expect([for (final o in nbListOf(group['options'])) [o['name'], o['price_rwf'], o['duration_minutes']]], [['1 h', 20000, 0], ['1 h 30 min', 28000, 30]]);
+    expect(massage['requirements'], isEmpty);
+    // A per-kg price keeps its price as one fixed price.
+    final washing = smToSimpleConfig({'pricing': {'model': 'PER_UNIT', 'price_rwf': 800}, 'duration_minutes': 30, 'option_groups': <Json>[]});
+    expect(washing['pricing'], {'model': 'FIXED', 'price_rwf': 800});
+    // Words: the category's over the plain ones.
+    expect(smFormWords({'types': 'vehicle types'})['types'], 'vehicle types');
+    expect(smFormWords(null)['type_name'], 'e.g. Small, Large');
+  });
+
+  testWidgets('the simple form: the category\'s examples; types each keep their own time and price; extras', (tester) async {
+    tester.view.physicalSize = const Size(430, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Json config = {'pricing': {'model': 'FIXED', 'price_rwf': 2500}, 'duration_minutes': 30, 'option_groups': <Json>[], 'add_ons': <Json>[]};
+    final words = {'types': 'vehicle types', 'type_group': 'Vehicle type', 'type_name': 'e.g. Saloon car, SUV', 'extra_name': 'e.g. Engine wash, Waxing'};
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: StatefulBuilder(
+          builder: (context, setState) => SingleChildScrollView(
+            child: SimpleServiceEditor(value: config, words: words, onChanged: (v) => setState(() => config = v)),
+          ),
+        ),
+      ),
+    ));
+    expect(find.text('Vehicle types'), findsOneWidget);
+    expect(find.text('Only if it comes in different vehicle types, each with its own time and price.'), findsOneWidget);
+    expect(find.text('Price (RWF)'), findsOneWidget, reason: 'without types: one price and one time');
+
+    await tester.tap(find.text('Add vehicle types'));
+    await tester.pump();
+    expect(find.text('Vehicle types (1)'), findsOneWidget);
+    expect(find.text('e.g. Saloon car, SUV'), findsOneWidget);
+    final types = find.descendant(of: find.byKey(const ValueKey('simple-types')), matching: find.byType(TextFormField));
+    await tester.enterText(types.at(0), 'Saloon car');
+    await tester.pump();
+    await tester.enterText(types.at(1), '2000');
+    await tester.pump();
+    await tester.tap(find.text('Add another'));
+    await tester.pump();
+    await tester.enterText(types.at(2), 'SUV');
+    await tester.pump();
+    await tester.enterText(types.at(3), '4500');
+    await tester.pump();
+    await tester.pump();
+    final times = find.descendant(of: find.byKey(const ValueKey('simple-types')), matching: find.byType(DropdownButtonFormField<int>));
+    await tester.tap(times.at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1 h').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add an extra'));
+    await tester.pump();
+    final extras = find.descendant(of: find.byKey(const ValueKey('simple-extras')), matching: find.byType(TextFormField));
+    expect(find.text('e.g. Engine wash, Waxing'), findsOneWidget);
+    await tester.enterText(extras.at(0), 'Engine wash');
+    await tester.pump();
+    await tester.enterText(extras.at(1), '1500');
+    await tester.pump();
+    await tester.pump();
+
+    final body = smConfigBody(config);
+    expect(body['pricing'], {'model': 'VARIANT', 'price_rwf': 0});
+    expect(body['duration_minutes'], 30, reason: 'the shortest type is the base');
+    final group = nbListOf(body['option_groups']).single;
+    expect(group['name'], 'Vehicle type');
+    expect(group['required'], isTrue);
+    expect([for (final o in nbListOf(group['options'])) [o['name'], o['price_rwf'], o['duration_minutes']]], [['Saloon car', 2000, 0], ['SUV', 4500, 30]]);
+    expect([for (final a in nbListOf(body['add_ons'])) [a['name'], a['price_rwf']]], [['Engine wash', 1500]]);
+    expect(body.toString().contains('_k'), isFalse, reason: 'local keys stay on the phone');
+
+    // Removing every type goes back to one price and one time.
+    await tester.tap(find.byTooltip('Remove').first);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Remove').first);
+    await tester.pump();
+    expect(config['pricing'], {'model': 'FIXED', 'price_rwf': 4500});
+    expect(config['duration_minutes'], 60);
+    expect(find.text('Price (RWF)'), findsWidgets);
+  });
+
+  test('the simple form in Kinyarwanda', () {
+    addTearDown(() => AppLanguage.instance.value = 'en');
+    AppLanguage.instance.value = 'rw';
+    expect(tr('Add vehicle types'), "Ongeraho ubwoko bw'imodoka");
+    expect(tr('Vehicle types (2)'), "Ubwoko bw'imodoka (2)");
+    expect(tr('Only if it comes in different styles, each with its own time and price.'), startsWith('Niba gusa ifite imiterere'));
+    expect(tr('e.g. Saloon car, SUV'), 'urugero: Imodoka nto, SUV');
+    expect(tr('Price it another way'), 'Gena igiciro mu bundi buryo');
   });
 
   test('quotations and price changes call the website\'s endpoints', () async {

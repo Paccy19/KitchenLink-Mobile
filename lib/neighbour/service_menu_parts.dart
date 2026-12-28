@@ -538,11 +538,12 @@ String _newKey() => 'k${++_uid}';
 String _keyOf(Json x) => nbStr(x['id']).isNotEmpty ? nbStr(x['id']) : nbStr(x['_k']);
 
 class _NumberField extends StatelessWidget {
-  const _NumberField({required this.fieldKey, required this.label, required this.value, required this.onChanged});
+  const _NumberField({required this.fieldKey, required this.label, required this.value, required this.onChanged, this.hint});
   final String fieldKey;
   final String label;
   final Object? value;
   final ValueChanged<int> onChanged;
+  final String? hint;
 
   @override
   Widget build(BuildContext context) => TextFormField(
@@ -550,7 +551,7 @@ class _NumberField extends StatelessWidget {
         initialValue: value == null || '$value'.isEmpty ? '' : '${nbInt(value)}',
         keyboardType: TextInputType.number,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
-        decoration: InputDecoration(labelText: tr(label), isDense: true),
+        decoration: InputDecoration(labelText: tr(label), hintText: hint == null ? null : tr(hint!), isDense: true),
         onChanged: (t) => onChanged(int.tryParse(t) ?? 0),
       );
 }
@@ -917,6 +918,218 @@ class ServiceConfigEditor extends StatelessWidget {
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       for (final (i, w) in items.indexed) Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 12), child: w),
+    ]);
+  }
+}
+
+// ------------------------------- the simple form -------------------------------
+
+/// The words when the server sent none (the backend's FORM_WORDS_DEFAULT).
+const Json smFormWordsDefault = {
+  'service_name': 'e.g. Standard service',
+  'types': 'types',
+  'type_group': 'Type',
+  'type_name': 'e.g. Small, Large',
+  'extra_name': 'e.g. Something customers can add',
+  'description': 'What customers get',
+};
+
+/// The category's words over the defaults (`form_words` from the categories list).
+Json smFormWords(Object? given) => {...smFormWordsDefault, for (final e in nbMap(given).entries) if (nbStr(e.value).isNotEmpty) e.key: nbStr(e.value)};
+
+const _typeLengths = [10, 15, 20, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300, 360, 420, 480];
+String _capital(String t) => t.isEmpty ? t : '${t[0].toUpperCase()}${t.substring(1)}';
+
+/// Whether the simple form can show a configuration as it is: one price and
+/// one time, or one list of types (each with its own time and price), plus
+/// extras. Anything else (per kg, packages, quotations, questions…) opens in
+/// [ServiceConfigEditor]. The website's isSimpleConfig.
+bool smIsSimpleConfig(Json v) {
+  final p = v['pricing'] is Map ? nbMap(v['pricing']) : {'model': 'FIXED'};
+  if (nbList(v['quantities']).isNotEmpty || nbList(v['requirements']).isNotEmpty || nbInt(p['minimum_charge_rwf']) > 0) return false;
+  final groups = nbList(v['option_groups']);
+  final model = nbStr(p['model']).isEmpty ? 'FIXED' : nbStr(p['model']);
+  if (model == 'FIXED') return groups.isEmpty;
+  if (model == 'VARIANT') {
+    if (groups.length != 1 || nbInt(p['price_rwf']) > 0) return false;
+    final g = groups.first;
+    return nbStr(nbMap(g['show_if'])['group_id']).isEmpty && g['kind'] != 'multiple' && g['required'] != false;
+  }
+  return false;
+}
+
+/// Types as the server keeps them: the shortest type's time is the service's
+/// time and each type adds the difference, so every type takes exactly the
+/// time it was given (the server adds base + option minutes).
+Json _withTypes(Json v, List<Json> types, Json words, [Json? group]) {
+  final fixed = [for (final t in types) {...t, 'minutes': nbInt(t['minutes']).clamp(10, 480)}];
+  final base = fixed.map((t) => nbInt(t['minutes'])).reduce((a, b) => a < b ? a : b);
+  final g = group ?? (nbList(v['option_groups']).firstOrNull ?? <String, dynamic>{});
+  return {
+    ...v,
+    'pricing': {'model': 'VARIANT', 'price_rwf': 0},
+    'duration_minutes': base,
+    'option_groups': [
+      {
+        ...g,
+        'name': nbStr(g['name']).isEmpty ? words['type_group'] : g['name'],
+        'kind': 'single',
+        'required': true,
+        'options': [for (final t in fixed) {for (final e in t.entries) if (e.key != 'minutes') e.key: e.value, 'duration_minutes': nbInt(t['minutes']) - base}],
+      },
+    ],
+  };
+}
+
+Json _withoutTypes(Json v, int price, int minutes) => {...v, 'pricing': {'model': 'FIXED', 'price_rwf': price}, 'duration_minutes': minutes, 'option_groups': <Json>[]};
+
+/// A configuration the simple form can show, keeping what it can (the full
+/// editor's "Use the simple form"). The website's toSimpleConfig.
+Json smToSimpleConfig(Json v, [Json words = smFormWordsDefault]) {
+  if (smIsSimpleConfig(v)) return v;
+  final p = v['pricing'] is Map ? nbMap(v['pricing']) : <String, dynamic>{};
+  final base = {...v, 'quantities': <Json>[], 'requirements': <Json>[]};
+  final duration = nbInt(v['duration_minutes']) == 0 ? 30 : nbInt(v['duration_minutes']);
+  var types = <Json>[];
+  Json? group;
+  if (p['model'] == 'DURATION') {
+    types = [for (final d in nbList(p['durations'])) {'name': smDuration(nbInt(d['minutes'])), 'minutes': nbInt(d['minutes']), 'price_rwf': nbInt(d['price_rwf']), '_k': _newKey()}];
+  } else {
+    group = nbList(v['option_groups']).where((g) => nbStr(nbMap(g['show_if'])['group_id']).isEmpty && nbList(g['options']).isNotEmpty).firstOrNull;
+    if (group != null) {
+      types = [
+        for (final o in nbList(group['options']))
+          {'id': o['id'], 'name': nbStr(o['name']), 'minutes': (duration + nbInt(o['duration_minutes'])).clamp(10, 480), 'price_rwf': nbInt(p['price_rwf']) + nbInt(o['price_rwf'])},
+      ];
+    }
+  }
+  // Lengths become new types (named by the category); a choice keeps its own name and id.
+  if (types.isNotEmpty) return _withTypes(base, types, words, group == null ? <String, dynamic>{} : {'id': group['id'], 'name': group['name']});
+  final price = nbInt(p['price_rwf']) > 0 ? nbInt(p['price_rwf']) : nbInt(p['price_from_rwf']);
+  return _withoutTypes(base, price, duration);
+}
+
+class _LengthPicker extends StatelessWidget {
+  const _LengthPicker({required this.fieldKey, required this.label, required this.value, required this.onChanged});
+  final String fieldKey;
+  final String label;
+  final int value;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) => DropdownButtonFormField<int>(
+        key: ValueKey('$fieldKey-$value'),
+        initialValue: value,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: tr(label), isDense: true),
+        items: [for (final m in ({..._typeLengths, value}.toList()..sort())) DropdownMenuItem(value: m, child: Text(smDuration(m)))],
+        onChanged: (m) => m != null && m >= 10 ? onChanged(m) : null,
+      );
+}
+
+/// The provider's form, kept short (the website's SimpleServiceEditor): one
+/// price and one time, or types each with their own time and price; then
+/// extras. The examples come from the category ([words], `form_words`). It
+/// edits the same configuration as [ServiceConfigEditor].
+class SimpleServiceEditor extends StatelessWidget {
+  const SimpleServiceEditor({super.key, required this.value, required this.onChanged, this.words = smFormWordsDefault});
+  final Json value;
+  final ValueChanged<Json> onChanged;
+  final Json words;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = nbColors(context);
+    final w = smFormWords(words);
+    final v = value;
+    final pricing = v['pricing'] is Map ? nbMap(v['pricing']) : {'model': 'FIXED', 'price_rwf': 0};
+    final hasTypes = pricing['model'] == 'VARIANT';
+    final base = nbInt(v['duration_minutes']) >= 10 ? nbInt(v['duration_minutes']) : 30;
+    final types = hasTypes ? [for (final o in nbList(nbList(v['option_groups']).firstOrNull?['options'])) {...o, 'minutes': base + nbInt(o['duration_minutes'])}] : <Json>[];
+    final extras = nbList(v['add_ons']);
+    void setTypes(List<Json> next) {
+      if (next.isNotEmpty) {
+        onChanged(_withTypes(v, next, w));
+      } else {
+        onChanged(_withoutTypes(v, types.isEmpty ? 0 : nbInt(types.first['price_rwf']), types.isEmpty ? base : nbInt(types.first['minutes'])));
+      }
+    }
+
+    void setType(int i, Json patch) => setTypes([for (final (j, t) in types.indexed) j == i ? {...t, ...patch} : t]);
+    void setExtras(List<Json> next) => onChanged({...v, 'add_ons': next});
+    void setExtra(int i, Json patch) => setExtras([for (final (j, x) in extras.indexed) j == i ? {...x, ...patch} : x]);
+    final typesWord = nbStr(w['types']);
+
+    Widget box({required Key key, required String title, required String hint, required List<Widget> children}) => Container(
+          key: key,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: c.line)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(title, style: TextStyle(fontWeight: FontWeight.w800, color: c.ink)),
+            Text(hint, style: KLType.caption(c.inkTertiary)),
+            for (final child in children) Padding(padding: const EdgeInsets.only(top: 8), child: child),
+          ]),
+        );
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (!hasTypes) ...[
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: _NumberField(fieldKey: 'simple-price', label: 'Price (RWF)', hint: 'e.g. 3000', value: nbInt(pricing['price_rwf']) == 0 ? '' : pricing['price_rwf'], onChanged: (n) => onChanged({...v, 'pricing': {...pricing, 'price_rwf': n}}))),
+          const SizedBox(width: 8),
+          Expanded(child: _LengthPicker(fieldKey: 'simple-time', label: 'How long it takes', value: base, onChanged: (m) => onChanged({...v, 'duration_minutes': m}))),
+        ]),
+        const SizedBox(height: 12),
+      ],
+      box(
+        key: const ValueKey('simple-types'),
+        title: '${_capital(typesWord)}${types.isNotEmpty ? ' (${types.length})' : ''}',
+        hint: hasTypes ? 'Each one has its own time and price.' : 'Only if it comes in different $typesWord, each with its own time and price.',
+        children: [
+          for (final (i, t) in types.indexed)
+            _card(context, [
+              Row(children: [
+                Expanded(child: _WordField(fieldKey: 'type-name-${_keyOf(t)}', label: 'Name', hint: nbStr(w['type_name']), value: nbStr(t['name']), onChanged: (s) => setType(i, {'name': s}))),
+                _removeButton(context, 'Remove', () => setTypes([for (final (j, x) in types.indexed) if (j != i) x])),
+              ]),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(child: _LengthPicker(fieldKey: 'type-time-${_keyOf(t)}', label: 'Time', value: nbInt(t['minutes']), onChanged: (m) => setType(i, {'minutes': m}))),
+                const SizedBox(width: 8),
+                Expanded(child: _NumberField(fieldKey: 'type-price-${_keyOf(t)}', label: 'Price (RWF)', hint: 'e.g. 3000', value: nbInt(t['price_rwf']) == 0 ? '' : t['price_rwf'], onChanged: (n) => setType(i, {'price_rwf': n}))),
+              ]),
+            ]),
+          KeyedSubtree(
+            key: const ValueKey('simple-add-type'),
+            child: _addButton(types.isNotEmpty ? 'Add another' : 'Add $typesWord', () {
+              setTypes(types.isNotEmpty
+                  ? [...types, {'name': '', 'minutes': nbInt(types.last['minutes']), 'price_rwf': 0, '_k': _newKey()}]
+                  : [{'name': '', 'minutes': base, 'price_rwf': nbInt(pricing['price_rwf']), '_k': _newKey()}]);
+            }),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      box(
+        key: const ValueKey('simple-extras'),
+        title: '${tr('Extras')}${extras.isNotEmpty ? ' (${extras.length})' : ''}',
+        hint: 'Only if customers can add something, for a price.',
+        children: [
+          for (final (i, x) in extras.indexed)
+            _card(context, [
+              Row(children: [
+                Expanded(child: _WordField(fieldKey: 'extra-name-${_keyOf(x)}', label: 'Extra', hint: nbStr(w['extra_name']), value: nbStr(x['name']), onChanged: (s) => setExtra(i, {'name': s}))),
+                _removeButton(context, 'Remove this extra', () => setExtras([for (final (j, y) in extras.indexed) if (j != i) y])),
+              ]),
+              Row(children: [
+                Expanded(child: _NumberField(fieldKey: 'extra-price-${_keyOf(x)}', label: 'Price (RWF)', hint: 'e.g. 500', value: nbInt(x['price_rwf']) == 0 ? '' : x['price_rwf'], onChanged: (n) => setExtra(i, {'price_rwf': n}))),
+                const Spacer(),
+              ]),
+            ]),
+          KeyedSubtree(
+            key: const ValueKey('simple-add-extra'),
+            child: _addButton('Add an extra', () => setExtras([...extras, {'name': '', 'price_rwf': 0, 'duration_minutes': 0, 'max_quantity': 1, '_k': _newKey()}])),
+          ),
+        ],
+      ),
     ]);
   }
 }

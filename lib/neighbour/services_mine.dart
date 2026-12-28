@@ -425,6 +425,7 @@ class _ServiceForm extends StatefulWidget {
 
 class _ServiceFormState extends State<_ServiceForm> {
   List<Json> _categories = [];
+  Json _otherWords = smFormWordsDefault;
   Json? get _start => widget.service ?? widget.template;
   late String _category = nbStr(widget.service?['category']).isNotEmpty
       ? nbStr(widget.service!['category'])
@@ -434,6 +435,8 @@ class _ServiceFormState extends State<_ServiceForm> {
   late final _categoryName = TextEditingController(text: nbStr(widget.service?['category_name']));
   late final _name = TextEditingController(text: nbStr(_start?['name']));
   late Json _config = smConfigOf(_start ?? const {});
+  // The simple form (types, extras, time and price) unless the service is priced another way (per kg, package, quotation…).
+  late bool _advanced = !smIsSimpleConfig(_config);
   final _area = TextEditingController();
   late final _address = TextEditingController(text: nbStr(nbMap(widget.service?['location'])['label']));
   late double? _lat = _num(nbMap(widget.service?['location'])['lat']);
@@ -469,7 +472,12 @@ class _ServiceFormState extends State<_ServiceForm> {
   void initState() {
     super.initState();
     widget.api.serviceCategories().then((d) {
-      if (mounted) setState(() => _categories = nbList(d['categories']));
+      if (mounted) {
+        setState(() {
+          _categories = nbList(d['categories']);
+          _otherWords = smFormWords(d['other_form_words']);
+        });
+      }
     }).catchError((_) {});
   }
 
@@ -571,6 +579,18 @@ class _ServiceFormState extends State<_ServiceForm> {
     }
   }
 
+  /// The examples in the form are the category's (car wash: "e.g. Saloon car, SUV").
+  Json get _words => _category == 'other' ? _otherWords : smFormWords(_categories.where((cat) => nbStr(cat['key']) == _category).firstOrNull?['form_words']);
+
+  Future<void> _useSimple() async {
+    if (!smIsSimpleConfig(_config) && !await nbConfirm(context, tr('The simple form keeps the price, the types and the extras. The rest of this pricing is removed. Continue?'), yes: 'Continue')) return;
+    if (!mounted) return;
+    setState(() {
+      _config = smToSimpleConfig(_config, _words);
+      _advanced = false;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = nbColors(context);
@@ -579,6 +599,9 @@ class _ServiceFormState extends State<_ServiceForm> {
     final models = [
       for (final m in (_categories.where((cat) => nbStr(cat['key']) == _category).firstOrNull?['pricing_models'] as List? ?? const [])) '$m',
     ];
+    final words = _words;
+    final simpleAllowed = models.isEmpty || (models.contains('FIXED') && models.contains('VARIANT'));
+    final showAdvanced = _advanced || !simpleAllowed;
     final hoursText = _hours([for (final d in _days) {'day': d, 'open': _open, 'close': _close}]);
     final imageUrl = widget.api.media(nbStr(service?['image_url']));
     final choosable = _categories.where((cat) => cat['allow_custom'] != false || nbStr(cat['key']) == _category).toList();
@@ -607,9 +630,13 @@ class _ServiceFormState extends State<_ServiceForm> {
           TextField(controller: _categoryName, maxLength: 40, decoration: InputDecoration(labelText: tr('Your category'), hintText: tr('e.g. Tailoring, Plumbing'))),
           const SizedBox(height: 4),
         ],
-        TextField(controller: _name, maxLength: 60, decoration: InputDecoration(labelText: tr('Service name'), hintText: tr('e.g. Haircut'), counterText: '')),
+        TextField(controller: _name, maxLength: 60, decoration: InputDecoration(labelText: tr('Service name'), hintText: tr(nbStr(words['service_name'])), counterText: '')),
         const SizedBox(height: 12),
-        ServiceConfigEditor(value: _config, onChanged: (v) => setState(() => _config = v), models: models.isEmpty ? null : models),
+        if (showAdvanced) ...[
+          ServiceConfigEditor(value: _config, onChanged: (v) => setState(() => _config = v), models: models.isEmpty ? null : models),
+          if (simpleAllowed) Align(alignment: Alignment.centerLeft, child: TextButton(key: const ValueKey('use-simple-form'), onPressed: _useSimple, child: const Text('Use the simple form'))),
+        ] else
+          SimpleServiceEditor(value: _config, onChanged: (v) => setState(() => _config = v), words: words),
         const SizedBox(height: 16),
         Text('${tr('Where you offer it')}${template != null ? ' ${tr('(empty: where your other services are)')}' : ''}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.inkSecondary)),
         const SizedBox(height: 6),
@@ -630,6 +657,25 @@ class _ServiceFormState extends State<_ServiceForm> {
           child: TextButton(onPressed: () => setState(() => _more = !_more), child: Text(_more ? 'Fewer details' : 'More details')),
         ),
         if (_more) ...[
+          if (!showAdvanced) ...[
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                key: const ValueKey('price-another-way'),
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => setState(() => _advanced = true),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: c.line)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Price it another way', style: TextStyle(fontWeight: FontWeight.w800, color: c.ink)),
+                    Text('Per kg or item, a package, a quotation, questions before booking, a minimum charge', style: TextStyle(fontSize: 11, color: c.inkTertiary)),
+                  ]),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           Text('Photo (optional)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.inkSecondary)),
           const SizedBox(height: 6),
           Row(children: [
@@ -677,7 +723,7 @@ class _ServiceFormState extends State<_ServiceForm> {
             ]),
           ],
           const SizedBox(height: 12),
-          TextField(controller: _description, maxLines: 2, maxLength: 300, decoration: InputDecoration(labelText: tr('Description (optional)'))),
+          TextField(controller: _description, maxLines: 2, maxLength: 300, decoration: InputDecoration(labelText: tr('Description (optional)'), hintText: tr(nbStr(words['description'])))),
           if (canDiscount) ...[
             const SizedBox(height: 8),
             DropdownButtonFormField<String>(

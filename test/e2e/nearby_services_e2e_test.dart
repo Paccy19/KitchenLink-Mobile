@@ -530,7 +530,7 @@ void main() {
     // A category from the list (the first one offered), a name and a price.
     final ownName = 'E2E hemming ${rnd.nextInt(1 << 30)}';
     await tester.enterText(find.widgetWithText(TextField, 'Service name'), ownName);
-    final price = find.byKey(const ValueKey('price-FIXED'));
+    final price = find.byKey(const ValueKey('simple-price'));
     await reach(price);
     await tester.enterText(price, '3500');
     final area = find.widgetWithText(TextField, 'Area');
@@ -581,6 +581,106 @@ void main() {
     expect(((up['service'] as Map)['image_url'] as String), isNotEmpty);
     list = await mine();
     expect(list.singleWhere((x) => x['name'] == ownName)['image_url'], isNotEmpty);
+    await tester.finish();
+    expect(overflows, isEmpty, reason: overflows.join('\n'));
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  testWidgets('the simple form: Car Wash words, two vehicle types each with its own time and price, and an extra', (tester) async {
+    tester.view.physicalSize = const Size(430, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    freshKeystore();
+    await loadAppFonts();
+    final overflows = collectOverflows();
+    final washer = await tester.runAsync(() => backend.customerToken(phone(), 'E2E Car Washers'));
+    final api = NeighbourApi.forToken(washer!, baseUrl: kE2eApi);
+    Future<List<Map>> mine() async => ((await tester.runAsync(() => backend.ok('GET', '/neighbour/services/mine', token: washer)))!['services'] as List).cast<Map>();
+    final formList = find.byType(Scrollable).last;
+    Future<void> reach(Finder f) async {
+      await tester.scrollUntilVisible(f, 250, scrollable: formList, maxScrolls: 60);
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    Future<void> pick(Finder field, String option) async {
+      await reach(field);
+      await tester.tap(field);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text(option).last);
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    await pumpScreen(tester, api);
+    await tester.tap(find.text('My services'));
+    expect(await tester.until(find.text('Add your own')), isTrue);
+    await tester.tap(find.text('Add your own'));
+    expect(await tester.until(find.text('Publish')), isTrue);
+    // Wait for the categories (their words), then choose Car Wash.
+    expect(await tester.until(find.text('e.g. Haircut')), isTrue);
+    await pick(find.widgetWithText(DropdownButtonFormField<String>, 'Barbershop'), 'Car Wash');
+    expect(find.text('e.g. Full car wash'), findsOneWidget);
+    expect(find.text('Vehicle types'), findsOneWidget);
+    expect(find.text('How is it priced?'), findsNothing, reason: 'the full editor stays out of the way');
+    final washName = 'E2E hand wash ${rnd.nextInt(1 << 30)}';
+    await tester.enterText(find.widgetWithText(TextField, 'Service name'), washName);
+
+    // Two vehicle types: Saloon car 30 min RWF 2,000; SUV 45 min RWF 4,500.
+    await reach(find.text('Add vehicle types'));
+    await tester.tap(find.text('Add vehicle types'));
+    await tester.pump();
+    await tester.tap(find.text('Add another'));
+    await tester.pump();
+    final typeFields = find.descendant(of: find.byKey(const ValueKey('simple-types')), matching: find.byType(TextFormField));
+    expect(typeFields, findsNWidgets(4));
+    expect(find.text('e.g. Saloon car, SUV'), findsNWidgets(2));
+    await tester.enterText(typeFields.at(0), 'Saloon car');
+    await tester.enterText(typeFields.at(1), '2000');
+    await tester.enterText(typeFields.at(2), 'SUV');
+    await tester.enterText(typeFields.at(3), '4500');
+    await tester.pump();
+    final times = find.descendant(of: find.byKey(const ValueKey('simple-types')), matching: find.byType(DropdownButtonFormField<int>));
+    await pick(times.at(1), '45 min');
+    // One extra.
+    await reach(find.text('Add an extra'));
+    await tester.tap(find.text('Add an extra'));
+    await tester.pump();
+    final extraFields = find.descendant(of: find.byKey(const ValueKey('simple-extras')), matching: find.byType(TextFormField));
+    expect(find.text('e.g. Engine wash, Waxing'), findsOneWidget);
+    await tester.enterText(extraFields.at(0), 'Engine wash');
+    await tester.enterText(extraFields.at(1), '1500');
+    final area = find.widgetWithText(TextField, 'Area');
+    await reach(area);
+    await tester.enterText(area, 'Remera');
+    await tester.pump();
+    await reach(find.text('Publish'));
+    await tester.tap(find.text('Publish'));
+    await untilGone(tester, find.byKey(const ValueKey('simple-types')));
+    expect(await tester.until(find.text(washName)), isTrue);
+
+    final made = (await mine()).singleWhere((x) => x['name'] == washName);
+    expect(made['status'], 'active');
+    expect(made['price_label'], 'From RWF 2,000');
+    final group = (made['option_groups'] as List).single as Map;
+    expect(group['name'], 'Vehicle type');
+    final options = (group['options'] as List).cast<Map>();
+    expect(options.map((o) => o['name']), ['Saloon car', 'SUV']);
+    // What a customer pays and how long it takes: the server's own answer per type.
+    for (final (o, rwf, minutes) in [(options[0], 2000, 30), (options[1], 4500 + 1500, 45)]) {
+      final extras = o['name'] == 'SUV' ? [((made['add_ons'] as List).single as Map)['id']] : [];
+      final priced = (await tester.runAsync(() => backend.ok('POST', '/neighbour/services/${made['id']}/price', token: customer, body: {
+            'selection': {'options': {group['id']: o['id']}, 'add_ons': extras},
+          })))!;
+      expect(priced['total_rwf'], rwf);
+      expect(priced['duration_minutes'], minutes);
+    }
+
+    // Editing it opens the same simple form with each type's own time.
+    await tester.tap(find.text('Edit').first);
+    expect(await tester.until(find.text('Save')), isTrue);
+    expect(find.byKey(const ValueKey('simple-types')), findsOneWidget);
+    expect(find.text('45 min'), findsOneWidget);
+    // The form just reopened asked for the categories: let that call (its timeout runs on the test clock) end.
+    await tester.settle();
+    await tester.pump(const Duration(seconds: 10));
     await tester.finish();
     expect(overflows, isEmpty, reason: overflows.join('\n'));
   }, timeout: const Timeout(Duration(minutes: 4)));

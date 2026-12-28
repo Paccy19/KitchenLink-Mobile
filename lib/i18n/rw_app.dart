@@ -2,6 +2,8 @@
 /// rw_phrases.dart). Same rule: the English exactly as it shows, then its
 /// Kinyarwanda. Names, numbers and amounts stay as they are.
 const Map<String, String> rwAppPhrases = {
+  // Nearby services: the simple service form (the website's buttons start with "+ ").
+  'Add another': 'Ongeraho ikindi',
   // Nearby services: discounts (Dec 2026).
   'Photo, hours, who does it and a discount are under More details.': 'Ifoto, amasaha, uyikora n\'igabanyirizwa biri muri Ibisobanuro birambuye.',
   // Nearby service menus, quotations and price changes (December 2026).
@@ -2002,7 +2004,28 @@ const Map<String, String> rwAppPhrases = {
 typedef RwPattern = (RegExp, String Function(RegExpMatch m, String Function(String) translate));
 
 /// Phrases with a number or a name inside.
+const Map<String, String> _rwServiceTypes = {
+  'types': 'ubwoko',
+  'styles': 'imiterere',
+  'clothes': 'imyenda',
+  'vehicle types': "ubwoko bw'imodoka",
+  'home sizes': "ingano z'inzu",
+  'massage types': 'ubwoko bwa massage',
+  'garments': 'imyambaro',
+  'jobs': 'imirimo',
+  'shoot types': "ubwoko bw'amafoto",
+  'levels': 'ibyiciro',
+  'phone models': 'ubwoko bwa telefoni',
+};
+
 final List<RwPattern> rwAppPatterns = [
+  // Nearby services: the simple service form ("Add vehicle types", "Styles (2)").
+  (RegExp(r'^Add (types|styles|clothes|vehicle types|home sizes|massage types|garments|jobs|shoot types|levels|phone models)$'), (m, t) => 'Ongeraho ${_rwServiceTypes[m[1]]}'),
+  (RegExp(r'^Only if it comes in different (types|styles|clothes|vehicle types|home sizes|massage types|garments|jobs|shoot types|levels|phone models), each with its own time and price\.$'), (m, t) => "Niba gusa ifite ${_rwServiceTypes[m[1]]} zitandukanye, buri kimwe gifite igihe n'igiciro byacyo."),
+  (RegExp(r'^(Types|Styles|Clothes|Vehicle types|Home sizes|Massage types|Garments|Jobs|Shoot types|Levels|Phone models)(?: \((\d+)\))?$'), (m, t) {
+    final w = _rwServiceTypes[m[1]!.toLowerCase()]!;
+    return '${w[0].toUpperCase()}${w.substring(1)}${m[2] != null ? ' (${m[2]})' : ''}';
+  }),
   // Nearby services: prices also in another currency (Dec 2026).
   (RegExp(r'^From (≈ .+)$'), (m, t) => 'Guhera kuri ${m[1]}'),
   (RegExp(r'^1 ([A-Z]{3}) ≈ RWF ([\d,.]+)\. You always pay in RWF\.$'), (m, t) => '1 ${m[1]} ≈ RWF ${m[2]}. Wishyura buri gihe muri RWF.'),
