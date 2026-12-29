@@ -126,7 +126,8 @@ class MarketNav {
   static Future<void> support(BuildContext context, {String? orderId}) => _push(context, SupportScreen(orderId: orderId));
 
   /// My Neighbour: messages between people on KitchenLink (the website's /neighbour).
-  static Future<void> neighbour(BuildContext context) async {
+  /// [tab] `posts` with [post] opens that post's comments (a notification about a comment).
+  static Future<void> neighbour(BuildContext context, {String? tab, String? post}) async {
     if (!await requireSignIn(context) || !context.mounted) return;
     final session = context.read<CustomerSession>();
     final token = session.token;
@@ -140,6 +141,8 @@ class MarketNav {
         phone: session.phone,
         here: location.isLocated ? (lat: location.lat, lng: location.lng) : null,
         onSwitchAccount: openSwitchAccount,
+        initialTab: tab,
+        focusPost: post ?? '',
       ),
     );
   }

@@ -2020,6 +2020,8 @@ const Map<String, String> _rwServiceTypes = {
 };
 
 final List<RwPattern> rwAppPatterns = [
+  // My Neighbour posts: "3 comments".
+  (RegExp(r'^(\d+) comments$'), (m, t) => 'Ibitekerezo ${m[1]}'),
   (RegExp(r'^Add (\d+) as one service$'), (m, t) => 'Ongeraho ${m[1]} nka serivisi imwe'),
   (RegExp(r'^Add (\d+) services as one$'), (m, t) => 'Ongeraho serivisi ${m[1]} nka imwe'),
   // Nearby services: the simple service form ("Add vehicle types", "Styles (2)").

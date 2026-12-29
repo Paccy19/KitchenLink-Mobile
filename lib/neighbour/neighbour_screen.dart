@@ -19,7 +19,11 @@ typedef NeighbourLinkOpener = void Function(BuildContext context, Json item);
 /// KitchenLink, whatever their role. Tabs: Chats, Everyone, Groups, Posts.
 /// No sockets: an open chat refreshes every 4 s and the lists every 10 s.
 class NeighbourScreen extends StatefulWidget {
-  const NeighbourScreen({super.key, required this.api, this.onOpenLink, this.phone = '', this.here, this.onSwitchAccount});
+  const NeighbourScreen({super.key, required this.api, this.onOpenLink, this.phone = '', this.here, this.onSwitchAccount, this.initialTab, this.focusPost = ''});
+
+  /// `posts` opens on Posts (a notification about a comment), with [focusPost]'s comments open.
+  final String? initialTab;
+  final String focusPost;
 
   final NeighbourApi api;
   final NeighbourLinkOpener? onOpenLink;
@@ -37,8 +41,8 @@ class NeighbourScreen extends StatefulWidget {
 }
 
 class _NeighbourScreenState extends State<NeighbourScreen> {
-  String _tab = 'chats';
-  bool _autoSwitched = false;
+  late String _tab = widget.initialTab == 'posts' ? 'posts' : 'chats';
+  late bool _autoSwitched = widget.initialTab == 'posts';
 
   /// The open chat, shown in the body like the website (`?c=`): in place of
   /// the list on a phone, beside it on a wide screen.
@@ -142,7 +146,7 @@ class _NeighbourScreenState extends State<NeighbourScreen> {
           child: switch (_tab) {
             'people' => NbPeopleList(api: api, onOpened: _openConversation),
             'groups' => _GroupsList(api: api, onOpen: _openConversation),
-            'posts' => NbPostsFeed(api: api, onOpened: _openConversation),
+            'posts' => NbPostsFeed(api: api, onOpened: _openConversation, focusPost: widget.focusPost),
             _ => _Inbox(
                 api: api,
                 onOpen: _openConversation,
@@ -740,8 +744,11 @@ class _GroupsListState extends State<_GroupsList> with NbPolling<_GroupsList> {
 
 /// Posts: "I need …", anyone who can help sends a message (the website's PostsFeed).
 class NbPostsFeed extends StatefulWidget {
-  const NbPostsFeed({super.key, required this.api, required this.onOpened});
+  const NbPostsFeed({super.key, required this.api, required this.onOpened, this.focusPost = ''});
   final NeighbourApi api;
+
+  /// A post whose comments open at once (a notification about a comment).
+  final String focusPost;
   final Future<void> Function(String conversationId) onOpened;
 
   @override
@@ -881,7 +888,7 @@ class _NbPostsFeedState extends State<NbPostsFeed> with NbPolling<NbPostsFeed> {
             child: Text(_mine ? 'You have not posted yet.' : 'No posts yet. Be the first to ask.', textAlign: TextAlign.center, style: KLType.body(c.inkSecondary)),
           )
         else ...[
-          for (final post in posts) _PostCard(api: widget.api, post: post, onMessage: _message, onChanged: poll),
+          for (final post in posts) _PostCard(key: ValueKey('post-${nbStr(post['id'])}'), api: widget.api, post: post, onMessage: _message, onChanged: poll, startOpen: nbStr(post['id']) == widget.focusPost),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -905,16 +912,30 @@ class _NbPostsFeedState extends State<NbPostsFeed> with NbPolling<NbPostsFeed> {
   }
 }
 
-class _PostCard extends StatelessWidget {
-  const _PostCard({required this.api, required this.post, required this.onMessage, required this.onChanged});
+class _PostCard extends StatefulWidget {
+  const _PostCard({super.key, required this.api, required this.post, required this.onMessage, required this.onChanged, this.startOpen = false});
   final NeighbourApi api;
   final Json post;
   final Future<void> Function(String handle) onMessage;
   final Future<void> Function() onChanged;
+  final bool startOpen;
+
+  @override
+  State<_PostCard> createState() => _PostCardState();
+}
+
+class _PostCardState extends State<_PostCard> {
+  late bool _comments = widget.startOpen;
+
+  NeighbourApi get api => widget.api;
+  Json get post => widget.post;
+  Future<void> Function(String handle) get onMessage => widget.onMessage;
+  Future<void> Function() get onChanged => widget.onChanged;
 
   @override
   Widget build(BuildContext context) {
     final c = nbColors(context);
+    final count = nbInt(post['comment_count']);
     final author = nbMap(post['author']);
     final media = nbMap(post['media']);
     final service = nbStr(post['service']);
@@ -946,7 +967,17 @@ class _PostCard extends StatelessWidget {
             }),
           ),
         const SizedBox(height: 8),
-        Row(children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          // The buttons wrap onto a second line on a narrow phone (or in Kinyarwanda).
+          Expanded(
+            child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          OutlinedButton.icon(
+            key: ValueKey('post-comments-${nbStr(post['id'])}'),
+            style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+            onPressed: () => setState(() => _comments = !_comments),
+            icon: const Icon(Icons.mode_comment_outlined, size: 16),
+            label: Text(count == 0 ? 'Comment' : count == 1 ? '1 comment' : '$count comments'),
+          ),
           if (post['mine'] == true)
             TextButton.icon(
               style: TextButton.styleFrom(foregroundColor: c.inkSecondary, visualDensity: VisualDensity.compact),
@@ -969,7 +1000,10 @@ class _PostCard extends StatelessWidget {
               icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
               label: const Text('Message'),
             ),
-            const Spacer(),
+          ],
+            ]),
+          ),
+          if (post['mine'] != true)
             IconButton(
               tooltip: tr('Report this post'),
               icon: Icon(Icons.flag_outlined, size: 18, color: c.inkTertiary),
@@ -978,8 +1012,243 @@ class _PostCard extends StatelessWidget {
                 if (sent) await onChanged();
               },
             ),
-          ],
         ]),
+        if (_comments) _PostComments(api: api, postId: nbStr(post['id']), onMessage: onMessage, onChanged: onChanged),
+      ]),
+    );
+  }
+}
+
+/// Comments under a post (the website's PostComments): anyone comments, anyone
+/// replies (one level); "Message" opens a chat with that person.
+class _PostComments extends StatefulWidget {
+  const _PostComments({required this.api, required this.postId, required this.onMessage, required this.onChanged});
+  final NeighbourApi api;
+  final String postId;
+  final Future<void> Function(String handle) onMessage;
+  final Future<void> Function() onChanged;
+
+  @override
+  State<_PostComments> createState() => _PostCommentsState();
+}
+
+class _PostCommentsState extends State<_PostComments> {
+  final _text = TextEditingController();
+  final _focus = FocusNode();
+  Timer? _timer;
+  Json? _data;
+  String _error = '';
+  String _sendError = '';
+  Json? _replyTo;
+  bool _sending = false;
+  int _page = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _text.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final data = await widget.api.postComments(widget.postId, page: _page);
+      if (!mounted) return;
+      setState(() {
+        _data = data;
+        _error = '';
+      });
+    } catch (e) {
+      if (mounted && _data == null) setState(() => _error = nbError(e));
+    }
+  }
+
+  Future<void> _send() async {
+    final body = _text.text.trim();
+    if (body.isEmpty || _sending) return;
+    setState(() {
+      _sending = true;
+      _sendError = '';
+    });
+    try {
+      await widget.api.addPostComment(widget.postId, body, parentId: _replyTo == null ? null : nbStr(_replyTo!['id']));
+      _text.clear();
+      if (mounted) setState(() => _replyTo = null);
+      await _load();
+      await widget.onChanged();
+    } catch (e) {
+      if (mounted) setState(() => _sendError = nbError(e));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _delete(Json comment) async {
+    if (!await nbConfirm(context, tr('Delete this comment?'), yes: 'Delete')) return;
+    try {
+      await widget.api.deletePostComment(widget.postId, nbStr(comment['id']));
+      await _load();
+      await widget.onChanged();
+    } catch (e) {
+      if (mounted) nbSnack(context, nbError(e));
+    }
+  }
+
+  void _reply(Json comment) {
+    setState(() => _replyTo = comment);
+    _focus.requestFocus();
+  }
+
+  void _toPage(int page) {
+    setState(() => _page = page);
+    _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = nbColors(context);
+    final comments = nbList(_data?['comments']);
+    final meta = nbMap(_data?['meta']);
+    final limit = nbInt(meta['limit']) == 0 ? 20 : nbInt(meta['limit']);
+    final more = _page * limit < nbInt(meta['total']);
+    Widget row(Json comment, {bool reply = false}) => _CommentRow(
+          comment: comment,
+          reply: reply,
+          onReply: () => _reply(comment),
+          onMessage: widget.onMessage,
+          onDelete: () => _delete(comment),
+        );
+    return Padding(
+      key: const ValueKey('post-comments'),
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (_error.isNotEmpty)
+          Text(_error, style: TextStyle(fontSize: 12, color: c.danger))
+        else if (_data == null)
+          const Padding(padding: EdgeInsets.all(8), child: Center(child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))))
+        else if (comments.isEmpty)
+          Text('No comments yet. Be the first to comment.', style: KLType.caption(c.inkSecondary))
+        else ...[
+          if (_page > 1) Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => _toPage(_page - 1), child: const Text('Earlier comments'))),
+          for (final comment in comments) ...[
+            row(comment),
+            for (final r in nbList(comment['replies'])) Padding(padding: const EdgeInsets.only(left: 36), child: row(r, reply: true)),
+          ],
+          if (more) Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => _toPage(_page + 1), child: const Text('More comments'))),
+        ],
+        const SizedBox(height: 6),
+        if (_replyTo != null)
+          Row(children: [
+            Icon(Icons.subdirectory_arrow_right_rounded, size: 14, color: c.inkTertiary),
+            const SizedBox(width: 4),
+            Text('Replying to', style: TextStyle(fontSize: 11, color: c.inkSecondary)),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(nbStr(nbMap(_replyTo!['author'])['display_name']),
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c.ink)),
+            ),
+            IconButton(
+              tooltip: tr('Cancel reply'),
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.close_rounded, size: 14, color: c.inkTertiary),
+              onPressed: () => setState(() => _replyTo = null),
+            ),
+          ]),
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Expanded(
+            child: TextField(
+              key: const ValueKey('post-comment-field'),
+              controller: _text,
+              focusNode: _focus,
+              minLines: 1,
+              maxLines: 4,
+              maxLength: 500,
+              textInputAction: TextInputAction.send,
+              onSubmitted: (_) => _send(),
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(isDense: true, counterText: '', hintText: tr(_replyTo == null ? 'Write a comment…' : 'Write a reply…')),
+            ),
+          ),
+          const SizedBox(width: 6),
+          IconButton.filled(
+            key: const ValueKey('post-comment-send'),
+            tooltip: tr('Send comment'),
+            onPressed: _text.text.trim().isEmpty || _sending ? null : _send,
+            icon: _sending ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send_rounded, size: 18),
+          ),
+        ]),
+        if (_sendError.isNotEmpty)
+          Padding(padding: const EdgeInsets.only(top: 4), child: Text(_sendError, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.danger))),
+      ]),
+    );
+  }
+}
+
+/// One comment or reply: the name ("Author" for the poster), the text, Reply, Message and Delete.
+class _CommentRow extends StatelessWidget {
+  const _CommentRow({required this.comment, required this.onReply, required this.onMessage, required this.onDelete, this.reply = false});
+  final Json comment;
+  final VoidCallback onReply;
+  final Future<void> Function(String handle) onMessage;
+  final VoidCallback onDelete;
+  final bool reply;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = nbColors(context);
+    final author = nbMap(comment['author']);
+    final handle = nbStr(author['handle']);
+    final id = nbStr(comment['id']);
+    final small = TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c.inkSecondary);
+    Widget action(String label, VoidCallback onTap, String key) => InkWell(
+          key: ValueKey(key),
+          onTap: onTap,
+          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4), child: Text(label, style: small)),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        NbAvatar(name: nbStr(author['display_name']), online: author['online'] == true, size: reply ? 24 : 28),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(color: c.fill, borderRadius: BorderRadius.circular(16)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Flexible(
+                    child: Text(nbStr(author['display_name']), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c.ink)),
+                  ),
+                  if (comment['by_post_author'] == true) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(color: c.espresso, borderRadius: BorderRadius.circular(99)),
+                      child: Text('Author', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: c.onEspresso)),
+                    ),
+                  ],
+                ]),
+                const SizedBox(height: 2),
+                Text(nbStr(comment['body']), style: KLType.body(c.ink)),
+              ]),
+            ),
+            Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Padding(padding: const EdgeInsets.only(left: 6, right: 2), child: Text(nbTime(comment['created_at']), style: TextStyle(fontSize: 10, color: c.inkTertiary))),
+              action('Reply', onReply, 'comment-reply-$id'),
+              if (comment['mine'] != true && handle.isNotEmpty) action('Message', () => onMessage(handle), 'comment-message-$id'),
+              if (comment['can_delete'] == true) action('Delete', onDelete, 'comment-delete-$id'),
+            ]),
+          ]),
+        ),
       ]),
     );
   }

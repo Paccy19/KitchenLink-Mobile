@@ -68,6 +68,11 @@ class NeighbourApi {
         files: {if (media != null && mediaName != null) 'media': (mediaName, media)},
       ));
   Future<Json> deletePost(String id) => _send('DELETE', '/neighbour/posts/${_id(id)}');
+  // Comments on a post: anyone comments; `parentId` replies to a comment (one level).
+  Future<Json> postComments(String id, {int page = 1}) => _get('/neighbour/posts/${_id(id)}/comments', {'page': page});
+  Future<Json> addPostComment(String id, String body, {String? parentId}) =>
+      _send('POST', '/neighbour/posts/${_id(id)}/comments', {'body': body, if ((parentId ?? '').isNotEmpty) 'parent_id': parentId});
+  Future<Json> deletePostComment(String id, String commentId) => _send('DELETE', '/neighbour/posts/${_id(id)}/comments/${_id(commentId)}');
 
   // Nearby services: providers list services; customers book a free slot and
   // pay by mobile money. The server decides prices, slots, fees and refunds.
