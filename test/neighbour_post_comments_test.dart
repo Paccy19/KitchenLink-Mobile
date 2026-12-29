@@ -121,4 +121,42 @@ void main() {
     }, () => client);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('the author edits a post: new text and service, then "Edited"', (tester) async {
+    tester.view.physicalSize = const Size(360, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var post = <String, dynamic>{'id': 'p1', 'body': 'I need a plumber', 'service': 'Plumbing', 'media': null, 'author': {'handle': 'nme', 'display_name': 'Eric Me'}, 'mine': true, 'comment_count': 0, 'edited_at': null, 'created_at': '2026-12-29T07:00:00Z'};
+    final puts = <Map<String, dynamic>>[];
+    final client = MockClient((request) async {
+      final path = request.url.path.replaceFirst('/api/v1', '');
+      if (request.method == 'GET' && path == '/neighbour/posts') return _json({'posts': [post], 'meta': {'page': 1, 'limit': 20, 'total': 1}});
+      if (request.method == 'PUT' && path == '/neighbour/posts/p1') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        puts.add(body);
+        post = {...post, ...body, 'edited_at': '2026-12-29T10:00:00Z'};
+        return _json({'post': post});
+      }
+      return _json({});
+    });
+    await http.runWithClient(() async {
+      final api = NeighbourApi(ApiClient(baseUrl: 'http://test/api/v1')..token = 't');
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: NbPostsFeed(api: api, onOpened: (_) async {}))));
+      await settle(tester);
+      expect(find.textContaining('Edited'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('post-edit-p1')));
+      await settle(tester);
+      expect(find.text('Edit post'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('post-edit-body')), 'I need an electrician');
+      await tester.enterText(find.byKey(const ValueKey('post-edit-service')), 'Electrician');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('post-edit-save')));
+      await settle(tester);
+      expect(puts.single, {'body': 'I need an electrician', 'service': 'Electrician'});
+      expect(find.text('Edit post'), findsNothing);
+      expect(find.text('I need an electrician'), findsOneWidget);
+      expect(find.textContaining('Edited'), findsOneWidget);
+    }, () => client);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

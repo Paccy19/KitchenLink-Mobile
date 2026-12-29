@@ -950,7 +950,7 @@ class _PostCardState extends State<_PostCard> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(nbStr(author['display_name']), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.ink)),
-              Text(nbTime(post['created_at']), style: TextStyle(fontSize: 10, color: c.inkTertiary)),
+              Text(nbStr(post['edited_at']).isEmpty ? nbTime(post['created_at']) : '${nbTime(post['created_at'])} · ${tr('Edited')}', style: TextStyle(fontSize: 10, color: c.inkTertiary)),
             ]),
           ),
           if (service.isNotEmpty) Flexible(child: NbServiceTags(services: [service])),
@@ -978,6 +978,22 @@ class _PostCardState extends State<_PostCard> {
             icon: const Icon(Icons.mode_comment_outlined, size: 16),
             label: Text(count == 0 ? 'Comment' : count == 1 ? '1 comment' : '$count comments'),
           ),
+          if (post['mine'] == true)
+            TextButton.icon(
+              key: ValueKey('post-edit-${nbStr(post['id'])}'),
+              style: TextButton.styleFrom(foregroundColor: c.inkSecondary, visualDensity: VisualDensity.compact),
+              onPressed: () async {
+                final saved = await showModalBottomSheet<bool>(
+                  context: context,
+                  isScrollControlled: true,
+                  showDragHandle: true,
+                  builder: (_) => _PostEditor(api: api, post: post),
+                );
+                if (saved == true) await onChanged();
+              },
+              icon: const Icon(Icons.edit_outlined, size: 16),
+              label: const Text('Edit'),
+            ),
           if (post['mine'] == true)
             TextButton.icon(
               style: TextButton.styleFrom(foregroundColor: c.inkSecondary, visualDensity: VisualDensity.compact),
@@ -1250,6 +1266,85 @@ class _CommentRow extends StatelessWidget {
           ]),
         ),
       ]),
+    );
+  }
+}
+
+/// The author changes a post's text or service (the photo or video stays).
+class _PostEditor extends StatefulWidget {
+  const _PostEditor({required this.api, required this.post});
+  final NeighbourApi api;
+  final Json post;
+
+  @override
+  State<_PostEditor> createState() => _PostEditorState();
+}
+
+class _PostEditorState extends State<_PostEditor> {
+  late final _body = TextEditingController(text: nbStr(widget.post['body']));
+  late final _service = TextEditingController(text: nbStr(widget.post['service']));
+  bool _busy = false;
+  String _error = '';
+
+  @override
+  void dispose() {
+    _body.dispose();
+    _service.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = '';
+    });
+    try {
+      await widget.api.updatePost(nbStr(widget.post['id']), body: _body.text.trim(), service: _service.text.trim());
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) setState(() => _error = nbError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = nbColors(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('Edit post', style: KLType.title(c.ink)),
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('post-edit-body'),
+            controller: _body,
+            autofocus: true,
+            maxLines: 4,
+            minLines: 3,
+            maxLength: kNeighbourMaxLength,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(hintText: tr('e.g. I need a plumber in Remera today. Who can help?')),
+          ),
+          TextField(
+            key: const ValueKey('post-edit-service'),
+            controller: _service,
+            maxLength: 40,
+            decoration: InputDecoration(hintText: tr('Service (optional), e.g. Plumbing')),
+          ),
+          if (_error.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_error, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.danger))),
+          Row(children: [
+            TextButton(onPressed: _busy ? null : () => Navigator.pop(context, false), child: const Text('Cancel')),
+            const Spacer(),
+            FilledButton(
+              key: const ValueKey('post-edit-save'),
+              onPressed: _body.text.trim().length < 3 || _busy ? null : _save,
+              child: Text(_busy ? 'Saving…' : 'Save'),
+            ),
+          ]),
+        ]),
+      ),
     );
   }
 }

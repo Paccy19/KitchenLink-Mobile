@@ -67,6 +67,7 @@ class NeighbourApi {
         fields: {'body': body, if (service.isNotEmpty) 'service': service},
         files: {if (media != null && mediaName != null) 'media': (mediaName, media)},
       ));
+  Future<Json> updatePost(String id, {required String body, required String service}) => _send('PUT', '/neighbour/posts/${_id(id)}', {'body': body, 'service': service});
   Future<Json> deletePost(String id) => _send('DELETE', '/neighbour/posts/${_id(id)}');
   // Comments on a post: anyone comments; `parentId` replies to a comment (one level).
   Future<Json> postComments(String id, {int page = 1}) => _get('/neighbour/posts/${_id(id)}/comments', {'page': page});

@@ -1104,6 +1104,7 @@ const Map<String, String> rwPhrases = {
   "Edit service": "Hindura serivisi",
   "Edit stock": "Guhindura ububiko",
   "Edit tables": "Guhindura ameza",
+  "Edited": "Byahinduwe",
   "Electronics": "Ibikoresho by’ikoranabuhanga",
   "Electronics & Technology": "Ikoranabuhanga n’ibikoresho byaryo",
   "Email (optional)": "Imeyili (si ngombwa)",

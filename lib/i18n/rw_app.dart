@@ -2,6 +2,8 @@
 /// rw_phrases.dart). Same rule: the English exactly as it shows, then its
 /// Kinyarwanda. Names, numbers and amounts stay as they are.
 const Map<String, String> rwAppPhrases = {
+  // My Neighbour: editing a post.
+  'Edit post': 'Hindura ibyo watangaje',
   // Nearby services: the simple service form (the website's buttons start with "+ ").
   'Add another': 'Ongeraho ikindi',
   // Nearby services: discounts (Dec 2026).
