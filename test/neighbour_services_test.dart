@@ -12,6 +12,7 @@ import 'package:kitchenlink_mobile/i18n/language.dart';
 import 'package:kitchenlink_mobile/nav/admin_nav.dart';
 import 'package:kitchenlink_mobile/neighbour/neighbour_api.dart';
 import 'package:kitchenlink_mobile/neighbour/service_menu_parts.dart';
+import 'package:kitchenlink_mobile/neighbour/services_screen.dart';
 import 'package:kitchenlink_mobile/screens/admin_app.dart';
 
 /// Nearby service menus in the app: the pricing helpers, the quotation and
@@ -333,6 +334,33 @@ void main() {
     expect(find.text('Also show prices in'), findsNothing);
     expect(find.text('≈ €3.10'), findsNothing);
     await ShownCurrency.instance.set('');
+  });
+
+  testWidgets('Find ends with "Add another service", which opens My services', (tester) async {
+    tester.view.physicalSize = const Size(420, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final asked = <String>[];
+    final client = MockClient((request) async {
+      final path = request.url.path.replaceFirst('/api/v1', '');
+      asked.add(path);
+      if (path == '/neighbour/services/categories') return _json({'categories': [], 'other_categories': [], 'settings': {}});
+      if (path == '/neighbour/services') return _json({'services': [], 'meta': {'page': 1, 'limit': 20, 'total': 0}});
+      return _json({'services': [], 'settings': {}, 'templates': [], 'categories': []});
+    });
+    await http.runWithClient(() async {
+      final api = NeighbourApi(ApiClient(baseUrl: 'http://test/api/v1')..token = 't');
+      await tester.pumpWidget(MaterialApp(home: NbServicesScreen(api: api)));
+      await settle(tester, 10);
+      expect(find.text('No services here yet'), findsOneWidget);
+      final button = find.byKey(const ValueKey('find-add-service'));
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await settle(tester, 10);
+      expect(find.byKey(const ValueKey('find-add-service')), findsNothing);
+      expect(asked, contains('/neighbour/services/menu'));
+      expect(find.text('Add from the list'), findsWidgets);
+    }, () => client);
   });
 
   test('admin links open Nearby services on the right tab', () {

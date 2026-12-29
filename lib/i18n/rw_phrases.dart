@@ -146,6 +146,7 @@ const Map<String, String> rwPhrases = {
   "Add an emergency contact": "Ongeraho uwo kumenyesha mu bihe bikomeye",
   "Add and verify a phone number on your account first: your businesses use it.": "Banza ushyire kandi wemeze nimero ya telefoni kuri konti yawe: ubucuruzi bwawe burayikoresha.",
   "Add another dish": "Ongeraho irindi funguro",
+  "Add another service": "Ongeraho indi serivisi",
   "Add customer": "Ongeraho umukiriya",
   "Add dish": "Ongeraho ifunguro",
   "Add distance": "Ongeraho intera",

@@ -91,7 +91,7 @@ class _NbServicesScreenState extends State<NbServicesScreen> {
               'bookings' => _BookingsList(api: widget.api, phone: widget.phone),
               'mine' => _MyServices(api: widget.api),
               'earnings' => _Earnings(api: widget.api, phone: widget.phone),
-              _ => _FindServices(api: widget.api, phone: widget.phone, here: widget.here, onBooked: (id) => _openBooking(id)),
+              _ => _FindServices(api: widget.api, phone: widget.phone, here: widget.here, onBooked: (id) => _openBooking(id), onAddService: () => setState(() => _tab = 'mine')),
             },
           ),
         ]),
@@ -201,11 +201,14 @@ Future<void> _message(BuildContext context, NeighbourApi api, String handle, voi
 /* --------------------------------- find --------------------------------- */
 
 class _FindServices extends StatefulWidget {
-  const _FindServices({required this.api, required this.phone, required this.here, required this.onBooked});
+  const _FindServices({required this.api, required this.phone, required this.here, required this.onBooked, this.onAddService});
   final NeighbourApi api;
   final String phone;
   final ({double lat, double lng})? here;
   final ValueChanged<String> onBooked;
+
+  /// "Add another service": opens My services, where services are added.
+  final VoidCallback? onAddService;
 
   @override
   State<_FindServices> createState() => _FindServicesState();
@@ -408,6 +411,21 @@ class _FindServicesState extends State<_FindServices> {
                 _load();
               }, child: const Text('More services')),
           ]),
+        ],
+        if (widget.onAddService != null) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            key: const ValueKey('find-add-service'),
+            onPressed: widget.onAddService,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              foregroundColor: c.ink,
+              side: BorderSide(color: c.line, width: 1.5),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            ),
+            icon: const Icon(Icons.add_rounded, size: 20),
+            label: const Text('Add another service', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
         ],
       ]),
     );
