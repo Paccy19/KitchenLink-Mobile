@@ -4,6 +4,8 @@
 const Map<String, String> rwAppPhrases = {
   // My Neighbour: editing a post.
   'Edit post': 'Hindura ibyo watangaje',
+  // Car rental (Nearby services).
+  '+ Add': '+ Ongeraho',
   // Nearby services: the simple service form (the website's buttons start with "+ ").
   'Add another': 'Ongeraho ikindi',
   // Nearby services: discounts (Dec 2026).
@@ -2021,7 +2023,16 @@ const Map<String, String> _rwServiceTypes = {
   'phone models': 'ubwoko bwa telefoni',
 };
 
+const _rwRentalUnits = {'hour': 'isaha', 'hours': 'amasaha', 'day': 'umunsi', 'days': 'iminsi', 'week': 'icyumweru', 'weeks': 'ibyumweru', 'month': 'ukwezi', 'months': 'amezi'};
+
 final List<RwPattern> rwAppPatterns = [
+  // Car rental (Nearby services).
+  (RegExp(r'^(\d+)\+ seats$'), (m, t) => 'Imyanya ${m[1]}+'),
+  (RegExp(r'^(\d+) km a day included(?:, then RWF ([\d,]+) per km)?$'), (m, t) => 'km ${m[1]} ku munsi zirimo${m[2] != null ? ', hanyuma RWF ${m[2]} kuri km' : ''}'),
+  (RegExp(r'^RWF ([\d,]+) / day$'), (m, t) => 'RWF ${m[1]} ku munsi'),
+  (RegExp(r'^Deposit RWF ([\d,]+)$'), (m, t) => 'Ingwate RWF ${m[1]}'),
+  (RegExp(r'^(?:(.+) · )?(Automatic|Manual) · (Petrol|Diesel|Hybrid|Electric) · (\d+) seats$'), (m, t) => '${m[1] != null ? '${t(m[1]!)} · ' : ''}${m[2] == 'Automatic' ? 'Otomatike' : 'Intoki'} · ${t(m[3]!)} · imyanya ${m[4]}'),
+  (RegExp(r'^Rental: (.+)$'), (m, t) => 'Ubukode: ${m[1]!.split(' + ').map((x) => x.replaceFirstMapped(RegExp(r'^(\d+) (hours?|days?|weeks?|months?) × '), (u) => '${_rwRentalUnits[u[2]]} ${u[1]} × ')).join(' + ')}'),
   // My Neighbour posts: "3 comments".
   (RegExp(r'^(\d+) comments$'), (m, t) => 'Ibitekerezo ${m[1]}'),
   (RegExp(r'^Add (\d+) as one service$'), (m, t) => 'Ongeraho ${m[1]} nka serivisi imwe'),

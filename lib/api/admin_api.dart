@@ -84,6 +84,10 @@ class AdminApi {
   Future<dynamic> updateServiceSettings(Json body) => _put('/admin/neighbour/service-settings', body);
   Future<dynamic> customServices([Map<String, Object?>? params]) => _get('/admin/neighbour/custom-services', params);
   Future<dynamic> reviewCustomService(String id, Json body) => _post('/admin/neighbour/custom-services/${_id(id)}/review', body);
+  // Car rental (the backend's CAR_RENTAL.md): cars listed for rent, a check or a pause, and disputed extra charges.
+  Future<dynamic> rentalVehicles([Map<String, Object?>? params]) => _get('/admin/neighbour/rentals/vehicles', params);
+  Future<dynamic> reviewRentalVehicle(String id, Json body) => _post('/admin/neighbour/rentals/vehicles/${_id(id)}/review', body);
+  Future<dynamic> resolveRentalCharges(String id, Json body) => _post('/admin/neighbour/rentals/bookings/${_id(id)}/resolve', body);
 
   Future<dynamic> listVendors([Map<String, Object?>? params]) => _get('/admin/vendors', params);
   Future<dynamic> vendorCounts() => _get('/admin/vendors/counts');

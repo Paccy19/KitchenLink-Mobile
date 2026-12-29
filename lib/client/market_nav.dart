@@ -6,6 +6,7 @@ import 'customer_session.dart';
 import 'location.dart';
 import '../neighbour/neighbour_api.dart';
 import '../neighbour/neighbour_screen.dart';
+import '../neighbour/services_screen.dart' show NbServicesScreen;
 import 'screens/account_switch.dart' show openSwitchAccount;
 import 'screens/account_screens.dart';
 import 'screens/cart_sheet.dart';
@@ -143,6 +144,28 @@ class MarketNav {
         onSwitchAccount: openSwitchAccount,
         initialTab: tab,
         focusPost: post ?? '',
+      ),
+    );
+  }
+
+  /// My Neighbour → Nearby services, straight on a tab: the taxi page's "Rent a car"
+  /// ([category] `car_rental`) and "List a car" ([tab] `mine`, [mineCars]).
+  static Future<void> nearbyServices(BuildContext context, {String? tab, String category = '', bool mineCars = false, String booking = ''}) async {
+    if (!await requireSignIn(context) || !context.mounted) return;
+    final session = context.read<CustomerSession>();
+    final token = session.token;
+    if (token == null || token.isEmpty) return;
+    final location = context.read<ClientLocation>();
+    await _push(
+      context,
+      NbServicesScreen(
+        api: NeighbourApi.forToken(token, baseUrl: session.client.baseUrl),
+        phone: session.phone,
+        here: location.isLocated ? (lat: location.lat, lng: location.lng) : null,
+        initialTab: tab,
+        initialCategory: category,
+        mineCars: mineCars,
+        initialBooking: booking,
       ),
     );
   }

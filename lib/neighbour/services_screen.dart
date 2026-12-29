@@ -14,6 +14,7 @@ import 'neighbour_ui.dart';
 import 'service_menu_parts.dart';
 
 part 'services_mine.dart';
+part 'car_rental.dart';
 
 /// MY NEIGHBOUR → NEARBY SERVICES (the website's NeighbourServicesPage).
 /// People book a barber, a salon, laundry, a car wash, home cleaning or a
@@ -22,8 +23,17 @@ part 'services_mine.dart';
 /// price, how long it takes, where and when they work. The server decides the
 /// free times, fees and refunds; these screens show what it returns.
 class NbServicesScreen extends StatefulWidget {
-  const NbServicesScreen({super.key, required this.api, this.phone = '', this.here});
+  const NbServicesScreen({super.key, required this.api, this.phone = '', this.here, this.initialTab, this.initialCategory = '', this.mineCars = false, this.initialBooking = ''});
   final NeighbourApi api;
+
+  /// Where it opens (the website's `?tab=`, `?cat=car_rental` and `?mine=cars`):
+  /// the taxi page's "Rent a car" opens Find on Car rental, "List a car" My cars.
+  final String? initialTab;
+  final String initialCategory;
+  final bool mineCars;
+
+  /// A booking to open at once (a notification's `?booking=`).
+  final String initialBooking;
 
   /// The person's mobile money number, filled in for them (they can change it).
   final String phone;
@@ -38,7 +48,20 @@ class NbServicesScreen extends StatefulWidget {
 const _tabs = [('find', 'Find'), ('bookings', 'Bookings'), ('mine', 'My services'), ('earnings', 'Earnings')];
 
 class _NbServicesScreenState extends State<NbServicesScreen> {
-  String _tab = 'find';
+  late String _tab = _tabs.any((t) => t.$1 == widget.initialTab) ? widget.initialTab! : 'find';
+  late bool _mineCars = widget.mineCars;
+  late String _findCategory = widget.initialCategory;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialBooking.isNotEmpty) {
+      _tab = 'bookings';
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) showNbBooking(context, api: widget.api, id: widget.initialBooking, phone: widget.phone);
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -89,9 +112,35 @@ class _NbServicesScreenState extends State<NbServicesScreen> {
           Expanded(
             child: switch (_tab) {
               'bookings' => _BookingsList(api: widget.api, phone: widget.phone),
-              'mine' => _MyServices(api: widget.api),
+              'mine' => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  // My services and My cars (car rental): the same place a provider manages what they offer.
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                    child: Row(children: [
+                      NbChip(key: const ValueKey('mine-services'), label: 'Services', selected: !_mineCars, onTap: () => setState(() => _mineCars = false)),
+                      const SizedBox(width: 6),
+                      NbChip(key: const ValueKey('mine-cars'), label: 'My cars', selected: _mineCars, onTap: () => setState(() => _mineCars = true)),
+                    ]),
+                  ),
+                  Expanded(child: _mineCars ? _MyFleet(api: widget.api) : _MyServices(api: widget.api)),
+                ]),
               'earnings' => _Earnings(api: widget.api, phone: widget.phone),
-              _ => _FindServices(api: widget.api, phone: widget.phone, here: widget.here, onBooked: (id) => _openBooking(id), onAddService: () => setState(() => _tab = 'mine')),
+              _ => _FindServices(
+                  api: widget.api,
+                  phone: widget.phone,
+                  here: widget.here,
+                  initialCategory: _findCategory,
+                  onCategory: (key) => _findCategory = key,
+                  onBooked: (id) => _openBooking(id),
+                  onAddService: () => setState(() {
+                    _tab = 'mine';
+                    _mineCars = false;
+                  }),
+                  onListCar: () => setState(() {
+                    _tab = 'mine';
+                    _mineCars = true;
+                  }),
+                ),
             },
           ),
         ]),
@@ -147,6 +196,9 @@ String _hours(List<Json> hours) {
 const _statusLabel = {
   'quote_requested': 'Waiting for a price',
   'quoted': 'Price sent',
+  'requested': 'Waiting for the owner',
+  'active': 'Car out',
+  'returned': 'Car returned',
   'pending_payment': 'Waiting for payment',
   'confirmed': 'Confirmed',
   'completed': 'Done',
@@ -172,8 +224,8 @@ class _StatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = nbColors(context);
     final (bg, fg) = switch (status) {
-      'pending_payment' || 'quote_requested' || 'quoted' => (c.warningSoft, c.warning),
-      'confirmed' => (c.successSoft, c.success),
+      'pending_payment' || 'quote_requested' || 'quoted' || 'requested' || 'returned' => (c.warningSoft, c.warning),
+      'confirmed' || 'active' => (c.successSoft, c.success),
       'cancelled' => (c.dangerSoft, c.danger),
       _ => (c.fill, c.inkSecondary),
     };
@@ -201,7 +253,7 @@ Future<void> _message(BuildContext context, NeighbourApi api, String handle, voi
 /* --------------------------------- find --------------------------------- */
 
 class _FindServices extends StatefulWidget {
-  const _FindServices({required this.api, required this.phone, required this.here, required this.onBooked, this.onAddService});
+  const _FindServices({required this.api, required this.phone, required this.here, required this.onBooked, this.onAddService, this.onListCar, this.initialCategory = '', this.onCategory});
   final NeighbourApi api;
   final String phone;
   final ({double lat, double lng})? here;
@@ -210,13 +262,20 @@ class _FindServices extends StatefulWidget {
   /// "Add another service": opens My services, where services are added.
   final VoidCallback? onAddService;
 
+  /// Car rental's "List a car": opens My services → My cars.
+  final VoidCallback? onListCar;
+
+  /// The category it opens on (`car_rental` from the taxi page), and each new pick.
+  final String initialCategory;
+  final ValueChanged<String>? onCategory;
+
   @override
   State<_FindServices> createState() => _FindServicesState();
 }
 
 class _FindServicesState extends State<_FindServices> {
   Json? _cats;
-  String _category = '';
+  late String _category = widget.initialCategory;
   String _categoryName = '';
   final _q = TextEditingController();
   Timer? _debounce;
@@ -244,6 +303,7 @@ class _FindServicesState extends State<_FindServices> {
   }
 
   Future<void> _load() async {
+    if (_category == 'car_rental') return; // car rental lists its cars itself
     final seq = ++_seq;
     final q = _q.text.trim();
     try {
@@ -273,6 +333,7 @@ class _FindServicesState extends State<_FindServices> {
       _categoryName = same ? '' : name;
       _page = 1;
     });
+    widget.onCategory?.call(_category);
     _load();
   }
 
@@ -289,6 +350,32 @@ class _FindServicesState extends State<_FindServices> {
     } else {
       _load();
     }
+  }
+
+  Widget _tile(BuildContext context, String cat, String name, IconData icon, {Key? key}) {
+    final c = nbColors(context);
+    final on = _category == cat;
+    return Semantics(
+      key: key,
+      selected: on,
+      button: true,
+      child: Material(
+        color: on ? c.warningSoft : c.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: on ? c.primary : c.line)),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => _pick(cat, ''),
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(icon, size: 22, color: const Color(0xFF8A5332)),
+              const SizedBox(height: 4),
+              Text(name, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, height: 1.15, fontWeight: FontWeight.w700, color: c.ink)),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -312,33 +399,16 @@ class _FindServicesState extends State<_FindServices> {
             crossAxisSpacing: 8,
             childAspectRatio: 1.15,
             children: [
-              for (final cat in categories)
-                Semantics(
-                  selected: _category == nbStr(cat['key']),
-                  button: true,
-                  child: Material(
-                    color: _category == nbStr(cat['key']) ? c.warningSoft : c.surface,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(color: _category == nbStr(cat['key']) ? c.primary : c.line),
-                    ),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () => _pick(nbStr(cat['key']), ''),
-                      child: Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          Icon(_categoryIcon(nbStr(cat['key'])), size: 22, color: const Color(0xFF8A5332)),
-                          const SizedBox(height: 4),
-                          Text(nbStr(cat['name']), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, height: 1.15, fontWeight: FontWeight.w700, color: c.ink)),
-                        ]),
-                      ),
-                    ),
-                  ),
-                ),
+              for (final cat in categories) _tile(context, nbStr(cat['key']), nbStr(cat['name']), _categoryIcon(nbStr(cat['key']))),
+              // Car rental: its own browse, booking and fleet (CAR_RENTAL.md), shown while KitchenLink has it on.
+              if (nbMap(_cats?['car_rental'])['enabled'] == true) _tile(context, 'car_rental', 'Car rental', Icons.directions_car_rounded, key: const ValueKey('category-car-rental')),
             ],
           );
         }),
+        if (_category == 'car_rental') ...[
+          const SizedBox(height: 10),
+          _CarRentalFind(api: widget.api, phone: widget.phone, here: _here, onBooked: widget.onBooked, onListCar: widget.onListCar ?? () {}),
+        ] else ...[
         if (others.isNotEmpty) ...[
           const SizedBox(height: 10),
           Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -426,6 +496,7 @@ class _FindServicesState extends State<_FindServices> {
             icon: const Icon(Icons.add_rounded, size: 20),
             label: const Text('Add another service', style: TextStyle(fontWeight: FontWeight.w800)),
           ),
+        ],
         ],
       ]),
     );
@@ -1437,6 +1508,7 @@ class _BookingSheetState extends State<_BookingSheet> {
     final status = nbStr(b['status']);
     final other = nbMap(role == 'customer' ? b['provider'] : b['customer']);
     final service = nbMap(b['service']);
+    final rental = b['kind'] == 'rental';
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(
@@ -1448,6 +1520,12 @@ class _BookingSheetState extends State<_BookingSheet> {
             _StatusPill(status),
           ]),
           const SizedBox(height: 8),
+          if (rental) ...[
+            // A car rental: its own period, money and steps (car_rental.dart).
+            _RentalBooking(api: widget.api, booking: b, run: _run, busy: _busy),
+            const SizedBox(height: 6),
+            Text('${tr(role == 'customer' ? 'Owner:' : 'Customer:')} ${nbStr(other['display_name'])}', style: KLType.body(c.ink)),
+          ] else ...[
           _iconLine(context, Icons.event_rounded, '${_whenText(b['starts_at'])} · ${_durationText(nbInt(b['duration_minutes']))}'),
           _iconLine(context, Icons.place_outlined, nbStr(service['location_label'])),
           const SizedBox(height: 4),
@@ -1458,8 +1536,9 @@ class _BookingSheetState extends State<_BookingSheet> {
           if (nbStr(b['note']).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text('“${nbStr(b['note'])}”', style: KLType.body(c.inkSecondary))),
           ..._quoteParts(context, b, role, status),
           ..._adjustmentParts(context, b, role),
+          ],
           const SizedBox(height: 10),
-          if (role == 'customer' && status == 'confirmed' && nbStr(b['confirmation_code']).isNotEmpty)
+          if (!rental && role == 'customer' && status == 'confirmed' && nbStr(b['confirmation_code']).isNotEmpty)
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(color: c.successSoft, borderRadius: BorderRadius.circular(16)),
@@ -1514,7 +1593,7 @@ class _BookingSheetState extends State<_BookingSheet> {
                 style: KLType.caption(c.inkSecondary),
               ),
             ),
-          if (role == 'provider' && status == 'confirmed')
+          if (role == 'provider' && status == 'confirmed' && !rental)
             Container(
               margin: const EdgeInsets.only(top: 8),
               padding: const EdgeInsets.all(12),
@@ -1564,11 +1643,15 @@ class _BookingSheetState extends State<_BookingSheet> {
               child: OutlinedButton.icon(
                 onPressed: () => _message(context, widget.api, nbStr(other['handle']), (m) => setState(() => _error = m)),
                 icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
-                label: Text(role == 'customer' ? 'Message the provider' : 'Message the customer'),
+                label: Text(role == 'customer' ? (rental ? 'Message the owner' : 'Message the provider') : 'Message the customer'),
               ),
             ),
           if (b['can_cancel'] == true && !_cancelling)
-            TextButton(onPressed: () => setState(() => _cancelling = true), style: TextButton.styleFrom(foregroundColor: c.danger), child: const Text('Cancel booking')),
+            TextButton(
+              onPressed: () => setState(() => _cancelling = true),
+              style: TextButton.styleFrom(foregroundColor: c.danger),
+              child: Text(status == 'requested' && role == 'provider' ? 'Decline the request' : 'Cancel booking'),
+            ),
           if (_cancelling)
             Container(
               margin: const EdgeInsets.only(top: 8),

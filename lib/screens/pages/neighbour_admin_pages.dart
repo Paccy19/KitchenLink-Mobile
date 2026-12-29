@@ -229,16 +229,24 @@ class _HandleReportState extends State<_HandleReport> {
 const _bookingStatus = {
   'quote_requested': 'Waiting for a price',
   'quoted': 'Price sent',
+  'requested': 'Waiting for the owner',
   'pending_payment': 'Waiting for payment',
   'confirmed': 'Confirmed',
+  'active': 'Car out',
+  'returned': 'Car returned',
   'completed': 'Done',
   'cancelled': 'Cancelled',
   'expired': 'Not paid in time',
 };
 
 /// Finance → Service bookings: every nearby service booking (who, when, money).
+/// Car rentals are bookings too (CAR_RENTAL.md): the Kind filter shows them,
+/// and disputed extra charges are settled here.
 class ServiceBookingsPage extends StatefulWidget {
-  const ServiceBookingsPage({super.key});
+  const ServiceBookingsPage({super.key, this.initialKind = ''});
+
+  /// `rental`, `service` or `disputed` (a notification's `?kind=`).
+  final String initialKind;
 
   @override
   State<ServiceBookingsPage> createState() => _ServiceBookingsPageState();
@@ -248,10 +256,21 @@ class _ServiceBookingsPageState extends State<ServiceBookingsPage> {
   late final session = context.read<AdminSession>();
   String _status = '';
   String _q = '';
+  late String _kind = const ['service', 'rental', 'disputed'].contains(widget.initialKind) ? widget.initialKind : '';
   late final query = Query<Json>(
-    () async => jmap(await session.api.serviceBookings({'status': _status.isEmpty ? null : _status, 'q': _q.isEmpty ? null : _q})),
+    () async => jmap(await session.api.serviceBookings({
+      'status': _status.isEmpty ? null : _status,
+      'q': _q.isEmpty ? null : _q,
+      'kind': _kind == 'disputed' ? 'rental' : (_kind.isEmpty ? null : _kind),
+      'disputed': _kind == 'disputed' ? 'true' : null,
+    })),
     client: session.client,
   );
+
+  Future<void> _settle(Json b) async {
+    final done = await showAppSheet<bool>(context, _ResolveCharges(booking: b));
+    if (done == true) await query.load();
+  }
 
   @override
   void dispose() {
@@ -274,6 +293,17 @@ class _ServiceBookingsPageState extends State<ServiceBookingsPage> {
                 options: {'': 'All', ..._bookingStatus},
                 onChanged: (v) {
                   setState(() => _status = v);
+                  query.load();
+                },
+              ),
+            ),
+            SizedBox(
+              width: 240,
+              child: WebSelect<String>(
+                value: _kind,
+                options: const {'': 'Services and car rentals', 'service': 'Services', 'rental': 'Car rentals', 'disputed': 'Disputed rental charges'},
+                onChanged: (v) {
+                  setState(() => _kind = v);
                   query.load();
                 },
               ),
@@ -311,10 +341,15 @@ class _ServiceBookingsPageState extends State<ServiceBookingsPage> {
                             '${jint(b['refunded_rwf']) > 0 ? ' · ${tr('refunded')} ${formatRwf(b['refunded_rwf'])}' : ''}',
                             style: TextStyle(fontSize: 12, color: p.muted),
                           ),
+                          if (b['kind'] == 'rental') _RentalLine(booking: b),
                         ]),
                       ),
                       const SizedBox(width: 8),
-                      ToneBadge(_bookingStatus[jstr(b['status'])] ?? jstr(b['status'])),
+                      Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                        ToneBadge(_bookingStatus[jstr(b['status'])] ?? jstr(b['status'])),
+                        if (b['kind'] == 'rental' && b['status'] == 'returned' && const ['pending', 'disputed'].contains(jstr(jmap(b['rental'])['charges_status'])) && session.can('neighbour:write'))
+                          Padding(padding: const EdgeInsets.only(top: 6), child: SmallButton('Settle the charges', primary: true, onPressed: () => _settle(b))),
+                      ]),
                     ]),
                   ),
               ]);
@@ -323,6 +358,107 @@ class _ServiceBookingsPageState extends State<ServiceBookingsPage> {
         ]),
       ),
     ]);
+  }
+}
+
+/// A rental's period, deposit, extra charges, the dispute and the decision.
+class _RentalLine extends StatelessWidget {
+  const _RentalLine({required this.booking});
+  final Json booking;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final r = jmap(booking['rental']);
+    final charges = jlist(r['extra_charges']);
+    final plate = jstr(jmap(r['vehicle'])['registration']);
+    final style = TextStyle(fontSize: 12, color: p.muted);
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('${tr('Car rental')} · ${tr('to')} ${formatDate(r['return_at'])} · ${tr('deposit')} ${formatRwf(r['deposit_rwf'])}${plate.isNotEmpty ? ' · $plate' : ''}', style: style),
+        if (charges.isNotEmpty)
+          Text('${tr('Extra charges')} ${formatRwf(r['extra_charges_rwf'])}: ${charges.map((c) => '${jstr(c['label'])} ${formatRwf(c['amount_rwf'])}').join(', ')}', style: style),
+        if (jstr(jmap(r['dispute'])['note']).isNotEmpty) Text('${tr('Customer disputes:')} ${jstr(jmap(r['dispute'])['note'])}', style: TextStyle(fontSize: 12, color: Colors.red.shade700)),
+        if (jstr(jmap(r['resolution'])['note']).isNotEmpty) Text('${tr('KitchenLink decided:')} ${jstr(jmap(r['resolution'])['note'])}', style: style),
+        if (r['deposit_refund_rwf'] != null) Text('${tr('Deposit back:')} ${formatRwf(r['deposit_refund_rwf'])}', style: style),
+      ]),
+    );
+  }
+}
+
+/// Settles a rental's extra charges: the owner keeps what is set here; the
+/// rest of the deposit goes back to the customer. Pops true once settled.
+class _ResolveCharges extends StatefulWidget {
+  const _ResolveCharges({required this.booking});
+  final Json booking;
+
+  @override
+  State<_ResolveCharges> createState() => _ResolveChargesState();
+}
+
+class _ResolveChargesState extends State<_ResolveCharges> {
+  late final amount = TextEditingController(text: '${jint(jmap(widget.booking['rental'])['extra_charges_rwf'])}');
+  final note = TextEditingController();
+  bool busy = false;
+  Object? error;
+
+  @override
+  void dispose() {
+    amount.dispose();
+    note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await context.read<AdminSession>().api.resolveRentalCharges(jstr(widget.booking['id']), {'charges_rwf': int.tryParse(amount.text) ?? 0, 'note': note.text.trim()});
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) setState(() => error = e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final r = jmap(widget.booking['rental']);
+    return SheetScaffold(
+      title: '${tr('Settle')} ${jstr(widget.booking['reference'])}',
+      actions: [
+        OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(onPressed: busy || note.text.trim().length < 3 ? null : _save, child: const Text('Settle')),
+      ],
+      children: [
+        Text(
+          '${tr('The owner asked for')} ${formatRwf(r['extra_charges_rwf'])} ${tr('from the deposit. The owner keeps what you set here; the rest of the deposit goes back to the customer.')}',
+          style: TextStyle(fontSize: 13, color: p.muted),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: amount,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(8)],
+          decoration: InputDecoration(labelText: trn('The owner keeps (RWF)')),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: note,
+          minLines: 3,
+          maxLines: 4,
+          inputFormatters: [LengthLimitingTextInputFormatter(300)],
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(labelText: trn('Why? Both sides see it.')),
+        ),
+        if (error != null) ErrorNote(error: error),
+      ],
+    );
   }
 }
 

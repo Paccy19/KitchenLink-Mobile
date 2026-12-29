@@ -1781,6 +1781,31 @@ class DemoServer {
               'platform_fee_rwf': 0,
               'refunded_rwf': 0,
             },
+            // A car rental back with extra charges the customer disputes (CAR_RENTAL.md).
+            {
+              'id': 'sb3',
+              'kind': 'rental',
+              'reference': 'SV-2001',
+              'status': 'returned',
+              'service': {'name': 'Toyota RAV4 2020'},
+              'starts_at': _ago(const Duration(days: 3)),
+              'customer': {'display_name': 'Claire R.'},
+              'provider': {'display_name': 'Jean Bosco H.'},
+              'price_rwf': 180000,
+              'provider_earning_rwf': 0,
+              'platform_fee_rwf': 0,
+              'refunded_rwf': 0,
+              'rental': {
+                'return_at': _ago(const Duration(days: 1)),
+                'deposit_rwf': 100000,
+                'charges_rwf': 80000,
+                'vehicle': {'registration': 'RAD 123 A'},
+                'extra_charges': [{'id': 'x1', 'label': 'Broken mirror', 'amount_rwf': 40000}],
+                'extra_charges_rwf': 40000,
+                'charges_status': 'disputed',
+                'dispute': {'note': 'The mirror was already broken'},
+              },
+            },
           ]) as List<Json>;
       final payouts = s.putIfAbsent('neighbour_payouts', () => <Json>[
             {'id': 'sp1', 'status': 'processing', 'amount_rwf': 2700, 'phone': '0788000111', 'provider': {'display_name': 'Jean the barber'}, 'created_at': _ago(const Duration(hours: 2))},
@@ -1820,7 +1845,19 @@ class DemoServer {
             {'id': 'st4', 'key': 'office_cleaning', 'category': 'home_cleaning', 'name': 'Office cleaning', 'version': 1, 'active': true, 'duration_minutes': 120, 'pricing': {'model': 'QUOTATION', 'price_from_rwf': 20000}, 'option_groups': <Json>[], 'add_ons': <Json>[], 'quantities': <Json>[], 'requirements': [{'id': 'r1', 'label': 'How many square metres?', 'kind': 'number', 'required': true, 'choices': <String>[]}]},
             {'id': 'st5', 'key': 'massage', 'category': 'spa_massage', 'name': 'Full body massage', 'version': 1, 'active': true, 'duration_minutes': 60, 'pricing': {'model': 'DURATION', 'durations': [{'id': 'd1', 'minutes': 60, 'price_rwf': 20000}, {'id': 'd2', 'minutes': 90, 'price_rwf': 28000}]}, 'option_groups': <Json>[], 'add_ons': <Json>[], 'quantities': <Json>[], 'requirements': <Json>[]},
           ]) as List<Json>;
-      final settings = s.putIfAbsent('service_settings', () => <String, dynamic>{'custom_services': true, 'quotations': true, 'multi_service': true, 'teams': true, 'discounts': true, 'currencies': <Json>[]}) as Json;
+      final settings = s.putIfAbsent('service_settings', () => <String, dynamic>{'custom_services': true, 'quotations': true, 'multi_service': true, 'teams': true, 'discounts': true, 'car_rental': true, 'car_rental_review': false, 'currencies': <Json>[]}) as Json;
+      final vehicles = s.putIfAbsent('rental_vehicles', () => <Json>[
+            {
+              'id': 'rv1', 'title': 'Toyota RAV4 2020', 'registration': 'RAD 123 A', 'category_label': 'SUV', 'status': 'available', 'published': true,
+              'from_label': 'RWF 40,000 / day', 'deposit_rwf': 100000, 'rentals_count': 1,
+              'provider': {'display_name': 'Jean Bosco H.', 'handle': 'nbosco02'}, 'review': {'status': 'active', 'note': ''}, 'created_at': _ago(const Duration(days: 9)),
+            },
+            {
+              'id': 'rv2', 'title': 'Suzuki Swift 2019', 'registration': 'RAE 456 B', 'category_label': 'Hatchback', 'status': 'available', 'published': true,
+              'from_label': 'RWF 25,000 / day', 'deposit_rwf': 50000, 'rentals_count': 0,
+              'provider': {'display_name': 'Aline U.', 'handle': 'aline_u'}, 'review': {'status': 'pending', 'note': ''}, 'created_at': _ago(const Duration(hours: 4)),
+            },
+          ]) as List<Json>;
       final custom = s.putIfAbsent('custom_services', () => <Json>[
             {'id': 'cs1', 'name': 'Shoe repair', 'category': 'other', 'category_label': 'Shoe repair', 'provider': {'display_name': 'Claude M.', 'handle': 'claude_shoes'}, 'pricing': {'model': 'FIXED', 'price_rwf': 3000}, 'price_label': 'RWF 3,000', 'duration_minutes': 30, 'description': 'Soles and heels while you wait.', 'review': {'status': 'pending', 'note': ''}, 'created_at': _ago(const Duration(hours: 5))},
           ]) as List<Json>;
@@ -1860,7 +1897,7 @@ class DemoServer {
         return {'template': withLabel(t)};
       }
       if (method == 'PUT' && seg(2) == 'service-settings') {
-        for (final k in ['custom_services', 'quotations', 'multi_service', 'teams', 'discounts']) {
+        for (final k in ['custom_services', 'quotations', 'multi_service', 'teams', 'discounts', 'car_rental', 'car_rental_review']) {
           if (body[k] is bool) settings[k] = body[k];
         }
         if (body['currencies'] is List) {
@@ -1880,6 +1917,39 @@ class DemoServer {
           settings['currencies'] = out;
         }
         return {'settings': settings};
+      }
+      // Car rental: the listed cars (activate / pause) and settling disputed extra charges.
+      if (method == 'GET' && seg(2) == 'rentals' && seg(3) == 'vehicles') {
+        final review = _q(uri, 'review');
+        final q = _q(uri, 'q').toLowerCase();
+        final list = vehicles.where((v) => (review.isEmpty || _svcMap(v['review'])['status'] == review) && (q.isEmpty || _match(v['title'], q) || _match(v['registration'], q))).toList();
+        return {'items': list, 'meta': {'page': 1, 'limit': 50, 'total': list.length}, 'settings': {'car_rental': settings['car_rental'] != false, 'car_rental_review': settings['car_rental_review'] == true}};
+      }
+      if (method == 'POST' && seg(2) == 'rentals' && seg(3) == 'vehicles' && seg(5) == 'review') {
+        final v = vehicles.where((x) => x['id'] == seg(4)).firstOrNull ?? _fail(404, 'Car not found.');
+        final decision = jstr(body['decision']);
+        if (!['activate', 'pause'].contains(decision)) _fail(400, 'Choose activate or pause.');
+        if (decision == 'pause' && jstr(body['note']).trim().length < 3) _fail(400, 'Say why, so the owner knows what to change.');
+        v['review'] = {'status': decision == 'pause' ? 'paused' : 'active', 'note': decision == 'pause' ? jstr(body['note']).trim() : ''};
+        return {'vehicle': v};
+      }
+      if (method == 'POST' && seg(2) == 'rentals' && seg(3) == 'bookings' && seg(5) == 'resolve') {
+        final b = bookings.where((x) => x['id'] == seg(4)).firstOrNull ?? _fail(404, 'Booking not found.');
+        final r = _svcMap(b['rental']);
+        if (b['status'] != 'returned' || !['pending', 'disputed'].contains(r['charges_status'])) _fail(409, 'These charges are already settled.');
+        if (jstr(body['note']).trim().length < 3) _fail(400, 'Say why, so both sides understand.');
+        final kept = jint(body['charges_rwf']);
+        if (kept < 0 || kept > jint(r['extra_charges_rwf'])) _fail(400, 'The owner keeps at most what they asked for.');
+        final deposit = jint(r['deposit_rwf']);
+        r['charges_status'] = 'resolved';
+        r['resolution'] = {'note': jstr(body['note']).trim(), 'charges_rwf': kept};
+        r['deposit_refund_rwf'] = deposit - kept;
+        b['rental'] = r;
+        b['status'] = 'completed';
+        b['refunded_rwf'] = deposit - kept;
+        b['provider_earning_rwf'] = ((jint(r['charges_rwf']) + kept) * 0.9).round();
+        b['platform_fee_rwf'] = jint(r['charges_rwf']) + kept - jint(b['provider_earning_rwf']);
+        return {'booking': b};
       }
       if (method == 'GET' && seg(2) == 'custom-services') {
         final review = _q(uri, 'review');
@@ -1921,7 +1991,13 @@ class DemoServer {
       if (method == 'GET' && seg(2) == 'service-bookings') {
         final status = _q(uri, 'status');
         final q = _q(uri, 'q').toLowerCase();
-        final list = bookings.where((b) => (status.isEmpty || b['status'] == status) && (q.isEmpty || _match(b['reference'], q) || _match((b['service'] as Map)['name'], q))).toList();
+        final kind = _q(uri, 'kind');
+        final disputed = _q(uri, 'disputed') == 'true';
+        final list = bookings
+            .where((b) => (status.isEmpty || b['status'] == status) && (q.isEmpty || _match(b['reference'], q) || _match((b['service'] as Map)['name'], q)))
+            .where((b) => kind.isEmpty || (kind == 'rental') == (b['kind'] == 'rental'))
+            .where((b) => !disputed || _svcMap(b['rental'])['charges_status'] == 'disputed')
+            .toList();
         return _page(list, uri);
       }
       if (method == 'GET' && seg(2) == 'service-payouts') {

@@ -85,7 +85,7 @@ TaxiPlace? _placeOf(Object? v) {
 
 /// A big radio card: a title and a short hint, espresso when chosen.
 class _ChoiceCard extends StatelessWidget {
-  const _ChoiceCard({required this.selected, required this.title, this.hint = '', this.extra = '', this.icon, required this.onTap});
+  const _ChoiceCard({super.key, required this.selected, required this.title, this.hint = '', this.extra = '', this.icon, required this.onTap});
   final bool selected;
   final String title;
   final String hint;
@@ -842,6 +842,31 @@ class _CategoryPicker extends StatelessWidget {
             onChanged: (v) => onChanged('move', v ?? kind),
           ),
         ],
+        // Car rental lives in My Neighbour → Nearby services (CAR_RENTAL.md): rent one, or rent yours out.
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+            child: _ChoiceCard(
+              key: const ValueKey('taxi-rent-a-car'),
+              selected: false,
+              title: 'Rent a car',
+              hint: 'Drive it yourself or with a driver',
+              icon: Icons.directions_car_filled_outlined,
+              onTap: () => MarketNav.nearbyServices(context, category: 'car_rental'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _ChoiceCard(
+              key: const ValueKey('taxi-list-a-car'),
+              selected: false,
+              title: 'List a car',
+              hint: 'Rent your car out',
+              icon: Icons.key_rounded,
+              onTap: () => MarketNav.nearbyServices(context, tab: 'mine', mineCars: true),
+            ),
+          ),
+        ]),
       ]);
 }
 

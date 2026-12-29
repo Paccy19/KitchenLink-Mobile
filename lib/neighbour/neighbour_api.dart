@@ -110,6 +110,29 @@ class NeighbourApi {
   Future<Json> answerAdjustment(String id, String adjustmentId, Json body) =>
       _send('POST', '/neighbour/bookings/${_id(id)}/adjustments/${_id(adjustmentId)}/answer', body);
 
+  // Car rental (backend CAR_RENTAL.md): cars to rent, the owner's fleet and
+  // agreement, and the rental steps. The server prices every rental.
+  Future<Json> rentalVehicles(Map<String, Object?> params) => _get('/neighbour/rentals/vehicles', params);
+  Future<Json> rentalVehicle(String id) => _get('/neighbour/rentals/vehicles/${_id(id)}');
+  Future<Json> priceRental(String id, Json body) => _send('POST', '/neighbour/rentals/vehicles/${_id(id)}/price', body);
+  Future<Json> bookRental(String id, Json body) => _send('POST', '/neighbour/rentals/vehicles/${_id(id)}/bookings', body);
+  Future<Json> myFleet() => _get('/neighbour/rentals/mine');
+  Future<Json> createVehicle(Json body) => _send('POST', '/neighbour/rentals/vehicles', body);
+  Future<Json> updateVehicle(String id, Json body) => _send('PUT', '/neighbour/rentals/vehicles/${_id(id)}', body);
+  Future<Json> deleteVehicle(String id) => _send('DELETE', '/neighbour/rentals/vehicles/${_id(id)}');
+  Future<Json> addVehicleImage(String id, String name, Uint8List bytes) async =>
+      _map(await client.multipart('/neighbour/rentals/vehicles/${_id(id)}/images', files: {'image': (name, bytes)}));
+  Future<Json> deleteVehicleImage(String id, String imageId) => _send('DELETE', '/neighbour/rentals/vehicles/${_id(id)}/images/${_id(imageId)}');
+  Future<Json> addVehicleBlock(String id, Json body) => _send('POST', '/neighbour/rentals/vehicles/${_id(id)}/blocks', body);
+  Future<Json> deleteVehicleBlock(String id, String blockId) => _send('DELETE', '/neighbour/rentals/vehicles/${_id(id)}/blocks/${_id(blockId)}');
+  Future<Json> updateRentalAgreement(Json body) => _send('PUT', '/neighbour/rentals/agreement', body);
+  Future<Json> acceptRental(String id) => _send('POST', '/neighbour/rentals/bookings/${_id(id)}/accept');
+  Future<Json> addRentalPhoto(String id, String stage, String name, Uint8List bytes) async =>
+      _map(await client.multipart('/neighbour/rentals/bookings/${_id(id)}/photos?stage=${Uri.encodeQueryComponent(stage)}', files: {'image': (name, bytes)}));
+  Future<Json> handoverRental(String id, Json body) => _send('POST', '/neighbour/rentals/bookings/${_id(id)}/handover', body);
+  Future<Json> returnRental(String id, Json body) => _send('POST', '/neighbour/rentals/bookings/${_id(id)}/return', body);
+  Future<Json> answerRentalCharges(String id, Json body) => _send('POST', '/neighbour/rentals/bookings/${_id(id)}/charges', body);
+
   /// An image URL as this device can load it (relative upload paths against the API server; localhost pointed at the API's host).
   String? media(String url) {
     final raw = url.trim();

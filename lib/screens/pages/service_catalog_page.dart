@@ -24,7 +24,7 @@ class ServiceCatalogPage extends StatefulWidget {
   State<ServiceCatalogPage> createState() => _ServiceCatalogPageState();
 }
 
-const _tabs = [('categories', 'Categories'), ('templates', 'Default services'), ('custom', 'Services to review'), ('switches', 'Switches')];
+const _tabs = [('categories', 'Categories'), ('templates', 'Default services'), ('custom', 'Services to review'), ('vehicles', 'Rental cars'), ('switches', 'Switches')];
 
 class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
   late final session = context.read<AdminSession>();
@@ -45,6 +45,8 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
         ]),
         if (tab == 'custom')
           const _CustomServices()
+        else if (tab == 'vehicles')
+          const _RentalVehicles()
         else
           QueryView<Json>(
             query: catalog,
@@ -322,6 +324,8 @@ const _switches = [
   ('multi_service', 'Several services in one booking', 'Off: customers book one service at a time.'),
   ('teams', 'Teams', 'Off: providers cannot add team members, and customers cannot choose who serves them.'),
   ('discounts', 'Discounts', 'Off: discounts stop applying and providers cannot add new ones. Bookings already made keep their price.'),
+  ('car_rental', 'Car rental', 'Off: nobody can browse, list or rent cars. Rentals already made carry on.'),
+  ('car_rental_review', 'Check new rental cars first', 'On: a new car waits in Rental cars until KitchenLink activates it.'),
 ];
 
 class _Switches extends StatefulWidget {
@@ -603,10 +607,124 @@ class _CustomServicesState extends State<_CustomServices> with BusyState {
   }
 }
 
+/* ------------------------------- rental cars ------------------------------- */
+
+const _carReview = {'pending': 'Waiting for a check', 'active': 'Active', 'paused': 'Paused'};
+const _carStatus = {'available': 'Available', 'reserved': 'Reserved', 'rented': 'Rented', 'maintenance': 'In maintenance', 'inactive': 'Not offered'};
+
+/// Car rental (the backend's CAR_RENTAL.md, the website's RentalVehicles):
+/// every listed car; activate a car waiting for a check, or pause one with a
+/// reason the owner sees.
+class _RentalVehicles extends StatefulWidget {
+  const _RentalVehicles();
+
+  @override
+  State<_RentalVehicles> createState() => _RentalVehiclesState();
+}
+
+class _RentalVehiclesState extends State<_RentalVehicles> with BusyState {
+  late final session = context.read<AdminSession>();
+  String review = '';
+  final q = TextEditingController();
+  late final query = Query<Json>(
+    () async => jmap(await session.api.rentalVehicles({'review': review.isEmpty ? null : review, 'q': q.text.trim().isEmpty ? null : q.text.trim()})),
+    client: session.client,
+  );
+
+  @override
+  void dispose() {
+    query.dispose();
+    q.dispose();
+    super.dispose();
+  }
+
+  Future<void> _decide(Json v, String decision, [String? note]) async {
+    if (await run(() => session.api.reviewRentalVehicle(jstr(v['id']), {'decision': decision, 'note': ?note}))) await query.load();
+  }
+
+  Future<void> _pause(Json v) async {
+    final note = await showAppSheet<String>(context, _PauseSheet(name: jstr(v['title']), who: 'Why? The owner sees this.'));
+    if (note != null) await _decide(v, 'pause', note);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return SectionCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Cars listed for rent in Nearby services. Rentals are under Money → Service bookings.', style: TextStyle(fontSize: 12, color: p.muted)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final (key, label) in [('', 'All'), ..._carReview.entries.map((e) => (e.key, e.value))])
+            SmallButton(label, primary: review == key, onPressed: () {
+              setState(() => review = key);
+              query.load();
+            }),
+        ]),
+        const SizedBox(height: 8),
+        TextField(
+          controller: q,
+          inputFormatters: [LengthLimitingTextInputFormatter(40)],
+          textInputAction: TextInputAction.search,
+          onSubmitted: (_) => query.load(),
+          decoration: InputDecoration(isDense: true, hintText: trn('Car, place or plate'), prefixIcon: const Icon(Icons.search, size: 18)),
+        ),
+        if (actionError != null) ErrorNote(error: actionError),
+        const SizedBox(height: 10),
+        QueryView<Json>(
+          query: query,
+          builder: (context, data) {
+            final items = jlist(data['items']);
+            final off = jmap(data['settings'])['car_rental'] == false;
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (off) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('Car rental is switched off (Switches).', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.amber.shade800))),
+              if (items.isEmpty) const EmptyState(icon: Icons.directions_car_rounded, title: 'No cars', description: ''),
+              for (final v in items)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: p.divider)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Expanded(child: Text('${jstr(v['title'])} · ${jstr(v['registration'])}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.text))),
+                      ToneBadge(
+                        _carReview[jstr(jmap(v['review'])['status'])] ?? jstr(jmap(v['review'])['status']),
+                        tone: switch (jstr(jmap(v['review'])['status'])) { 'paused' => Tone.red, 'active' => Tone.green, _ => Tone.amber },
+                      ),
+                    ]),
+                    Text(
+                      '${jstr(jmap(v['provider'])['display_name'])} (@${jstr(jmap(v['provider'])['handle'])}) · ${tr(jstr(v['category_label']))} · ${formatDate(v['created_at'])}',
+                      style: TextStyle(fontSize: 12, color: p.muted),
+                    ),
+                    Text('${jstr(v['from_label'])}${jint(v['deposit_rwf']) > 0 ? ' · ${tr('deposit')} ${formatRwf(v['deposit_rwf'])}' : ''}', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: p.text)),
+                    Text(
+                      '${tr(_carStatus[jstr(v['status'])] ?? jstr(v['status']))} · ${jint(v['rentals_count'])} ${tr('rentals')}${v['published'] == false ? ' · ${tr('hidden by the owner')}' : ''}',
+                      style: TextStyle(fontSize: 12, color: p.muted),
+                    ),
+                    if (jstr(jmap(v['review'])['note']).isNotEmpty) Text('${tr('Note:')} ${jstr(jmap(v['review'])['note'])}', style: TextStyle(fontSize: 12, color: Colors.red.shade700)),
+                    if (session.isOwner)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Wrap(spacing: 8, runSpacing: 8, children: [
+                          if (jstr(jmap(v['review'])['status']) != 'active') SmallButton('Activate', onPressed: busy ? null : () => _decide(v, 'activate')),
+                          if (jstr(jmap(v['review'])['status']) != 'paused') SmallButton('Pause', danger: true, onPressed: busy ? null : () => _pause(v)),
+                        ]),
+                      ),
+                  ]),
+                ),
+            ]);
+          },
+        ),
+      ]),
+    );
+  }
+}
+
 /// Pops with the reason the provider sees.
 class _PauseSheet extends StatefulWidget {
-  const _PauseSheet({required this.name});
+  const _PauseSheet({required this.name, this.who = 'Why? The provider sees this.'});
   final String name;
+  final String who;
 
   @override
   State<_PauseSheet> createState() => _PauseSheetState();
@@ -639,7 +757,7 @@ class _PauseSheetState extends State<_PauseSheet> {
             maxLines: 4,
             inputFormatters: [LengthLimitingTextInputFormatter(300)],
             onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(labelText: trn('Why? The provider sees this.')),
+            decoration: InputDecoration(labelText: trn(widget.who)),
           ),
         ],
       );

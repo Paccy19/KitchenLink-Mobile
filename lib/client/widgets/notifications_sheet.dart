@@ -30,6 +30,11 @@ Future<void> openNotification(BuildContext context, Json notification) async {
     if (parts.isNotEmpty && parts.first == 'special-deliveries') {
       return parts.length >= 2 ? MarketNav.specialDelivery(context, parts[1]) : MarketNav.specialDeliveries(context);
     }
+    // Nearby services, as the website opens them: a booking, My cars, Car rental.
+    if (parts.length >= 2 && parts.first == 'neighbour' && parts[1] == 'services') {
+      final q = uri.queryParameters;
+      return MarketNav.nearbyServices(context, tab: q['tab'], category: q['cat'] ?? '', mineCars: q['mine'] == 'cars', booking: q['booking'] ?? '');
+    }
     if (parts.isNotEmpty && parts.first == 'neighbour') {
       return MarketNav.neighbour(context, tab: uri.queryParameters['tab'], post: uri.queryParameters['post']);
     }

@@ -380,24 +380,28 @@ Future<bool> showNbReport(
   String? conversationId,
   String? messageId,
   String? postId,
+  String? vehicleId,
 }) async {
   final sent = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => _ReportSheet(api: api, handle: handle, name: name, conversationId: conversationId, messageId: messageId, postId: postId),
+    builder: (_) => _ReportSheet(api: api, handle: handle, name: name, conversationId: conversationId, messageId: messageId, postId: postId, vehicleId: vehicleId),
   );
   return sent ?? false;
 }
 
 class _ReportSheet extends StatefulWidget {
-  const _ReportSheet({required this.api, required this.handle, required this.name, this.conversationId, this.messageId, this.postId});
+  const _ReportSheet({required this.api, required this.handle, required this.name, this.conversationId, this.messageId, this.postId, this.vehicleId});
   final NeighbourApi api;
   final String handle;
   final String name;
   final String? conversationId;
   final String? messageId;
   final String? postId;
+
+  /// A car listed for rent (car rental).
+  final String? vehicleId;
 
   @override
   State<_ReportSheet> createState() => _ReportSheetState();
@@ -425,7 +429,9 @@ class _ReportSheetState extends State<_ReportSheet> {
     try {
       await widget.api.report({
         'handle': widget.handle,
-        if (widget.postId != null) 'post_id': widget.postId else ...{
+        if (widget.vehicleId != null) 'vehicle_id': widget.vehicleId
+        else if (widget.postId != null) 'post_id': widget.postId
+        else ...{
           'conversation_id': widget.conversationId,
           if (widget.messageId != null) 'message_id': widget.messageId,
         },

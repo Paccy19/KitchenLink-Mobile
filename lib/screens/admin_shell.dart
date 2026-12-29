@@ -192,7 +192,7 @@ class _AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
       'payments' => const PaymentsPage(),
       'payouts' => PayoutsPage(focusId: p['payout']),
       'refunds' => RefundsPage(focusId: p['refund']),
-      'service-bookings' => const ServiceBookingsPage(),
+      'service-bookings' => ServiceBookingsPage(initialKind: p['kind'] ?? ''),
       'service-payouts' => const ServicePayoutsPage(),
       'books' => const BooksPage(),
       'analytics' => const AnalyticsPage(),
