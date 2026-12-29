@@ -46,6 +46,7 @@ class HomeTopBar extends StatelessWidget {
     this.scrolled = false,
     this.unreadNotifications,
     this.onNotifications,
+    this.onNeighbour,
   });
 
   final ClientLocation location;
@@ -56,6 +57,9 @@ class HomeTopBar extends StatelessWidget {
   /// Null when signed out (no bell).
   final int? unreadNotifications;
   final VoidCallback? onNotifications;
+
+  /// My Neighbour, one tap away (the website's header button).
+  final VoidCallback? onNeighbour;
 
   @override
   Widget build(BuildContext context) {
@@ -77,6 +81,22 @@ class HomeTopBar extends StatelessWidget {
             children: [
               Expanded(child: _location()),
               const Padding(padding: EdgeInsets.only(right: 8), child: LanguageSwitch()),
+              if (onNeighbour != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: IconButton(
+                    key: const ValueKey('header-neighbour'),
+                    tooltip: trn('My Neighbour'),
+                    onPressed: onNeighbour,
+                    style: IconButton.styleFrom(
+                      backgroundColor: K.strong,
+                      minimumSize: const Size(40, 40),
+                      fixedSize: const Size(40, 40),
+                      shape: const CircleBorder(),
+                    ),
+                    icon: Icon(Icons.people_alt_outlined, size: 20, color: K.onStrong),
+                  ),
+                ),
               _iconButton(K.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined, K.dark ? 'Switch to light mode' : 'Switch to dark mode', onTheme),
               if (unreadNotifications != null) _bell(),
             ],

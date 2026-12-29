@@ -474,6 +474,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 onTheme: _darkMode,
                 unreadNotifications: signedIn ? context.watch<Notifications>().unread : null,
                 onNotifications: () => showNotificationsSheet(context),
+                onNeighbour: () => MarketNav.neighbour(context),
               ),
             ),
           ],

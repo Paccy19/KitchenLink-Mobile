@@ -1522,8 +1522,8 @@ class _BookingSheetState extends State<_BookingSheet> {
                     label: const Text('Done'),
                   ),
                 ]),
-                if (b['can_complete'] != true)
-                  Padding(padding: const EdgeInsets.only(top: 4), child: Text('You can finish it from 30 minutes before it starts.', style: TextStyle(fontSize: 11, color: c.inkTertiary))),
+                if (b['can_complete'] != true && nbStr(b['complete_blocked']).isNotEmpty)
+                  Padding(padding: const EdgeInsets.only(top: 4), child: Text(nbStr(b['complete_blocked']), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c.warning))),
               ]),
             ),
           if (role == 'customer' && b['can_complete'] == true)
