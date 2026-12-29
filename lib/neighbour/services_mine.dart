@@ -41,16 +41,22 @@ class _MyServicesState extends State<_MyServices> {
     }
   }
 
-  Future<void> _edit({Json? service, Json? template}) async {
+  Future<void> _edit({Json? service, Json? template, List<Json>? templates, String categoryName = ''}) async {
     final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(
-      builder: (_) => _ServiceForm(api: widget.api, service: service, template: template, team: nbList(_menu['team']), settings: _settings),
+      builder: (_) => _ServiceForm(api: widget.api, service: service, template: template, templates: templates, categoryName: categoryName, team: nbList(_menu['team']), settings: _settings),
     ));
     if (saved == true) _load();
   }
 
   Future<void> _pickTemplate() async {
-    final template = await Navigator.of(context).push<Json>(MaterialPageRoute(builder: (_) => _TemplatePicker(api: widget.api)));
-    if (template != null && mounted) await _edit(template: template);
+    final picked = await Navigator.of(context).push<Json>(MaterialPageRoute(builder: (_) => _TemplatePicker(api: widget.api)));
+    if (picked == null || !mounted) return;
+    // Several ticked: one service whose types they are; one: that service, as before.
+    if (picked['combined'] == true) {
+      await _edit(templates: nbList(picked['templates']), categoryName: nbStr(picked['category_name']));
+    } else {
+      await _edit(template: picked);
+    }
   }
 
   Future<void> _act(Future<Json> Function() action) async {
@@ -307,7 +313,17 @@ class _TemplatePickerState extends State<_TemplatePicker> {
   List<Json> _categories = [];
   String _category = '';
   List<Json>? _templates;
+  final List<String> _picked = [];
   String _error = '';
+
+  void _toggle(String id) => setState(() => _picked.contains(id) ? _picked.remove(id) : _picked.add(id));
+
+  void _add() {
+    final chosen = [for (final t in _templates ?? <Json>[]) if (_picked.contains(nbStr(t['id']))) t];
+    if (chosen.isEmpty) return;
+    final name = nbStr(_categories.where((cat) => nbStr(cat['key']) == _category).firstOrNull?['name']);
+    Navigator.of(context).pop(chosen.length == 1 ? chosen.first : {'combined': true, 'templates': chosen, 'category_name': name});
+  }
 
   @override
   void initState() {
@@ -325,6 +341,7 @@ class _TemplatePickerState extends State<_TemplatePicker> {
     setState(() {
       _category = key;
       _templates = null;
+      _picked.clear();
       _error = '';
     });
     try {
@@ -338,10 +355,31 @@ class _TemplatePickerState extends State<_TemplatePicker> {
   @override
   Widget build(BuildContext context) {
     final c = nbColors(context);
+    final chosen = [for (final t in _templates ?? <Json>[]) if (_picked.contains(nbStr(t['id']))) t];
     return Scaffold(
       backgroundColor: c.canvas,
       appBar: AppBar(title: const Text('Add from the list')),
+      bottomNavigationBar: chosen.isEmpty
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                child: Row(children: [
+                  TextButton(onPressed: () => setState(_picked.clear), child: const Text('Clear')),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton(
+                      key: const ValueKey('templates-add'),
+                      onPressed: _add,
+                      child: Text(chosen.length == 1 ? '${tr('Add')} ${nbStr(chosen.first['name'])}' : 'Add ${chosen.length} as one service'),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
       body: ListView(padding: const EdgeInsets.all(12), children: [
+        Text('Tick the services you offer. Several become one service, and customers choose between them.', style: KLType.caption(c.inkSecondary)),
+        const SizedBox(height: 8),
         SizedBox(
           height: 40,
           child: ListView(scrollDirection: Axis.horizontal, children: [
@@ -356,23 +394,31 @@ class _TemplatePickerState extends State<_TemplatePicker> {
           const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
         else
           for (final t in _templates!)
-            Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: c.line)),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () => Navigator.of(context).pop(t),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(nbStr(t['name']), style: TextStyle(fontWeight: FontWeight.w700, color: c.ink)),
-                    Text('${tr(smModelLabel[nbStr(nbMap(t['pricing'])['model'])] ?? '')} · ${_durationText(nbInt(t['duration_minutes']))}', style: KLType.caption(c.inkSecondary)),
-                    const SizedBox(height: 4),
-                    Text(nbStr(t['price_label']), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c.primary)),
-                  ]),
+            Builder(builder: (context) {
+              final on = _picked.contains(nbStr(t['id']));
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: on ? c.primary : c.line, width: on ? 1.5 : 1)),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => _toggle(nbStr(t['id'])),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(nbStr(t['name']), style: TextStyle(fontWeight: FontWeight.w700, color: c.ink)),
+                          Text('${tr(smModelLabel[nbStr(nbMap(t['pricing'])['model'])] ?? '')} · ${_durationText(nbInt(t['duration_minutes']))}', style: KLType.caption(c.inkSecondary)),
+                          const SizedBox(height: 4),
+                          Text(nbStr(t['price_label']), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c.primary)),
+                        ]),
+                      ),
+                      Icon(on ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded, color: on ? c.primary : c.inkTertiary),
+                    ]),
+                  ),
                 ),
-              ),
-            ),
+              );
+            }),
       ]),
     );
   }
@@ -412,10 +458,13 @@ class _SmallAction extends StatelessWidget {
 /// price and place first; photo, hours, who does it and the description under
 /// "More details" (the website's ServiceForm).
 class _ServiceForm extends StatefulWidget {
-  const _ServiceForm({required this.api, this.service, this.template, this.team = const [], this.settings = const {}});
+  const _ServiceForm({required this.api, this.service, this.template, this.templates, this.categoryName = '', this.team = const [], this.settings = const {}});
   final NeighbourApi api;
   final Json? service;
   final Json? template;
+  /// Several services from the list, offered as one (their types).
+  final List<Json>? templates;
+  final String categoryName;
   final List<Json> team;
   final Json settings;
 
@@ -426,11 +475,13 @@ class _ServiceForm extends StatefulWidget {
 class _ServiceFormState extends State<_ServiceForm> {
   List<Json> _categories = [];
   Json _otherWords = smFormWordsDefault;
-  Json? get _start => widget.service ?? widget.template;
+  late final Json? _combo = (widget.templates?.length ?? 0) > 1 ? smCombineTemplates(widget.templates!, widget.categoryName) : null;
+  Json? get _fromList => widget.template ?? _combo;
+  Json? get _start => widget.service ?? _fromList;
   late String _category = nbStr(widget.service?['category']).isNotEmpty
       ? nbStr(widget.service!['category'])
-      : nbStr(widget.template?['category']).isNotEmpty
-          ? nbStr(widget.template!['category'])
+      : nbStr(_fromList?['category']).isNotEmpty
+          ? nbStr(_fromList!['category'])
           : 'barbershop';
   late final _categoryName = TextEditingController(text: nbStr(widget.service?['category_name']));
   late final _name = TextEditingController(text: nbStr(_start?['name']));
@@ -564,6 +615,8 @@ class _ServiceFormState extends State<_ServiceForm> {
       final Json saved;
       if (template != null) {
         saved = await widget.api.addServiceTemplate({'template_id': template['id'], ...body});
+      } else if (_combo != null) {
+        saved = await widget.api.addServiceTemplate({'template_ids': [for (final t in widget.templates!) t['id']], ...body});
       } else {
         final own = {...body, 'category': _category, if (_category == 'other') 'category_name': _categoryName.text.trim()};
         saved = service == null ? await widget.api.createService(own) : await widget.api.updateService(nbStr(service['id']), own);
@@ -580,7 +633,15 @@ class _ServiceFormState extends State<_ServiceForm> {
   }
 
   /// The examples in the form are the category's (car wash: "e.g. Saloon car, SUV").
-  Json get _words => _category == 'other' ? _otherWords : smFormWords(_categories.where((cat) => nbStr(cat['key']) == _category).firstOrNull?['form_words']);
+  Json get _words {
+    final words = _category == 'other' ? _otherWords : smFormWords(_categories.where((cat) => nbStr(cat['key']) == _category).firstOrNull?['form_words']);
+    // Services offered as one (several from the list): their types are services, not e.g. vehicle types.
+    final group = nbList(_config['option_groups']).firstOrNull;
+    if (nbMap(_config['pricing'])['model'] == 'VARIANT' && group?['name'] == 'Service') {
+      return {...words, 'types': 'services', 'type_group': 'Service', 'type_name': words['service_name']};
+    }
+    return words;
+  }
 
   Future<void> _useSimple() async {
     if (!smIsSimpleConfig(_config) && !await nbConfirm(context, tr('The simple form keeps the price, the types and the extras. The rest of this pricing is removed. Continue?'), yes: 'Continue')) return;
@@ -610,9 +671,9 @@ class _ServiceFormState extends State<_ServiceForm> {
     final canDiscount = nbStr(nbMap(_config['pricing'])['model']) != 'QUOTATION' && (discountsOpen || _savedDiscount.isNotEmpty);
     return Scaffold(
       backgroundColor: c.canvas,
-      appBar: AppBar(title: Text(service != null ? tr('Edit service') : template != null ? '${tr('Add')} ${nbStr(template['name'])}' : tr('Add your own service'))),
+      appBar: AppBar(title: Text(service != null ? tr('Edit service') : template != null ? '${tr('Add')} ${nbStr(template['name'])}' : _combo != null ? tr('Add ${widget.templates!.length} services as one') : tr('Add your own service'))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        if (template == null && nbStr(service?['template_key']).isEmpty) ...[
+        if (_fromList == null && nbStr(service?['template_key']).isEmpty) ...[
           DropdownButtonFormField<String>(
             initialValue: _category,
             isExpanded: true,
@@ -626,7 +687,7 @@ class _ServiceFormState extends State<_ServiceForm> {
           ),
           const SizedBox(height: 12),
         ],
-        if (_category == 'other' && template == null) ...[
+        if (_category == 'other' && _fromList == null) ...[
           TextField(controller: _categoryName, maxLength: 40, decoration: InputDecoration(labelText: tr('Your category'), hintText: tr('e.g. Tailoring, Plumbing'))),
           const SizedBox(height: 4),
         ],
@@ -638,7 +699,7 @@ class _ServiceFormState extends State<_ServiceForm> {
         ] else
           SimpleServiceEditor(value: _config, onChanged: (v) => setState(() => _config = v), words: words),
         const SizedBox(height: 16),
-        Text('${tr('Where you offer it')}${template != null ? ' ${tr('(empty: where your other services are)')}' : ''}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.inkSecondary)),
+        Text('${tr('Where you offer it')}${_fromList != null ? ' ${tr('(empty: where your other services are)')}' : ''}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.inkSecondary)),
         const SizedBox(height: 6),
         TextField(controller: _area, maxLength: 60, decoration: InputDecoration(labelText: tr('Area'), counterText: '')),
         const SizedBox(height: 10),
@@ -785,7 +846,7 @@ class _ServiceFormState extends State<_ServiceForm> {
           const SizedBox(width: 10),
           Expanded(child: FilledButton(onPressed: _busy ? null : () => _save(_isDraft ? 'active' : null), child: Text(_busy ? 'Saving…' : _isDraft ? 'Publish' : 'Save'))),
         ]),
-        if (widget.settings['custom_services'] == false && template == null && service == null)
+        if (widget.settings['custom_services'] == false && _fromList == null && service == null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text('Adding your own services is closed right now: add from the list.', style: TextStyle(fontSize: 11, color: c.warning)),

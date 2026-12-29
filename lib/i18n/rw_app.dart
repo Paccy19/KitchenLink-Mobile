@@ -2005,6 +2005,7 @@ typedef RwPattern = (RegExp, String Function(RegExpMatch m, String Function(Stri
 
 /// Phrases with a number or a name inside.
 const Map<String, String> _rwServiceTypes = {
+  'services': 'serivisi',
   'types': 'ubwoko',
   'styles': 'imiterere',
   'clothes': 'imyenda',
@@ -2019,10 +2020,12 @@ const Map<String, String> _rwServiceTypes = {
 };
 
 final List<RwPattern> rwAppPatterns = [
+  (RegExp(r'^Add (\d+) as one service$'), (m, t) => 'Ongeraho ${m[1]} nka serivisi imwe'),
+  (RegExp(r'^Add (\d+) services as one$'), (m, t) => 'Ongeraho serivisi ${m[1]} nka imwe'),
   // Nearby services: the simple service form ("Add vehicle types", "Styles (2)").
-  (RegExp(r'^Add (types|styles|clothes|vehicle types|home sizes|massage types|garments|jobs|shoot types|levels|phone models)$'), (m, t) => 'Ongeraho ${_rwServiceTypes[m[1]]}'),
-  (RegExp(r'^Only if it comes in different (types|styles|clothes|vehicle types|home sizes|massage types|garments|jobs|shoot types|levels|phone models), each with its own time and price\.$'), (m, t) => "Niba gusa ifite ${_rwServiceTypes[m[1]]} zitandukanye, buri kimwe gifite igihe n'igiciro byacyo."),
-  (RegExp(r'^(Types|Styles|Clothes|Vehicle types|Home sizes|Massage types|Garments|Jobs|Shoot types|Levels|Phone models)(?: \((\d+)\))?$'), (m, t) {
+  (RegExp(r'^Add (services|types|styles|clothes|vehicle types|home sizes|massage types|garments|jobs|shoot types|levels|phone models)$'), (m, t) => 'Ongeraho ${_rwServiceTypes[m[1]]}'),
+  (RegExp(r'^Only if it comes in different (services|types|styles|clothes|vehicle types|home sizes|massage types|garments|jobs|shoot types|levels|phone models), each with its own time and price\.$'), (m, t) => "Niba gusa ifite ${_rwServiceTypes[m[1]]} zitandukanye, buri kimwe gifite igihe n'igiciro byacyo."),
+  (RegExp(r'^(Services|Types|Styles|Clothes|Vehicle types|Home sizes|Massage types|Garments|Jobs|Shoot types|Levels|Phone models)(?: \((\d+)\))?$'), (m, t) {
     final w = _rwServiceTypes[m[1]!.toLowerCase()]!;
     return '${w[0].toUpperCase()}${w.substring(1)}${m[2] != null ? ' (${m[2]})' : ''}';
   }),

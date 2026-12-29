@@ -1009,6 +1009,27 @@ Json smToSimpleConfig(Json v, [Json words = smFormWordsDefault]) {
   return _withoutTypes(base, price, duration);
 }
 
+/// Several default services of one category as one service whose types are
+/// those services, each with its own time and lowest price; their extras merged
+/// by name. The server builds the same (`from-template` with `template_ids`);
+/// this is what the form shows before it is saved. The website's combineTemplates.
+Json smCombineTemplates(List<Json> templates, String categoryName) {
+  final types = [
+    for (final t in templates) {'name': nbStr(t['name']), 'minutes': (nbInt(t['duration_minutes']) == 0 ? 30 : nbInt(t['duration_minutes'])).clamp(10, 480), 'price_rwf': nbInt(t['from_price_rwf']), '_k': _newKey()},
+  ];
+  final seen = <String>{};
+  final extras = <Json>[];
+  for (final t in templates) {
+    for (final a in nbList(t['add_ons'])) {
+      final key = nbStr(a['name']).trim().toLowerCase();
+      if (key.isEmpty || !seen.add(key)) continue;
+      extras.add({'name': nbStr(a['name']), 'price_rwf': nbInt(a['price_rwf']), 'duration_minutes': nbInt(a['duration_minutes']), 'max_quantity': nbInt(a['max_quantity']) == 0 ? 1 : nbInt(a['max_quantity']), '_k': _newKey()});
+    }
+  }
+  final config = _withTypes({'quantities': <Json>[], 'requirements': <Json>[], 'add_ons': extras.take(20).toList(), 'option_groups': <Json>[]}, types, smFormWordsDefault, {'name': 'Service'});
+  return {'name': categoryName, 'category': templates.isEmpty ? '' : nbStr(templates.first['category']), 'description': '', ...config};
+}
+
 class _LengthPicker extends StatelessWidget {
   const _LengthPicker({required this.fieldKey, required this.label, required this.value, required this.onChanged});
   final String fieldKey;

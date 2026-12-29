@@ -165,6 +165,23 @@ void main() {
     expect(find.text('Price (RWF)'), findsWidgets);
   });
 
+  test('several services from the list become one: each a type with its own time and lowest price; extras merged', () {
+    final combo = smCombineTemplates([
+      {'name': 'Basic wash', 'category': 'car_wash', 'duration_minutes': 30, 'from_price_rwf': 1500, 'add_ons': [{'id': 'ad_1', 'name': 'Tyre shine', 'price_rwf': 500}]},
+      {'name': 'Premium wash', 'category': 'car_wash', 'duration_minutes': 60, 'from_price_rwf': 2500, 'add_ons': [{'id': 'ad_2', 'name': 'tyre shine', 'price_rwf': 700}, {'name': 'Waxing', 'price_rwf': 3000}]},
+    ], 'Car Wash');
+    expect(combo['name'], 'Car Wash');
+    expect(combo['category'], 'car_wash');
+    expect(smIsSimpleConfig(combo), isTrue);
+    final body = smConfigBody(combo);
+    expect(body['duration_minutes'], 30);
+    final group = nbListOf(body['option_groups']).single;
+    expect(group['name'], 'Service');
+    expect([for (final o in nbListOf(group['options'])) [o['name'], o['price_rwf'], o['duration_minutes']]], [['Basic wash', 1500, 0], ['Premium wash', 2500, 30]]);
+    expect([for (final a in nbListOf(body['add_ons'])) [a['name'], a['price_rwf']]], [['Tyre shine', 500], ['Waxing', 3000]]);
+    expect(body.toString().contains('ad_1'), isFalse, reason: 'the defaults\' extras are copied, not linked');
+  });
+
   test('the simple form in Kinyarwanda', () {
     addTearDown(() => AppLanguage.instance.value = 'en');
     AppLanguage.instance.value = 'rw';
@@ -173,6 +190,8 @@ void main() {
     expect(tr('Only if it comes in different styles, each with its own time and price.'), startsWith('Niba gusa ifite imiterere'));
     expect(tr('e.g. Saloon car, SUV'), 'urugero: Imodoka nto, SUV');
     expect(tr('Price it another way'), 'Gena igiciro mu bundi buryo');
+    expect(tr('Add 3 as one service'), 'Ongeraho 3 nka serivisi imwe');
+    expect(tr('Services (3)'), 'Serivisi (3)');
   });
 
   test('quotations and price changes call the website\'s endpoints', () async {
