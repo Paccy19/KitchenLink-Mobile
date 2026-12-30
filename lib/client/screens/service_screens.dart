@@ -34,12 +34,22 @@ const _services = [
 /// Food, Groceries, Taxi, Marketplace (two by two on a phone, one row on a
 /// wide screen, like the website), each with a small drawn scene of what it does
 /// ([ServiceScene], the website's ServiceScene). [active] is the service on screen.
+///
+/// Once a service is chosen (its own screen, or Food tapped on the home
+/// screen) only its tile stays, beside "All services", which goes back to the
+/// home screen with every service (so does the back button there).
 class ServiceSwitcher extends StatelessWidget {
   const ServiceSwitcher({super.key, this.active = 'food'});
   final String active;
 
+  /// Food was tapped on the home screen (Food is the home screen itself).
+  static final foodChosen = ValueNotifier<bool>(false);
+
   void _open(BuildContext context, String code) {
-    if (code == active) return;
+    if (code == active) {
+      if (code == 'food') foodChosen.value = true;
+      return;
+    }
     if (code == 'food') {
       // Food is the home screen: go back to it.
       Navigator.of(context).popUntil((route) => route.isFirst);
@@ -49,6 +59,38 @@ class ServiceSwitcher extends StatelessWidget {
       MarketNav.service(context, code, replace: true);
     }
   }
+
+  void _all(BuildContext context) {
+    foodChosen.value = false;
+    if (active != 'food') Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
+  Widget _allButton(BuildContext context) => Semantics(
+        button: true,
+        label: tr('All services'),
+        excludeSemantics: true,
+        child: Material(
+          key: const Key('all-services'),
+          color: K.surface,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: K.brown200)),
+          child: InkWell(
+            onTap: () => _all(context),
+            child: SizedBox(
+              width: 92,
+              height: 84,
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.arrow_back_rounded, size: 16, color: K.brown600),
+                  Icon(Icons.grid_view_rounded, size: 20, color: K.brown600),
+                ]),
+                const SizedBox(height: 4),
+                Text('All services', textAlign: TextAlign.center, style: kText(12, weight: FontWeight.w900, color: K.gray900)),
+              ]),
+            ),
+          ),
+        ),
+      );
 
   Widget _row(BuildContext context, List<({String code, IconData icon, String label})> services) => Row(
         children: [
@@ -89,8 +131,13 @@ class ServiceSwitcher extends StatelessWidget {
         ],
       );
 
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget _chosen(BuildContext context) => Row(children: [
+        _allButton(context),
+        const SizedBox(width: 8),
+        Expanded(child: _row(context, _services.where((s) => s.code == active).toList())),
+      ]);
+
+  Widget _every(BuildContext context) => LayoutBuilder(
         builder: (context, box) => box.maxWidth >= 640
             ? _row(context, _services)
             : Column(children: [
@@ -99,6 +146,27 @@ class ServiceSwitcher extends StatelessWidget {
                 _row(context, _services.sublist(2)),
               ]),
       );
+
+  @override
+  Widget build(BuildContext context) {
+    if (active != 'food') return _chosen(context);
+    return ValueListenableBuilder<bool>(
+      valueListenable: foodChosen,
+      builder: (context, chosen, _) => PopScope(
+        // Back on the home screen first shows every service again.
+        canPop: !chosen,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) foodChosen.value = false;
+        },
+        child: AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: chosen ? _chosen(context) : _every(context),
+        ),
+      ),
+    );
+  }
 }
 
 /// GROCERIES: the grocery shops, nearest first when the location is known.

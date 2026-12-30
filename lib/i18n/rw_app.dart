@@ -6,6 +6,8 @@ const Map<String, String> rwAppPhrases = {
   'Edit post': 'Hindura ibyo watangaje',
   // Car rental (Nearby services).
   '+ Add': '+ Ongeraho',
+  // The service tiles.
+  'All services': 'Serivisi zose',
   // Nearby services: the simple service form (the website's buttons start with "+ ").
   'Add another': 'Ongeraho ikindi',
   // Nearby services: discounts (Dec 2026).
