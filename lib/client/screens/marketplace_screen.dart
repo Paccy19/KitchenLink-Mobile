@@ -51,6 +51,7 @@ class MarketplaceScreen extends StatefulWidget {
 }
 
 class _MarketplaceScreenState extends State<MarketplaceScreen> {
+  final _productsKey = GlobalKey();
   List<Json> _roots = const [];
   String _category = '';
   String _sort = '';
@@ -167,11 +168,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
         onRefresh: _reload,
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
           const ServiceSwitcher(active: 'marketplace'),
-          const SizedBox(height: 16),
-          Text('Looking for something?', style: kDisplay(26)),
-          const SizedBox(height: 4),
-          Text('Products from shops and kitchen stores: clothes, phones, beauty and home products, sauces, coffee, kitchen tools and more. Add to your cart and order.', style: kText(13, color: K.stone500)),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           TextField(
             decoration: InputDecoration(hintText: trn('Coffee, honey, a cake…'), prefixIcon: const Icon(Icons.search_rounded)),
             textInputAction: TextInputAction.search,
@@ -182,12 +179,21 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
               _reload();
             },
           ),
+          const SizedBox(height: 10),
+          HeroActions(actions: [
+            (icon: Icons.storefront_outlined, label: 'See the products', main: true, onTap: () {
+              final products = _productsKey.currentContext;
+              if (products != null) Scrollable.ensureVisible(products, duration: const Duration(milliseconds: 400), curve: Curves.easeOutCubic);
+            }),
+            (icon: Icons.shopping_cart_outlined, label: cart.itemCount > 0 ? 'My cart (${cart.itemCount})' : 'My cart', main: false, onTap: () => MarketNav.cart(context)),
+          ]),
           const SizedBox(height: 14),
           // The service's adverts, under its search (the website's hero).
           if (_term.isEmpty) ...[
             const HeroAdverts(service: 'marketplace'),
             const SizedBox(height: 14),
           ],
+          SizedBox(key: _productsKey, height: 0),
           _CategoryBar(roots: _roots, trail: trail, onPick: _pickCategory),
           Row(children: [
             Expanded(

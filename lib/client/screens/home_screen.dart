@@ -424,12 +424,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             // Food, Groceries, Taxi: this screen is the Food marketplace.
                             if (_query.isEmpty) ...[
                               const ServiceSwitcher(active: 'food'),
-                              const SizedBox(height: 16),
-                              Reveal(
-                                key: const ValueKey('greeting'),
-                                child: HomeGreeting(firstName: signedIn ? customerSession.firstName : null),
-                              ),
-                              const SizedBox(height: 18),
+                              // The search leads (the greeting words are gone, like the website's hero).
+                              const SizedBox(height: 14),
                             ],
                             Row(
                               children: [

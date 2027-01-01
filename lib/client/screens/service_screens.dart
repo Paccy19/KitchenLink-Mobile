@@ -16,6 +16,7 @@ import '../market_nav.dart';
 import '../widgets/cards.dart';
 import '../widgets/hero_adverts.dart';
 import '../widgets/service_scene.dart';
+import '../../root/role_switcher.dart' show AppRole, JoinIntent, RoleSwitcher;
 
 /// KitchenLink's three services (the website's ServiceSwitcher, GroceriesPage
 /// and TaxiPage): Food is the home screen, Groceries lists the grocery shops
@@ -39,9 +40,20 @@ const _services = [
 /// Once a service is chosen (its own screen, or Food tapped on the home
 /// screen) only its tile stays, beside "All services", which goes back to the
 /// home screen with every service (so does the back button there).
+// What each service offers, shown in its tile once it is chosen (the tile is then wide), like the website.
+const _highlights = {
+  'food': [(Icons.restaurant_menu_rounded, 'Cooked to order'), (Icons.delivery_dining_rounded, 'Delivery or pickup'), (Icons.celebration_outlined, 'Big events too'), (Icons.credit_card_rounded, 'Pay in the app')],
+  'grocery': [(Icons.eco_outlined, 'Fresh every day'), (Icons.scale_outlined, 'By kg, litre or piece'), (Icons.local_shipping_outlined, 'Delivered or picked up'), (Icons.credit_card_rounded, 'Pay in the app')],
+  'taxi': [(Icons.local_taxi_outlined, 'Taxi'), (Icons.route_outlined, 'Shared rides'), (Icons.local_shipping_outlined, 'Move in/out'), (Icons.key_outlined, 'Rent a car')],
+  'marketplace': [(Icons.storefront_outlined, 'Shops and kitchen stores'), (Icons.inventory_2_outlined, 'Clothes, phones, home'), (Icons.shopping_cart_outlined, 'One cart'), (Icons.auto_awesome_outlined, 'New every week')],
+};
+
 class ServiceSwitcher extends StatelessWidget {
-  const ServiceSwitcher({super.key, this.active = 'food'});
+  const ServiceSwitcher({super.key, this.active = 'food', this.soon = false});
   final String active;
+
+  /// The chosen service is not open yet (Taxi): its tile says "Coming soon".
+  final bool soon;
 
   /// Food was tapped on the home screen (Food is the home screen itself).
   static final foodChosen = ValueNotifier<bool>(false);
@@ -138,6 +150,45 @@ class ServiceSwitcher extends StatelessWidget {
                             style: kText(14, weight: FontWeight.w900, color: s.code == active ? K.onStrong : K.gray900),
                           ),
                         ),
+                        // Chosen (the tile alone and wide): what the service offers.
+                        if (services.length == 1)
+                          Positioned(
+                            key: const Key('service-highlights'),
+                            left: 12,
+                            right: 86,
+                            bottom: 12,
+                            child: ClipRect(
+                              child: SizedBox(
+                                height: 24,
+                                child: Wrap(spacing: 6, runSpacing: 6, children: [
+                                  for (final (icon, text) in _highlights[s.code] ?? const <(IconData, String)>[])
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: K.onStrong.withValues(alpha: 0.12),
+                                        border: Border.all(color: K.onStrong.withValues(alpha: 0.18)),
+                                        borderRadius: BorderRadius.circular(99),
+                                      ),
+                                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                        Icon(icon, size: 12, color: const Color(0xFFF7A23B)),
+                                        const SizedBox(width: 4),
+                                        Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: kText(10.5, weight: FontWeight.w800, color: K.onStrong))),
+                                      ]),
+                                    ),
+                                ]),
+                              ),
+                            ),
+                          ),
+                        if (soon && s.code == active)
+                          Positioned(
+                            top: 8,
+                            right: 8,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(color: const Color(0xFFF28C18), borderRadius: BorderRadius.circular(99)),
+                              child: Text('Coming soon', style: kText(10, weight: FontWeight.w900, color: Colors.white)),
+                            ),
+                          ),
                       ]),
                     ),
                   ),
@@ -217,6 +268,7 @@ class _GroceriesScreenState extends State<GroceriesScreen> {
   // Products of every shop matching the search (GET /grocery/products), once typing pauses.
   List<Json> _products = const [];
   Timer? _debounce;
+  final _shopsKey = GlobalKey();
 
   @override
   void dispose() {
@@ -273,16 +325,24 @@ class _GroceriesScreenState extends State<GroceriesScreen> {
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
           const ServiceSwitcher(active: 'grocery'),
-          const SizedBox(height: 16),
-          Text('Groceries near you', style: kDisplay(26)),
-          const SizedBox(height: 4),
-          Text('Fresh food and everyday groceries from shops around you.', style: kText(13, color: K.stone500)),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           TextField(
             decoration: InputDecoration(hintText: trn('Search products or shops: rice, milk, tomatoes…'), prefixIcon: const Icon(Icons.search_rounded)),
             onChanged: _searchChanged,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
+          HeroActions(actions: [
+            (icon: Icons.place_outlined, label: 'Shops near you', main: true, onTap: () {
+              final shops = _shopsKey.currentContext;
+              if (shops != null) Scrollable.ensureVisible(shops, duration: const Duration(milliseconds: 400), curve: Curves.easeOutCubic);
+            }),
+            (icon: Icons.shopping_basket_outlined, label: 'My grocery basket', main: false, onTap: () => MarketNav.cart(context)),
+            (icon: Icons.storefront_outlined, label: 'Sell your groceries', main: false, onTap: () {
+              JoinIntent.signUp(AppRole.vendor);
+              RoleSwitcher.maybeOf(context)?.open(AppRole.vendor);
+            }),
+          ]),
+          const SizedBox(height: 14),
           // The service's adverts, under its search (the website's hero).
           if (_search.trim().isEmpty) ...[
             const HeroAdverts(service: 'grocery'),
@@ -296,6 +356,7 @@ class _GroceriesScreenState extends State<GroceriesScreen> {
             Text('Shops', style: kText(13, weight: FontWeight.w800, color: K.stone500)),
             const SizedBox(height: 8),
           ],
+          SizedBox(key: _shopsKey, height: 0),
           if (_error != null && _shops == null)
             EmptyCard(icon: Icons.wifi_off_rounded, title: 'Grocery shops could not load', message: '$_error', actionLabel: 'Try again', onAction: _load)
           else if (_shops == null)

@@ -317,28 +317,15 @@ class _ComingSoon extends StatelessWidget {
         backgroundColor: K.page,
         appBar: AppBar(title: const Text('Taxi')),
         body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
-          const ServiceSwitcher(active: 'taxi'),
+          const ServiceSwitcher(active: 'taxi', soon: true),
           const SizedBox(height: 10),
           const ServiceSearchField(service: 'taxi', label: 'Search in Taxi: a place, a ride, a vehicle…'),
           const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(color: const Color(0xFF1C1C1F), borderRadius: BorderRadius.circular(24)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(color: const Color(0xFFF28C18), borderRadius: BorderRadius.circular(99)),
-                child: Text('Coming soon', style: kText(11, weight: FontWeight.w900, color: Colors.white)),
-              ),
-              const SizedBox(height: 10),
-              Text('Share a ride going your way', style: kDisplay(26, color: Colors.white)),
-              const SizedBox(height: 6),
-              Text(
-                'KitchenLink Taxi connects you with drivers already travelling your route. It is not open yet: we will let you know when you can book your first ride.',
-                style: kText(13, color: Colors.white70),
-              ),
-            ]),
-          ),
+          // The search leads; what Taxi is comes in the adverts and "How it will work".
+          HeroActions(actions: [
+            (icon: Icons.restaurant_rounded, label: 'Order food', main: true, onTap: () => Navigator.of(context).popUntil((route) => route.isFirst)),
+            (icon: Icons.shopping_basket_outlined, label: 'Buy groceries', main: false, onTap: () => MarketNav.service(context, 'grocery', replace: true)),
+          ]),
           const SizedBox(height: 16),
           const HeroAdverts(service: 'taxi'),
           const SizedBox(height: 20),

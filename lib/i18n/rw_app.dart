@@ -2035,6 +2035,7 @@ const _rwRentalUnits = {'hour': 'isaha', 'hours': 'amasaha', 'day': 'umunsi', 'd
 
 final List<RwPattern> rwAppPatterns = [
   // Hero adverts.
+  (RegExp(r'^My cart \((\d+)\)$'), (m, t) => '${t('My cart')} (${m[1]})'),
   (RegExp(r'^Advert (\d+) of (\d+)$'), (m, t) => 'Itangazo rya ${m[1]} kuri ${m[2]}'),
   (RegExp(r'^(\d+) adverts? showing now$'), (m, t) => 'Amatangazo ${m[1]} ari kwerekanwa ubu'),
   (RegExp(r'^Delete “(.+)”\?$'), (m, t) => 'Gusiba “${m[1]}”?'),

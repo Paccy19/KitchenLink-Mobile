@@ -168,3 +168,40 @@ class _HeroAdvertsState extends State<HeroAdverts> {
     );
   }
 }
+
+/// One button of [HeroActions].
+typedef HeroAction = ({IconData icon, String label, VoidCallback onTap, bool main});
+
+/// The buttons under a service's search (the website's HeroActions): all on
+/// one line, scrolling sideways when they don't fit.
+class HeroActions extends StatelessWidget {
+  const HeroActions({super.key, required this.actions});
+  final List<HeroAction> actions;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        child: Row(children: [
+          for (final (i, a) in actions.indexed) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Material(
+              color: a.main ? K.strong : K.surface,
+              shape: StadiumBorder(side: a.main ? BorderSide.none : BorderSide(color: K.brown200)),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: a.onTap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(a.icon, size: 17, color: a.main ? K.onStrong : K.gray900),
+                    const SizedBox(width: 6),
+                    Text(a.label, style: kText(13, weight: FontWeight.w800, color: a.main ? K.onStrong : K.gray900)),
+                  ]),
+                ),
+              ),
+            ),
+          ],
+        ]),
+      );
+}
