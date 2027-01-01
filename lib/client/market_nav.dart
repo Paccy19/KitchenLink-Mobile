@@ -20,6 +20,7 @@ import 'screens/kitchens_screen.dart';
 import 'screens/marketplace_screen.dart';
 import 'screens/module_screens.dart';
 import 'screens/order_screen.dart';
+import 'screens/search_screen.dart';
 import 'screens/service_screens.dart';
 import 'screens/support_screens.dart';
 import 'screens/table_booking_screens.dart';
@@ -150,7 +151,7 @@ class MarketNav {
 
   /// My Neighbour → Nearby services, straight on a tab: the taxi page's "Rent a car"
   /// ([category] `car_rental`) and "List a car" ([tab] `mine`, [mineCars]).
-  static Future<void> nearbyServices(BuildContext context, {String? tab, String category = '', bool mineCars = false, String booking = ''}) async {
+  static Future<void> nearbyServices(BuildContext context, {String? tab, String category = '', bool mineCars = false, String booking = '', String service = '', String vehicle = ''}) async {
     if (!await requireSignIn(context) || !context.mounted) return;
     final session = context.read<CustomerSession>();
     final token = session.token;
@@ -166,8 +167,69 @@ class MarketNav {
         initialCategory: category,
         mineCars: mineCars,
         initialBooking: booking,
+        initialService: service,
+        initialVehicle: vehicle,
       ),
     );
+  }
+
+  /// The search: the whole site ([service] `all`, the home header) or one service.
+  static Future<void> search(BuildContext context, {String service = 'all', String query = ''}) =>
+      _push(context, SiteSearchScreen(service: service, initialQuery: query));
+
+  /// Opens a website page in the app (notification and search links): true when it
+  /// knows the page, false to let the caller fall back.
+  static Future<bool> openLink(BuildContext context, String link) async {
+    final uri = Uri.tryParse(link);
+    if (uri == null || !link.startsWith('/')) return false;
+    final parts = uri.pathSegments;
+    final q = uri.queryParameters;
+    Future<bool> go(Future<void> open) async {
+      await open;
+      return true;
+    }
+    if (parts.isEmpty) {
+      // The home page is Food; "?service=food" is Food chosen.
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      if (q['service'] == 'food') ServiceSwitcher.foodChosen.value = true;
+      return true;
+    }
+    if (parts.length >= 2 && parts.first == 'track') return go(order(context, parts[1]));
+    if (parts.first == 'track') return go(track(context));
+    if (parts.length >= 3 && parts.first == 'vendor' && parts[2] == 'store') return go(store(context, parts[1]));
+    if (parts.length >= 3 && parts.first == 'vendor' && parts[2] == 'programmes') return go(programmes(context, parts[1]));
+    if (parts.length >= 2 && parts.first == 'vendor') return go(kitchen(context, parts[1], dishId: q['dish']));
+    if (parts.first == 'my-programmes') return go(myApplications(context));
+    if (parts.first == 'messages') {
+      final chat = q['chat'];
+      return go(chat == null ? messages(context) : MarketNav.chat(context, chat));
+    }
+    if (parts.first == 'special-deliveries') {
+      return go(parts.length >= 2 ? specialDelivery(context, parts[1]) : specialDeliveries(context));
+    }
+    // Nearby services, as the website opens them: a booking, My cars, Car rental, one service or car.
+    if (parts.length >= 2 && parts.first == 'neighbour' && parts[1] == 'services') {
+      return go(nearbyServices(context, tab: q['tab'], category: q['cat'] ?? '', mineCars: q['mine'] == 'cars', booking: q['booking'] ?? '', service: q['service'] ?? '', vehicle: q['vehicle'] ?? ''));
+    }
+    if (parts.first == 'neighbour') return go(neighbour(context, tab: q['tab'], post: q['post']));
+    if (parts.first == 'support') return go(support(context));
+    if (parts.first == 'orders') return go(orders(context));
+    if (parts.first == 'wishlist') return go(wishlist(context));
+    if (parts.first == 'profile') return go(q['tab'] == 'saved' ? wishlist(context) : profile(context));
+    if (parts.first == 'groceries') return go(service(context, 'grocery'));
+    if (parts.first == 'marketplace') return go(service(context, 'marketplace'));
+    if (parts.first == 'taxi') {
+      if (parts.length >= 2 && parts[1] == 'drive') return go(taxiDrive(context));
+      if (parts.length >= 2 && parts[1] == 'bookings') return go(_push(context, const TaxiScreen(initialTab: 'rides')));
+      return go(_push(context, TaxiScreen(initialService: q['service'] ?? '', initialQuery: q['q'] ?? '')));
+    }
+    if (parts.first == 'vendors') return go(q['view'] == 'map' ? map(context) : kitchens(context));
+    if (parts.first == 'host-dashboard') return go(hostDashboard(context));
+    if (parts.first == 'login') {
+      await requireSignIn(context);
+      return true;
+    }
+    return false;
   }
 
   /// A conversation the inbox lists as a link: a kitchen chat, a big event,

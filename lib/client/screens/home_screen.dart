@@ -405,12 +405,12 @@ class _HomeScreenState extends State<HomeScreen> {
             RefreshIndicator(
               color: K.brown700,
               backgroundColor: K.surface,
-              edgeOffset: top + homeTopBarHeight,
+              edgeOffset: top + homeTopBarHeight + homeSearchBarHeight,
               onRefresh: _refresh,
               child: ListView(
                 controller: _scroll,
                 physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-                padding: EdgeInsets.only(top: top + homeTopBarHeight, bottom: 110 + MediaQuery.paddingOf(context).bottom),
+                padding: EdgeInsets.only(top: top + homeTopBarHeight + homeSearchBarHeight, bottom: 110 + MediaQuery.paddingOf(context).bottom),
                 children: [
                   Center(
                     child: ConstrainedBox(
@@ -475,6 +475,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 unreadNotifications: signedIn ? context.watch<Notifications>().unread : null,
                 onNotifications: () => showNotificationsSheet(context),
                 onNeighbour: () => MarketNav.neighbour(context),
+                onSearch: () => MarketNav.search(context),
               ),
             ),
           ],

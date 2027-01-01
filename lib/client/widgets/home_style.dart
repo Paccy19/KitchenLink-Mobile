@@ -32,6 +32,9 @@ double pagePadding(double width) => width >= lgWidth ? 32 : (width >= smWidth ? 
 /// Height of [HomeTopBar] below the status bar.
 const homeTopBarHeight = 58.0;
 
+/// The search bar's line under the top bar's row (when the bar has [HomeTopBar.onSearch]).
+const homeSearchBarHeight = 48.0;
+
 // ---- Top bar -----------------------------------------------------------------
 
 /// "Deliver to · Kimironko, Kigali ⌄" on the left, the light/dark switch and
@@ -47,6 +50,7 @@ class HomeTopBar extends StatelessWidget {
     this.unreadNotifications,
     this.onNotifications,
     this.onNeighbour,
+    this.onSearch,
   });
 
   final ClientLocation location;
@@ -61,6 +65,9 @@ class HomeTopBar extends StatelessWidget {
   /// My Neighbour, one tap away (the website's header button).
   final VoidCallback? onNeighbour;
 
+  /// The whole site's search (the website's header search).
+  final VoidCallback? onSearch;
+
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
@@ -72,39 +79,72 @@ class HomeTopBar extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           padding: EdgeInsets.fromLTRB(pad - 8, top, pad - 8, 0),
-          height: top + homeTopBarHeight,
+          height: top + homeTopBarHeight + (onSearch != null ? homeSearchBarHeight : 0),
           decoration: BoxDecoration(
             color: scrolled ? K.header : K.page,
             border: Border(bottom: BorderSide(color: scrolled ? K.stone200 : K.page.withValues(alpha: 0), width: 0.6)),
           ),
-          child: Row(
-            children: [
-              Expanded(child: _location()),
-              const Padding(padding: EdgeInsets.only(right: 8), child: LanguageSwitch()),
-              if (onNeighbour != null)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: IconButton(
-                    key: const ValueKey('header-neighbour'),
-                    tooltip: trn('My Neighbour'),
-                    onPressed: onNeighbour,
-                    style: IconButton.styleFrom(
-                      backgroundColor: K.strong,
-                      minimumSize: const Size(40, 40),
-                      fixedSize: const Size(40, 40),
-                      shape: const CircleBorder(),
+          child: Column(children: [
+            Expanded(
+              child: Row(
+                children: [
+                  Expanded(child: _location()),
+                  const Padding(padding: EdgeInsets.only(right: 8), child: LanguageSwitch()),
+                  if (onNeighbour != null)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: IconButton(
+                        key: const ValueKey('header-neighbour'),
+                        tooltip: trn('My Neighbour'),
+                        onPressed: onNeighbour,
+                        style: IconButton.styleFrom(
+                          backgroundColor: K.strong,
+                          minimumSize: const Size(40, 40),
+                          fixedSize: const Size(40, 40),
+                          shape: const CircleBorder(),
+                        ),
+                        icon: Icon(Icons.people_alt_outlined, size: 20, color: K.onStrong),
+                      ),
                     ),
-                    icon: Icon(Icons.people_alt_outlined, size: 20, color: K.onStrong),
-                  ),
-                ),
-              _iconButton(K.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined, K.dark ? 'Switch to light mode' : 'Switch to dark mode', onTheme),
-              if (unreadNotifications != null) _bell(),
-            ],
-          ),
+                  _iconButton(K.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined, K.dark ? 'Switch to light mode' : 'Switch to dark mode', onTheme),
+                  if (unreadNotifications != null) _bell(),
+                ],
+              ),
+            ),
+            // The whole site's search, a line of its own so nothing in the row above is squeezed.
+            if (onSearch != null) _searchBar(),
+          ]),
         ),
       ),
     );
   }
+
+  Widget _searchBar() => Padding(
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        child: Semantics(
+          button: true,
+          label: tr('Search KitchenLink'),
+          excludeSemantics: true,
+          child: Material(
+            key: const ValueKey('header-search'),
+            color: K.surface,
+            shape: StadiumBorder(side: BorderSide(color: K.stone200, width: 0.6)),
+            child: InkWell(
+              customBorder: const StadiumBorder(),
+              onTap: onSearch,
+              child: SizedBox(
+                height: homeSearchBarHeight - 8,
+                child: Row(children: [
+                  const SizedBox(width: 14),
+                  Icon(Icons.search_rounded, size: 20, color: K.stone400),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text('Search KitchenLink', maxLines: 1, overflow: TextOverflow.ellipsis, style: kText(14, color: K.stone400))),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
 
   Widget _location() => Semantics(
     button: true,

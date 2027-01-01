@@ -20,6 +20,7 @@ import '../market_nav.dart';
 import '../taxi_api.dart';
 import '../widgets/cards.dart' show Pill;
 import '../widgets/market_ui.dart';
+import 'search_screen.dart' show ServiceSearchField;
 import 'service_screens.dart' show ServiceSwitcher;
 
 /// TAXI on the phone: the website's TaxiPage, TaxiBookingsPage,
@@ -188,8 +189,11 @@ Future<bool> _sure(BuildContext context, String message) async =>
 
 /// TAXI: "Coming soon" until the service opens, then Find a ride / My rides / Drive.
 class TaxiScreen extends StatefulWidget {
-  const TaxiScreen({super.key, this.initialTab = 'find'});
+  const TaxiScreen({super.key, this.initialTab = 'find', this.initialService = '', this.initialQuery = ''});
   final String initialTab;
+  /// `ride`, `taxi` or `move` (the website's ?service=), and the place the ride list starts on (?q=).
+  final String initialService;
+  final String initialQuery;
 
   @override
   State<TaxiScreen> createState() => _TaxiScreenState();
@@ -199,10 +203,10 @@ class _TaxiScreenState extends State<TaxiScreen> {
   bool? _open;
   late String _tab = widget.initialTab;
   // The website's ?service=&kind=: Find, My rides follow it.
-  String _service = 'ride';
+  late String _service = const ['ride', 'taxi', 'move'].contains(widget.initialService) ? widget.initialService : 'ride';
   String _kind = 'rifani';
   // My rides shows every kind of ride until a category is picked, like the website.
-  bool _picked = false;
+  late bool _picked = widget.initialService.isNotEmpty;
 
   void _choose(String service, [String? kind]) => setState(() {
         _picked = true;
@@ -233,7 +237,7 @@ class _TaxiScreenState extends State<TaxiScreen> {
       'rides' => signedIn ? _MyRides(service: _picked ? _service : '') : const _SignInFirst(message: 'Your rides are kept in your account.'),
       'drive' => signedIn ? const _Drive() : const _SignInFirst(message: 'Driving uses your KitchenLink account.'),
       _ => _service == 'ride'
-          ? _FindRide(header: picker)
+          ? _FindRide(header: picker, initialQuery: widget.initialQuery)
           : _HireFinder(key: ValueKey('$_service-$_kind'), service: _service, kind: _service == 'move' ? _kind : 'car', header: picker, onKind: (k) => _choose('move', k)),
     };
     return Scaffold(
@@ -244,6 +248,8 @@ class _TaxiScreenState extends State<TaxiScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: Column(children: [
             const ServiceSwitcher(active: 'taxi'),
+            const SizedBox(height: 10),
+            const ServiceSearchField(service: 'taxi', label: 'Search in Taxi: a place, a ride, a vehicle…'),
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
@@ -301,6 +307,8 @@ class _ComingSoon extends StatelessWidget {
         appBar: AppBar(title: const Text('Taxi')),
         body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
           const ServiceSwitcher(active: 'taxi'),
+          const SizedBox(height: 10),
+          const ServiceSearchField(service: 'taxi', label: 'Search in Taxi: a place, a ride, a vehicle…'),
           const SizedBox(height: 16),
           Container(
             padding: const EdgeInsets.all(20),
@@ -507,15 +515,16 @@ Widget _row(String label, String value, {bool strong = false}) => Padding(
 
 /// Every upcoming ride with a free seat, soonest first. "Where are you going?" filters by place.
 class _FindRide extends StatefulWidget {
-  const _FindRide({this.header});
+  const _FindRide({this.header, this.initialQuery = ''});
   final Widget? header;
+  final String initialQuery;
 
   @override
   State<_FindRide> createState() => _FindRideState();
 }
 
 class _FindRideState extends State<_FindRide> {
-  final _q = TextEditingController();
+  late final _q = TextEditingController(text: widget.initialQuery);
   Timer? _debounce;
   List<Json>? _rides;
   String? _error;

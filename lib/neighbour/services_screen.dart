@@ -23,7 +23,7 @@ part 'car_rental.dart';
 /// price, how long it takes, where and when they work. The server decides the
 /// free times, fees and refunds; these screens show what it returns.
 class NbServicesScreen extends StatefulWidget {
-  const NbServicesScreen({super.key, required this.api, this.phone = '', this.here, this.initialTab, this.initialCategory = '', this.mineCars = false, this.initialBooking = ''});
+  const NbServicesScreen({super.key, required this.api, this.phone = '', this.here, this.initialTab, this.initialCategory = '', this.mineCars = false, this.initialBooking = '', this.initialService = '', this.initialVehicle = ''});
   final NeighbourApi api;
 
   /// Where it opens (the website's `?tab=`, `?cat=car_rental` and `?mine=cars`):
@@ -34,6 +34,9 @@ class NbServicesScreen extends StatefulWidget {
 
   /// A booking to open at once (a notification's `?booking=`).
   final String initialBooking;
+  /// Opens straight on this service's or this rental car's sheet (a search result's link).
+  final String initialService;
+  final String initialVehicle;
 
   /// The person's mobile money number, filled in for them (they can change it).
   final String phone;
@@ -59,6 +62,19 @@ class _NbServicesScreenState extends State<NbServicesScreen> {
       _tab = 'bookings';
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) showNbBooking(context, api: widget.api, id: widget.initialBooking, phone: widget.phone);
+      });
+    } else if (widget.initialService.isNotEmpty || widget.initialVehicle.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        final bookingId = await showModalBottomSheet<String>(
+          context: context,
+          isScrollControlled: true,
+          showDragHandle: true,
+          builder: (_) => widget.initialService.isNotEmpty
+              ? _ServiceSheet(api: widget.api, id: widget.initialService, phone: widget.phone)
+              : _VehicleSheet(api: widget.api, id: widget.initialVehicle, phone: widget.phone),
+        );
+        if (mounted && bookingId != null && bookingId.isNotEmpty) _openBooking(bookingId);
       });
     }
   }

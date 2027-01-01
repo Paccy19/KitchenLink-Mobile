@@ -45,7 +45,10 @@ class ServiceSwitcher extends StatelessWidget {
   /// Food was tapped on the home screen (Food is the home screen itself).
   static final foodChosen = ValueNotifier<bool>(false);
 
-  void _open(BuildContext context, String code) {
+  /// The tile just tapped on the home screen: the others fade away, then its screen opens.
+  static final picking = ValueNotifier<String?>(null);
+
+  Future<void> _open(BuildContext context, String code) async {
     if (code == active) {
       if (code == 'food') foodChosen.value = true;
       return;
@@ -54,7 +57,18 @@ class ServiceSwitcher extends StatelessWidget {
       // Food is the home screen: go back to it.
       Navigator.of(context).popUntil((route) => route.isFirst);
     } else if (active == 'food') {
-      MarketNav.service(context, code);
+      if (picking.value != null) return;
+      picking.value = code;
+      if (!MediaQuery.of(context).disableAnimations) await Future<void>.delayed(const Duration(milliseconds: 280));
+      if (!context.mounted) {
+        picking.value = null;
+        return;
+      }
+      final opened = MarketNav.service(context, code);
+      // The new screen covers the row now; back on the home screen every tile shows again.
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      picking.value = null;
+      await opened;
     } else {
       MarketNav.service(context, code, replace: true);
     }
@@ -97,7 +111,9 @@ class ServiceSwitcher extends StatelessWidget {
           for (final (i, s) in services.indexed) ...[
             if (i > 0) const SizedBox(width: 8),
             Expanded(
-              child: Semantics(
+              child: _leaving(
+                s.code,
+                Semantics(
                 button: true,
                 selected: s.code == active,
                 label: tr(s.label),
@@ -126,9 +142,25 @@ class ServiceSwitcher extends StatelessWidget {
                   ),
                 ),
               ),
+              ),
             ),
           ],
         ],
+      );
+
+  // On the home screen, the tiles not tapped fade and shrink away ([picking]).
+  Widget _leaving(String code, Widget tile) => ValueListenableBuilder<String?>(
+        valueListenable: picking,
+        builder: (context, picked, child) {
+          final gone = active == 'food' && picked != null && picked != code;
+          return AnimatedOpacity(
+            opacity: gone ? 0 : 1,
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOut,
+            child: AnimatedScale(scale: gone ? 0.9 : 1, duration: const Duration(milliseconds: 240), curve: Curves.easeOut, child: child),
+          );
+        },
+        child: tile,
       );
 
   Widget _chosen(BuildContext context) => Row(children: [

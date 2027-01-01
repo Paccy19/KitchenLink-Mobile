@@ -15,34 +15,8 @@ Future<void> openNotification(BuildContext context, Json notification) async {
   final data = notification['data'] is Map ? notification['data'] as Map : const {};
   final link = '${data['link'] ?? ''}';
   final orderId = '${notification['order_id'] ?? ''}';
-  final uri = Uri.tryParse(link);
-  if (uri != null && link.startsWith('/')) {
-    final parts = uri.pathSegments;
-    if (parts.length >= 2 && parts.first == 'track') return MarketNav.order(context, parts[1]);
-    if (parts.length >= 3 && parts.first == 'vendor' && parts[2] == 'store') return MarketNav.store(context, parts[1]);
-    if (parts.length >= 3 && parts.first == 'vendor' && parts[2] == 'programmes') return MarketNav.programmes(context, parts[1]);
-    if (parts.length >= 2 && parts.first == 'vendor') return MarketNav.kitchen(context, parts[1]);
-    if (parts.isNotEmpty && parts.first == 'my-programmes') return MarketNav.myApplications(context);
-    if (parts.isNotEmpty && parts.first == 'messages') {
-      final chat = uri.queryParameters['chat'];
-      return chat == null ? MarketNav.messages(context) : MarketNav.chat(context, chat);
-    }
-    if (parts.isNotEmpty && parts.first == 'special-deliveries') {
-      return parts.length >= 2 ? MarketNav.specialDelivery(context, parts[1]) : MarketNav.specialDeliveries(context);
-    }
-    // Nearby services, as the website opens them: a booking, My cars, Car rental.
-    if (parts.length >= 2 && parts.first == 'neighbour' && parts[1] == 'services') {
-      final q = uri.queryParameters;
-      return MarketNav.nearbyServices(context, tab: q['tab'], category: q['cat'] ?? '', mineCars: q['mine'] == 'cars', booking: q['booking'] ?? '');
-    }
-    if (parts.isNotEmpty && parts.first == 'neighbour') {
-      return MarketNav.neighbour(context, tab: uri.queryParameters['tab'], post: uri.queryParameters['post']);
-    }
-    if (parts.isNotEmpty && parts.first == 'support') return MarketNav.support(context);
-    if (parts.isNotEmpty && parts.first == 'orders') return MarketNav.orders(context);
-    if (parts.isNotEmpty && parts.first == 'wishlist') return MarketNav.wishlist(context);
-    if (parts.isNotEmpty && parts.first == 'profile') return MarketNav.profile(context);
-  }
+  if (await MarketNav.openLink(context, link)) return;
+  if (!context.mounted) return;
   if (notification['type'] == 'support_message') return MarketNav.support(context);
   if (orderId.isNotEmpty) return MarketNav.order(context, orderId);
   return MarketNav.orders(context);

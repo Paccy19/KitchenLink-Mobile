@@ -234,6 +234,13 @@ class CustomerApi {
   /// The global Marketplace category tree.
   Future<List<Json>> marketCategories() async => pickList(await client.request('/marketplace/categories'), ['categories']);
   /// GROCERIES: products of every grocery shop matching a search, cheapest per unit first.
+  /// The whole site's search (the header) or one service's (`service`: food, grocery,
+  /// marketplace, taxi, services): `{ query, service, groups: [{ key, label, items }] }`,
+  /// each item with the website `link` that opens it ([MarketNav.openLink]).
+  Future<Json> searchSite(String q, {String service = 'all', double? lat, double? lng}) async {
+    final data = await client.request('/search${ApiClient.qs({'q': q, if (service != 'all') 'service': service, 'lat': lat, 'lng': lng})}');
+    return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
+  }
   Future<List<Json>> groceryProducts(String q, {int limit = 20}) async =>
       pickList(await client.request('/grocery/products${ApiClient.qs({'q': q, 'limit': limit})}'), ['products']);
   /// A star rating (1–5) and comment for a delivered order (rates the kitchen or shop).

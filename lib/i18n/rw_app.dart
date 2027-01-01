@@ -8,6 +8,9 @@ const Map<String, String> rwAppPhrases = {
   '+ Add': '+ Ongeraho',
   // The service tiles.
   'All services': 'Serivisi zose',
+  // The search (header and "Search in Taxi").
+  'Sign in to search Nearby services and cars for rent too.': "Injira kugira ngo ushakishe na serivisi ziri hafi n'imodoka zikodeshwa.",
+  'Search in Taxi': 'Shakisha muri Tagisi',
   // Nearby services: the simple service form (the website's buttons start with "+ ").
   'Add another': 'Ongeraho ikindi',
   // Nearby services: discounts (Dec 2026).
@@ -2028,6 +2031,10 @@ const Map<String, String> _rwServiceTypes = {
 const _rwRentalUnits = {'hour': 'isaha', 'hours': 'amasaha', 'day': 'umunsi', 'days': 'iminsi', 'week': 'icyumweru', 'weeks': 'ibyumweru', 'month': 'ukwezi', 'months': 'amezi'};
 
 final List<RwPattern> rwAppPatterns = [
+  // The search.
+  (RegExp(r'^See all in (.+)$'), (m, t) => 'Reba byose muri ${t(m[1]!)}'),
+  (RegExp(r'^Nothing found for “(.+)”\.$'), (m, t) => 'Nta cyabonetse kuri “${m[1]}”.'),
+  (RegExp(r'^Search in (Food|Groceries|Marketplace|Nearby services)$'), (m, t) => 'Shakisha muri ${t(m[1]!)}'),
   // Car rental (Nearby services).
   (RegExp(r'^(\d+)\+ seats$'), (m, t) => 'Imyanya ${m[1]}+'),
   (RegExp(r'^(\d+) km a day included(?:, then RWF ([\d,]+) per km)?$'), (m, t) => 'km ${m[1]} ku munsi zirimo${m[2] != null ? ', hanyuma RWF ${m[2]} kuri km' : ''}'),
