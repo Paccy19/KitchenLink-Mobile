@@ -17,6 +17,7 @@ import 'screens/kitchen_screen.dart';
 import 'screens/host_screens.dart';
 import 'screens/kitchens_map_screen.dart';
 import 'screens/kitchens_screen.dart';
+import 'screens/advertise_screen.dart';
 import 'screens/marketplace_screen.dart';
 import 'screens/module_screens.dart';
 import 'screens/order_screen.dart';
@@ -44,6 +45,9 @@ class MarketNav {
     if (context.read<CustomerSession>().isSignedIn) return true;
     return showCustomerSignIn(context);
   }
+
+  /// Advertise here (the website's /advertise): ask to show an advert in a hero, RWF 3,000 a week.
+  static Future<void> advertise(BuildContext context, {String service = ''}) => _push(context, AdvertiseScreen(service: service));
 
   static Future<void> kitchen(BuildContext context, String vendorId, {String? dishId}) =>
       _push(context, KitchenScreen(vendorId: vendorId, openDishId: dishId));
@@ -225,6 +229,7 @@ class MarketNav {
     }
     if (parts.first == 'vendors') return go(q['view'] == 'map' ? map(context) : kitchens(context));
     if (parts.first == 'host-dashboard') return go(hostDashboard(context));
+    if (parts.first == 'advertise') return go(advertise(context, service: q['service'] ?? ''));
     if (parts.first == 'login') {
       await requireSignIn(context);
       return true;

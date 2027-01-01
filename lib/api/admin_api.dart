@@ -219,6 +219,9 @@ class AdminApi {
   Future<dynamic> createHeroAdvert(Json body) => _post('/admin/hero-adverts', body);
   Future<dynamic> updateHeroAdvert(String id, Json body) => _patch('/admin/hero-adverts/${ApiClient.id(id)}', body);
   Future<dynamic> deleteHeroAdvert(String id) => _delete('/admin/hero-adverts/${ApiClient.id(id)}');
+  // Adverts customers asked for (they pay once approved).
+  Future<dynamic> approveHeroAdvert(String id) => _post('/admin/hero-adverts/${ApiClient.id(id)}/approve', <String, dynamic>{});
+  Future<dynamic> rejectHeroAdvert(String id, String reason) => _post('/admin/hero-adverts/${ApiClient.id(id)}/reject', {'reason': reason});
   Future<dynamic> marketCategories() => _get('/admin/marketplace/categories');
   Future<dynamic> createMarketCategory(Json body) => _post('/admin/marketplace/categories', body);
   Future<dynamic> updateMarketCategory(String id, Json body) => _patch('/admin/marketplace/categories/${_id(id)}', body);

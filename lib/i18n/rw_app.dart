@@ -2034,6 +2034,19 @@ const Map<String, String> _rwServiceTypes = {
 const _rwRentalUnits = {'hour': 'isaha', 'hours': 'amasaha', 'day': 'umunsi', 'days': 'iminsi', 'week': 'icyumweru', 'weeks': 'ibyumweru', 'month': 'ukwezi', 'months': 'amezi'};
 
 final List<RwPattern> rwAppPatterns = [
+  // Advertise here (adverts customers pay for).
+  (RegExp(r'^Advertise here · RWF ([\d,]+) a week$'), (m, t) => 'Amamaza hano · RWF ${m[1]} ku cyumweru'),
+  (RegExp(r'^RWF ([\d,]+) a week$'), (m, t) => 'RWF ${m[1]} ku cyumweru'),
+  (RegExp(r'^RWF ([\d,]+) a week\. You see the total before you pay\.$'), (m, t) => 'RWF ${m[1]} ku cyumweru. Ubona igiteranyo mbere yo kwishyura.'),
+  (RegExp(r'^You pay RWF ([\d,]+) by Mobile Money for (\d+) weeks?\. It starts as soon as the payment arrives\.$'),
+      (m, t) => 'Wishyura RWF ${m[1]} na Mobile Money ku byumweru ${m[2]}. Ritangira amafaranga akigera.'),
+  (RegExp(r'^Pay RWF ([\d,]+)$'), (m, t) => 'Ishyura RWF ${m[1]}'),
+  (RegExp(r'^Until (\d{1,2}/\d{1,2}/\d{4})$'), (m, t) => 'Kugeza ${m[1]}'),
+  (RegExp(r'^(.+) · (\d+) weeks? · RWF ([\d,]+)$'), (m, t) => '${t(m[1]!)} · ibyumweru ${m[2]} · RWF ${m[3]}'),
+  (RegExp(r'^Sent by (.+)$'), (m, t) => 'Byoherejwe na ${m[1]}'),
+  (RegExp(r'^Paid RWF ([\d,]+)( by (.+))?$'), (m, t) => 'Byishyuwe RWF ${m[1]}${m[3] != null ? ' na ${m[3]}' : ''}'),
+  (RegExp(r"^Anyone with an account can advertise for RWF ([\d,]+) a week\. Approve it and they pay by mobile money; it shows as soon as it is paid, for the weeks paid\. The money goes to KitchenLink's account\.$"),
+      (m, t) => 'Umuntu wese ufite konti ashobora kwamamaza ku RWF ${m[1]} ku cyumweru. Ryemeze maze yishyure na Mobile Money; rihita rigaragara rikimara kwishyurwa, mu byumweru byishyuwe. Amafaranga ajya kuri konti ya KitchenLink.'),
   // Hero adverts.
   (RegExp(r'^My cart \((\d+)\)$'), (m, t) => '${t('My cart')} (${m[1]})'),
   (RegExp(r'^Advert (\d+) of (\d+)$'), (m, t) => 'Itangazo rya ${m[1]} kuri ${m[2]}'),

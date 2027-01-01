@@ -2112,7 +2112,16 @@ class DemoServer {
     }
     // ---- Hero adverts (owner): the pictures turning in each service's hero ----
     if (seg(1) == 'hero-adverts') {
-      final list = (s.putIfAbsent('hero_adverts', () => <Json>[]) as List).cast<Json>();
+      // One advert a customer asked for (waiting for review), as on a real server.
+      final list = (s.putIfAbsent('hero_adverts', () => <Json>[
+            {
+              'id': 'ad-req-1', 'service': 'marketplace', 'title': 'Handmade baskets', 'text': 'Woven in Huye. Delivered in Kigali.',
+              'image_url': '/images/home/food/spread.jpg', 'link': '', 'sort_order': 100, 'is_active': false, 'starts_at': null, 'ends_at': null,
+              'is_default': false, 'source': 'customer', 'status': 'pending_review', 'review_status': 'pending', 'reject_reason': '',
+              'weeks': 2, 'price_rwf': 6000, 'payment_status': 'unpaid', 'paid_rwf': 0,
+              'customer': {'id': 'c-demo-1', 'name': 'Aline Uwase', 'phone': '0788123456', 'email': ''},
+            },
+          ]) as List).cast<Json>();
       const services = ['food', 'grocery', 'taxi', 'marketplace'];
       String service(Object? v) {
         final x = jstr(v).toLowerCase();
@@ -2152,7 +2161,11 @@ class DemoServer {
         final only = uri.queryParameters['service'] ?? '';
         final rows = list.where((a) => only.isEmpty || a['service'] == only).toList()
           ..sort((a, b) => jstr(a['service']).compareTo(jstr(b['service'])) != 0 ? jstr(a['service']).compareTo(jstr(b['service'])) : jint(a['sort_order']).compareTo(jint(b['sort_order'])));
-        return {'services': services, 'interval_seconds': 5, 'adverts': rows, 'defaults': defaults};
+        return {
+          'services': services, 'interval_seconds': 5, 'adverts': rows, 'defaults': defaults,
+          'advertise': {'price_per_week_rwf': 3000, 'max_weeks': 12, 'interval_seconds': 5, 'services': services},
+          'pending_requests': list.where((a) => a['source'] == 'customer' && a['status'] == 'pending_review').length,
+        };
       }
       if (method == 'POST' && p.length == 2) {
         final svc = service(body['service']);
@@ -2170,6 +2183,22 @@ class DemoServer {
         return {'advert': advert};
       }
       final advert = list.where((a) => a['id'] == seg(2)).firstOrNull ?? _fail(404, 'That advert was not found.');
+      // Adverts customers asked for: approve (they may pay) or reject with a reason.
+      if (method == 'POST' && (seg(3) == 'approve' || seg(3) == 'reject')) {
+        if (advert['source'] != 'customer' || advert['status'] != 'pending_review') _fail(409, 'Only an advert waiting for review can be ${seg(3)}d.');
+        if (seg(3) == 'approve') {
+          advert['review_status'] = 'approved';
+          advert['status'] = 'awaiting_payment';
+        } else {
+          final reason = jstr(body['reason']).trim();
+          if (reason.isEmpty) _fail(400, 'Say why, so they can fix it.');
+          advert['review_status'] = 'rejected';
+          advert['status'] = 'rejected';
+          advert['reject_reason'] = reason;
+        }
+        _log('hero_advert.${seg(3)}', 'hero_advert', jstr(advert['title']));
+        return {'advert': advert};
+      }
       if (method == 'PATCH') {
         if (body.containsKey('service')) advert['service'] = service(body['service']);
         if (body.containsKey('title')) {

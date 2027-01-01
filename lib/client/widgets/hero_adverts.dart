@@ -10,6 +10,7 @@ import '../../design/motion.dart';
 import '../client_theme.dart';
 import '../customer_api.dart';
 import '../market_nav.dart';
+import '../models.dart' show formatRwf;
 import 'cards.dart';
 
 /// The adverts at the top of a service (the website's HeroAdverts,
@@ -32,6 +33,7 @@ class _HeroAdvertsState extends State<HeroAdverts> {
   final _pages = PageController();
   Timer? _timer;
   List<Json>? _adverts;
+  int _weekPrice = 0;
   int _index = 0;
   bool _touching = false;
 
@@ -47,7 +49,11 @@ class _HeroAdvertsState extends State<HeroAdverts> {
       if (!mounted) return;
       final list = [for (final a in (data['adverts'] is List ? data['adverts'] as List : const [])) if (a is Map) a.cast<String, dynamic>()];
       final seconds = (data['interval_seconds'] is num ? (data['interval_seconds'] as num).toInt() : 5).clamp(2, 60);
-      setState(() => _adverts = list);
+      final advertise = data['advertise'];
+      setState(() {
+        _adverts = list;
+        _weekPrice = advertise is Map && advertise['price_per_week_rwf'] is num ? (advertise['price_per_week_rwf'] as num).toInt() : 0;
+      });
       _timer?.cancel();
       if (list.length > 1) _timer = Timer.periodic(Duration(seconds: seconds), (_) => _next());
     } catch (_) {
@@ -164,6 +170,17 @@ class _HeroAdvertsState extends State<HeroAdverts> {
             ),
           ),
         ],
+        // "Advertise here": anyone can pay to take a turn in this hero (the server's weekly price).
+        TextButton.icon(
+          key: Key('advertise-link-${widget.service}'),
+          onPressed: () => MarketNav.advertise(context, service: widget.service),
+          style: TextButton.styleFrom(visualDensity: VisualDensity.compact, foregroundColor: K.brown600),
+          icon: const Icon(Icons.campaign_outlined, size: 16),
+          label: Text(
+            _weekPrice > 0 ? 'Advertise here · ${formatRwf(_weekPrice)} a week' : 'Advertise here',
+            style: kText(12, weight: FontWeight.w800, color: K.brown600),
+          ),
+        ),
       ],
     );
   }

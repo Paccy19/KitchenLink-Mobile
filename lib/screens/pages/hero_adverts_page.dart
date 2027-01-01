@@ -20,6 +20,11 @@ const _services = [
   ('marketplace', 'Marketplace'),
 ];
 
+// A customer's advert belongs in a service's list once it is paid; before that it is a request.
+bool _isRequest(Json a) => jstr(a['source']) == 'customer' && const ['pending_review', 'awaiting_payment', 'payment_pending'].contains(jstr(a['status']));
+const _requestLabel = {'pending_review': 'To review', 'awaiting_payment': 'Approved, not paid yet', 'payment_pending': 'Paying on the phone'};
+String _rwf(Object? n) => 'RWF ${jint(n).toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',')}';
+
 bool _running(Json a) {
   if (a['is_active'] == false) return false;
   final now = DateTime.now();
@@ -55,6 +60,37 @@ class _HeroAdvertsPageState extends State<HeroAdvertsPage> {
     if (saved == true) await query.load();
   }
 
+  /// Approve (they may pay) or reject with the reason they see.
+  Future<void> _review(Json a, {required bool approve}) async {
+    String? reason;
+    if (!approve) {
+      final field = TextEditingController();
+      reason = await showDialog<String>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: const Text('Why is it not approved? They will see this.'),
+          content: TextField(key: const Key('reject-reason'), controller: field, autofocus: true, maxLines: 3),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d), child: const Text('Back')),
+            FilledButton(onPressed: () => Navigator.pop(d, field.text.trim()), child: const Text('Reject')),
+          ],
+        ),
+      );
+      if (reason == null || reason.isEmpty) return;
+    }
+    try {
+      if (approve) {
+        await session.api.approveHeroAdvert(jstr(a['id']));
+      } else {
+        await session.api.rejectHeroAdvert(jstr(a['id']), reason!);
+      }
+      setState(() => error = null);
+      await query.load();
+    } catch (err) {
+      if (mounted) setState(() => error = err);
+    }
+  }
+
   Future<void> _delete(Json a) async {
     if (!await confirmDialog(context, 'Delete “${jstr(a['title'])}”?', confirm: 'Delete', danger: true)) return;
     try {
@@ -78,9 +114,59 @@ class _HeroAdvertsPageState extends State<HeroAdvertsPage> {
       QueryView<Json>(
         query: query,
         builder: (context, data) {
-          final adverts = jlist(data['adverts']);
+          final all = jlist(data['adverts']);
+          final requests = all.where(_isRequest).toList();
+          final adverts = all.where((a) => jstr(a['source']) != 'customer' || (jstr(a['status']) != 'rejected' && !_isRequest(a))).toList();
           final defaults = jmap(data['defaults']);
+          final week = jint(jmap(data['advertise'])['price_per_week_rwf']);
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: SectionCard(
+                key: const Key('advert-requests'),
+                title: 'Adverts people asked for',
+                description:
+                    'Anyone with an account can advertise for ${week > 0 ? _rwf(week) : 'a weekly price'} a week. Approve it and they pay by mobile money; it shows as soon as it is paid, for the weeks paid. The money goes to KitchenLink\'s account.',
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (requests.isEmpty) Text('No requests right now.', style: TextStyle(fontSize: 13, color: p.muted)),
+                  for (final a in requests)
+                    Padding(
+                      key: Key('advert-request-${jstr(a['id'])}'),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        _Picture(url: _absolute(jstr(a['image_url']))),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                              Text(jstr(a['title']), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.text)),
+                              ToneBadge(_requestLabel[jstr(a['status'])] ?? jstr(a['status']), tone: jstr(a['status']) == 'pending_review' ? Tone.amber : Tone.green),
+                            ]),
+                            if (jstr(a['text']).isNotEmpty) Text(jstr(a['text']), style: TextStyle(fontSize: 12, color: p.muted)),
+                            Text(
+                              '${_services.firstWhere((s) => s.$1 == jstr(a['service']), orElse: () => ('', jstr(a['service']))).$2} · ${jint(a['weeks'])} week${jint(a['weeks']) == 1 ? '' : 's'} · ${_rwf(a['price_rwf'])}',
+                              style: TextStyle(fontSize: 11, color: p.muted),
+                            ),
+                            if (jmap(a['customer']).isNotEmpty)
+                              Text(
+                                ['Sent by ${jstr(jmap(a['customer'])['name'])}', if (jstr(jmap(a['customer'])['phone']).isNotEmpty) jstr(jmap(a['customer'])['phone'])].join(' · '),
+                                style: TextStyle(fontSize: 11, color: p.muted),
+                              ),
+                            if (jstr(a['link']).isNotEmpty) Text(jstr(a['link']), style: TextStyle(fontSize: 11, color: p.faint)),
+                            if (jstr(a['status']) == 'pending_review') ...[
+                              const SizedBox(height: 6),
+                              Wrap(spacing: 6, children: [
+                                SmallButton('Approve', icon: Icons.check, primary: true, onPressed: () => _review(a, approve: true)),
+                                SmallButton('Reject', icon: Icons.close, onPressed: () => _review(a, approve: false)),
+                              ]),
+                            ],
+                          ]),
+                        ),
+                      ]),
+                    ),
+                ]),
+              ),
+            ),
             for (final (key, label) in _services)
               Builder(builder: (context) {
                 final own = adverts.where((a) => jstr(a['service']) == key).toList();
@@ -112,6 +198,11 @@ class _HeroAdvertsPageState extends State<HeroAdvertsPage> {
                                     ToneBadge(a['is_active'] == false ? 'Paused' : 'Not running now', tone: Tone.amber),
                                 ]),
                                 if (jstr(a['text']).isNotEmpty) Text(jstr(a['text']), style: TextStyle(fontSize: 12, color: p.muted)),
+                                if (jstr(a['source']) == 'customer')
+                                  Text(
+                                    'Paid ${_rwf(a['paid_rwf'])}${jmap(a['customer']).isNotEmpty ? ' by ${jstr(jmap(a['customer'])['name'])}' : ''}',
+                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.green.shade700),
+                                  ),
                                 if (jstr(a['link']).isNotEmpty || jstr(a['ends_at']).isNotEmpty)
                                   Text(
                                     [jstr(a['link']), if (jstr(a['starts_at']).isNotEmpty) 'from ${formatDate(a['starts_at'])}', if (jstr(a['ends_at']).isNotEmpty) 'until ${formatDate(a['ends_at'])}'].where((s) => s.isNotEmpty).join(' · '),

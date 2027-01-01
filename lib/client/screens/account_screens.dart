@@ -776,6 +776,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       () => MarketNav.myApplications(context),
                     ),
                     (
+                      Icons.campaign_outlined,
+                      'My adverts',
+                      () => MarketNav.advertise(context),
+                    ),
+                    (
                       Icons.event_seat_outlined,
                       'My table bookings',
                       () => MarketNav.tableBookings(context),

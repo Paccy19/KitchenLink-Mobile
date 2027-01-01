@@ -244,6 +244,18 @@ class CustomerApi {
     return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
   }
 
+  /// Adverts anyone with an account pays for (the website's advertsApi): the
+  /// server's price, my adverts, ask (a super admin approves), withdraw, pay.
+  Future<Json> advertTerms() async => _map(await client.request('/hero-adverts/terms'));
+  Future<Json> myAdverts() async => _map(await client.request('/hero-adverts/mine'));
+  Future<Json> submitAdvert(Json body) async => _map(await client.request('/hero-adverts', method: 'POST', body: body));
+  Future<Json> withdrawAdvert(String id) async => _map(await client.request('/hero-adverts/${Uri.encodeComponent(id)}', method: 'DELETE'));
+  Future<Json> payAdvert(String id, String phone) async =>
+      _map(await client.request('/hero-adverts/${Uri.encodeComponent(id)}/pay', method: 'POST', body: {'phone': phone}));
+  Future<Json> checkAdvertPayment(String id) async =>
+      _map(await client.request('/hero-adverts/${Uri.encodeComponent(id)}/payment/check', method: 'POST', body: const <String, dynamic>{}));
+  Json _map(Object? data) => data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
+
   Future<Json> searchSite(String q, {String service = 'all', double? lat, double? lng}) async {
     final data = await client.request('/search${ApiClient.qs({'q': q, if (service != 'all') 'service': service, 'lat': lat, 'lng': lng})}');
     return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};

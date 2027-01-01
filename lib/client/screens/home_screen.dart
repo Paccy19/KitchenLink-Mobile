@@ -330,6 +330,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       (Icons.favorite_border_rounded, 'Saved dishes', MarketNav.wishlist),
                       (Icons.repeat_rounded, 'My accounts', MarketNav.myAccounts),
                       (Icons.school_outlined, 'My programme applications', MarketNav.myApplications),
+                      (Icons.campaign_outlined, 'My adverts', (BuildContext c) => MarketNav.advertise(c)),
                       (Icons.support_agent_rounded, 'Help & Support', (BuildContext c) => MarketNav.support(c)),
                     ].indexed) ...[
                       if (i > 0) Divider(height: 0.6, thickness: 0.6, indent: 52, color: K.stone200),
