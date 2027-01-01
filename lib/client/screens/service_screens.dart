@@ -14,6 +14,7 @@ import '../location.dart';
 import '../market_models.dart' show rwf;
 import '../market_nav.dart';
 import '../widgets/cards.dart';
+import '../widgets/hero_adverts.dart';
 import '../widgets/service_scene.dart';
 
 /// KitchenLink's three services (the website's ServiceSwitcher, GroceriesPage
@@ -282,6 +283,11 @@ class _GroceriesScreenState extends State<GroceriesScreen> {
             onChanged: _searchChanged,
           ),
           const SizedBox(height: 16),
+          // The service's adverts, under its search (the website's hero).
+          if (_search.trim().isEmpty) ...[
+            const HeroAdverts(service: 'grocery'),
+            const SizedBox(height: 16),
+          ],
           if (_products.isNotEmpty) ...[
             Text('Products · cheapest per kg, litre or piece first', style: kText(13, weight: FontWeight.w800, color: K.stone500)),
             const SizedBox(height: 8),

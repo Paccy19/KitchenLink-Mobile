@@ -19,6 +19,7 @@ import '../location.dart';
 import '../market_nav.dart';
 import '../taxi_api.dart';
 import '../widgets/cards.dart' show Pill;
+import '../widgets/hero_adverts.dart';
 import '../widgets/market_ui.dart';
 import 'search_screen.dart' show ServiceSearchField;
 import 'service_screens.dart' show ServiceSwitcher;
@@ -232,7 +233,14 @@ class _TaxiScreenState extends State<TaxiScreen> {
     }
     if (_open == false) return const _ComingSoon();
     final signedIn = context.watch<CustomerSession>().isSignedIn;
-    final picker = _CategoryPicker(service: _service, kind: _kind, onChanged: _choose);
+    // Find starts like the website's hero: the search, the three choices, then the adverts.
+    final picker = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const ServiceSearchField(service: 'taxi', label: 'Search in Taxi: a place, a ride, a vehicle…'),
+      const SizedBox(height: 12),
+      _CategoryPicker(service: _service, kind: _kind, onChanged: _choose),
+      const SizedBox(height: 16),
+      const HeroAdverts(service: 'taxi'),
+    ]);
     final body = switch (_tab) {
       'rides' => signedIn ? _MyRides(service: _picked ? _service : '') : const _SignInFirst(message: 'Your rides are kept in your account.'),
       'drive' => signedIn ? const _Drive() : const _SignInFirst(message: 'Driving uses your KitchenLink account.'),
@@ -248,8 +256,11 @@ class _TaxiScreenState extends State<TaxiScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: Column(children: [
             const ServiceSwitcher(active: 'taxi'),
-            const SizedBox(height: 10),
-            const ServiceSearchField(service: 'taxi', label: 'Search in Taxi: a place, a ride, a vehicle…'),
+            // On Find the search is at the top of the page (with the adverts); My rides and Drive keep it here.
+            if (_tab != 'find') ...[
+              const SizedBox(height: 10),
+              const ServiceSearchField(service: 'taxi', label: 'Search in Taxi: a place, a ride, a vehicle…'),
+            ],
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
@@ -328,6 +339,8 @@ class _ComingSoon extends StatelessWidget {
               ),
             ]),
           ),
+          const SizedBox(height: 16),
+          const HeroAdverts(service: 'taxi'),
           const SizedBox(height: 20),
           Text('How it will work', style: kText(16, weight: FontWeight.w800, color: K.gray900)),
           const SizedBox(height: 10),

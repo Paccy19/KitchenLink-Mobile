@@ -2008,6 +2008,9 @@ const Map<String, String> rwAppPhrases = {
   'minutes before:': 'iminota mbere:',
   'platform fee': 'amafaranga ya serivisi ya KitchenLink',
   'platform fee when a booking is done.': 'amafaranga ya serivisi ya KitchenLink iyo serivisi irangiye.',
+  // Hero adverts (admin).
+  'Choose a picture': 'Hitamo ifoto',
+  'Change the picture': 'Hindura ifoto',
 };
 
 typedef RwPattern = (RegExp, String Function(RegExpMatch m, String Function(String) translate));
@@ -2031,6 +2034,11 @@ const Map<String, String> _rwServiceTypes = {
 const _rwRentalUnits = {'hour': 'isaha', 'hours': 'amasaha', 'day': 'umunsi', 'days': 'iminsi', 'week': 'icyumweru', 'weeks': 'ibyumweru', 'month': 'ukwezi', 'months': 'amezi'};
 
 final List<RwPattern> rwAppPatterns = [
+  // Hero adverts.
+  (RegExp(r'^Advert (\d+) of (\d+)$'), (m, t) => 'Itangazo rya ${m[1]} kuri ${m[2]}'),
+  (RegExp(r'^(\d+) adverts? showing now$'), (m, t) => 'Amatangazo ${m[1]} ari kwerekanwa ubu'),
+  (RegExp(r'^Delete “(.+)”\?$'), (m, t) => 'Gusiba “${m[1]}”?'),
+  (RegExp(r'^Edit “(.+)”$'), (m, t) => 'Hindura “${m[1]}”'),
   // The search.
   (RegExp(r'^See all in (.+)$'), (m, t) => 'Reba byose muri ${t(m[1]!)}'),
   (RegExp(r'^Nothing found for “(.+)”\.$'), (m, t) => 'Nta cyabonetse kuri “${m[1]}”.'),

@@ -214,6 +214,11 @@ class AdminApi {
   Future<dynamic> reorderCategories(List<Json> items) => _patch('/admin/categories/reorder', {'items': items});
 
   // ---- Marketplace catalogue: one global category tree, its fields, shops' requests ----
+  // Hero adverts (owner): the pictures turning in each service's hero.
+  Future<dynamic> heroAdverts([Map<String, Object?>? params]) => _get('/admin/hero-adverts', params);
+  Future<dynamic> createHeroAdvert(Json body) => _post('/admin/hero-adverts', body);
+  Future<dynamic> updateHeroAdvert(String id, Json body) => _patch('/admin/hero-adverts/${ApiClient.id(id)}', body);
+  Future<dynamic> deleteHeroAdvert(String id) => _delete('/admin/hero-adverts/${ApiClient.id(id)}');
   Future<dynamic> marketCategories() => _get('/admin/marketplace/categories');
   Future<dynamic> createMarketCategory(Json body) => _post('/admin/marketplace/categories', body);
   Future<dynamic> updateMarketCategory(String id, Json body) => _patch('/admin/marketplace/categories/${_id(id)}', body);

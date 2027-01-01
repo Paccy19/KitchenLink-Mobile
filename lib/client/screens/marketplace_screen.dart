@@ -14,6 +14,7 @@ import '../market_nav.dart';
 import '../market_state.dart';
 import '../models.dart' show formatRwf;
 import '../widgets/cards.dart';
+import '../widgets/hero_adverts.dart';
 import '../widgets/market_ui.dart';
 import 'module_screens.dart' show showProductSheet;
 import 'service_screens.dart' show ServiceSwitcher;
@@ -182,6 +183,11 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
             },
           ),
           const SizedBox(height: 14),
+          // The service's adverts, under its search (the website's hero).
+          if (_term.isEmpty) ...[
+            const HeroAdverts(service: 'marketplace'),
+            const SizedBox(height: 14),
+          ],
           _CategoryBar(roots: _roots, trail: trail, onPick: _pickCategory),
           Row(children: [
             Expanded(

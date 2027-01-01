@@ -15,6 +15,7 @@ import '../location.dart';
 import '../models.dart';
 import '../../design/motion.dart';
 import '../widgets/cards.dart';
+import '../widgets/hero_adverts.dart';
 import '../widgets/home_style.dart';
 import '../widgets/home_bars.dart';
 import '../widgets/big_events_card.dart';
@@ -451,6 +452,11 @@ class _HomeScreenState extends State<HomeScreen> {
                               ],
                             ),
                             const SizedBox(height: 20),
+                            // The service's adverts, under its search (the website's hero).
+                            if (_query.isEmpty) ...[
+                              const HeroAdverts(service: 'food'),
+                              const SizedBox(height: 20),
+                            ],
                             if (_location.isUsingFallback && !_location.primerOpen && _query.isEmpty) _fallbackNotice(),
                             SoftSwitcher(
                               child: KeyedSubtree(key: ValueKey(_query.isEmpty), child: _query.isNotEmpty ? _searchResults() : _feedBody(width)),

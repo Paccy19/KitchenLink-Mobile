@@ -52,6 +52,7 @@ class Pages {
   static const team = AdminPage('team', 'Team', Icons.groups_outlined, permission: 'team:manage', owner: true);
   static const platform = AdminPage('platform', "Owner's Money", Icons.account_balance_outlined, owner: true);
   static const audit = AdminPage('audit', 'Audit Log', Icons.receipt_long_outlined, permission: 'actions:read', owner: true);
+  static const heroAdverts = AdminPage('hero-adverts', 'Hero adverts', Icons.campaign_outlined, owner: true);
 
   // Settings: each option is its own page.
   static const settingsProfile = AdminPage('settings/profile', 'Profile', Icons.person_outline);
@@ -70,7 +71,7 @@ class Pages {
     // Named and grouped like the website's sidebar: Analytics sits under Money.
     AdminSection('finance', 'Money', [payments, payouts, refunds, serviceBookings, servicePayouts, books, analytics]),
     AdminSection('partnerships', 'Partnerships', [partnerships]),
-    AdminSection('owner', 'Owner', [team, platform, audit]),
+    AdminSection('owner', 'Owner', [team, platform, heroAdverts, audit]),
     AdminSection('account', 'Account', settings),
   ];
 

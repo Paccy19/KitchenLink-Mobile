@@ -14,6 +14,7 @@ import '../ui/widgets.dart';
 import 'notification_bell.dart';
 import 'pages/analytics_page.dart';
 import 'pages/audit_page.dart';
+import 'pages/hero_adverts_page.dart';
 import 'pages/books_page.dart';
 import 'pages/categories_page.dart';
 import 'pages/market_catalog_page.dart';
@@ -199,6 +200,7 @@ class _AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
       'team' => const TeamPage(),
       'platform' => PlatformWalletPage(sweepAmount: int.tryParse(p['sweep'] ?? '') ?? 0),
       'audit' => const AuditPage(),
+      'hero-adverts' => const HeroAdvertsPage(),
       'settings/profile' => const ProfileSettingsPage(),
       'settings/rules' => const DeliveryRulesPage(),
       'settings/bank-accounts' => const BankFormatsPage(),

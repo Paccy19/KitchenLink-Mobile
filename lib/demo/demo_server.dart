@@ -2110,6 +2110,88 @@ class DemoServer {
         return {'host': h};
       }
     }
+    // ---- Hero adverts (owner): the pictures turning in each service's hero ----
+    if (seg(1) == 'hero-adverts') {
+      final list = (s.putIfAbsent('hero_adverts', () => <Json>[]) as List).cast<Json>();
+      const services = ['food', 'grocery', 'taxi', 'marketplace'];
+      String service(Object? v) {
+        final x = jstr(v).toLowerCase();
+        if (!services.contains(x)) _fail(400, 'Choose a service: food, grocery, taxi or marketplace.');
+        return x;
+      }
+      String link(Object? v) {
+        final x = jstr(v).trim();
+        if (x.isEmpty || (x.startsWith('/') && !x.startsWith('//')) || x.toLowerCase().startsWith('https://')) return x;
+        _fail(400, 'The link must be a page of the site (starting with /) or an https:// address.');
+      }
+      Json slide(String svc, int n, String title, String text, String image, String to) =>
+          {'id': 'default-$svc-$n', 'service': svc, 'title': title, 'text': text, 'image_url': image, 'link': to, 'is_default': true};
+      final defaults = {
+        'food': [
+          slide('food', 1, 'Fresh from kitchens near you', 'Cooked to order and brought to your door.', '/images/home/hero-chef.jpg', '/vendors'),
+          slide('food', 2, 'Pizza, burgers and more', 'Your favourites from restaurants around you.', '/images/home/promo-pizza.jpg', '/vendors'),
+          slide('food', 3, 'Kitchens on the map', 'See every open kitchen near you.', '/images/home/food/spread.jpg', '/vendors?view=map'),
+        ],
+        'grocery': [
+          slide('grocery', 1, 'Fresh every day', 'Fruit, vegetables and everyday groceries from shops near you.', '/images/home/hero-groceries.jpg', '/groceries'),
+          slide('grocery', 2, 'Healthy and fresh', 'Salad, fruit and greens, delivered or picked up.', '/images/home/food/salad.jpg', '/groceries'),
+          slide('grocery', 3, 'Bread and breakfast', 'Bread, milk and the basics for your morning.', '/images/home/food/bread.jpg', '/groceries'),
+        ],
+        'taxi': [
+          slide('taxi', 1, 'Share a ride', 'Take a free seat with a driver going your way.', '/images/home/hero-taxi.jpg', '/taxi?service=ride'),
+          slide('taxi', 2, 'A taxi just for you', 'Pick a driver near you and pay in the app.', '/images/home/hero-taxi.jpg', '/taxi?service=taxi'),
+          slide('taxi', 3, 'Moving house?', 'A rifani, a pickup or a truck, priced by distance.', '/images/home/hero-taxi.jpg', '/taxi?service=move'),
+        ],
+        'marketplace': [
+          slide('marketplace', 1, 'Coffee and more', 'Coffee, tea and drinks from shops and kitchen stores.', '/images/home/food/coffee.jpg', '/marketplace'),
+          slide('marketplace', 2, 'Cakes and sweets', 'Cakes and desserts to order.', '/images/home/food/cake.jpg', '/marketplace'),
+          slide('marketplace', 3, 'Juices and fresh drinks', 'Pressed juices from the stores near you.', '/images/home/food/juice.jpg', '/marketplace'),
+        ],
+      };
+      if (method == 'GET' && p.length == 2) {
+        final only = uri.queryParameters['service'] ?? '';
+        final rows = list.where((a) => only.isEmpty || a['service'] == only).toList()
+          ..sort((a, b) => jstr(a['service']).compareTo(jstr(b['service'])) != 0 ? jstr(a['service']).compareTo(jstr(b['service'])) : jint(a['sort_order']).compareTo(jint(b['sort_order'])));
+        return {'services': services, 'interval_seconds': 5, 'adverts': rows, 'defaults': defaults};
+      }
+      if (method == 'POST' && p.length == 2) {
+        final svc = service(body['service']);
+        final title = jstr(body['title']).trim();
+        if (title.isEmpty) _fail(400, 'Give the advert a title.');
+        if (jstr(body['image_url']).isEmpty) _fail(400, 'Add a picture for the advert.');
+        final advert = <String, dynamic>{
+          'id': _id('ad'), 'service': svc, 'title': title, 'text': jstr(body['text']).trim(), 'image_url': jstr(body['image_url']),
+          'link': link(body['link']), 'sort_order': body['sort_order'] ?? list.where((a) => a['service'] == svc).length,
+          'is_active': body['is_active'] != false, 'starts_at': body['starts_at'], 'ends_at': body['ends_at'],
+          'is_default': false, 'created_at': DateTime.now().toUtc().toIso8601String(),
+        };
+        list.add(advert);
+        _log('hero_advert.create', 'hero_advert', title);
+        return {'advert': advert};
+      }
+      final advert = list.where((a) => a['id'] == seg(2)).firstOrNull ?? _fail(404, 'That advert was not found.');
+      if (method == 'PATCH') {
+        if (body.containsKey('service')) advert['service'] = service(body['service']);
+        if (body.containsKey('title')) {
+          final title = jstr(body['title']).trim();
+          if (title.isEmpty) _fail(400, 'Give the advert a title.');
+          advert['title'] = title;
+        }
+        if (body.containsKey('text')) advert['text'] = jstr(body['text']).trim();
+        if (body.containsKey('link')) advert['link'] = link(body['link']);
+        if (jstr(body['image_url']).isNotEmpty) advert['image_url'] = body['image_url'];
+        for (final k in ['sort_order', 'is_active', 'starts_at', 'ends_at']) {
+          if (body.containsKey(k)) advert[k] = body[k];
+        }
+        _log('hero_advert.update', 'hero_advert', jstr(advert['title']));
+        return {'advert': advert};
+      }
+      if (method == 'DELETE') {
+        list.remove(advert);
+        _log('hero_advert.delete', 'hero_advert', jstr(advert['title']));
+        return {'ok': true, 'advert': advert};
+      }
+    }
     // ---- Marketplace catalogue: the global categories, attributes, templates, shops' requests ----
     if (seg(1) == 'marketplace') {
       final cats = s.putIfAbsent('market_categories', () => <Json>[

@@ -237,6 +237,13 @@ class CustomerApi {
   /// The whole site's search (the header) or one service's (`service`: food, grocery,
   /// marketplace, taxi, services): `{ query, service, groups: [{ key, label, items }] }`,
   /// each item with the website `link` that opens it ([MarketNav.openLink]).
+  /// GET /home/hero-adverts?service= — the pictures turning in a service's hero:
+  /// `{ service, interval_seconds, is_default, adverts: [{ id, title, text, image_url, link }] }`.
+  Future<Json> heroAdverts(String service) async {
+    final data = await client.request('/home/hero-adverts${ApiClient.qs({'service': service})}');
+    return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
+  }
+
   Future<Json> searchSite(String q, {String service = 'all', double? lat, double? lng}) async {
     final data = await client.request('/search${ApiClient.qs({'q': q, if (service != 'all') 'service': service, 'lat': lat, 'lng': lng})}');
     return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
